@@ -47,6 +47,7 @@ design note behind it.
 - An edit made while a photo is moving is kept when you leave its folder and come back.
 - A reject moves to the rejects folder together with all its sidecars, or stays where it is.
 - A frame moved or deleted while the library is busy no longer stays listed in the folder it left.
+- A damaged TIFF or DNG that names one list many times is refused at once, not after minutes.
 
 ### Export
 
