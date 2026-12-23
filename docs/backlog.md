@@ -2203,6 +2203,9 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### The interface
 
+- [ ] Space's hand in Crop: not tried in the real window or with each
+      system's key repeat; a zoom key rebound to a shifted symbol can
+      miss its release when Shift is let go first
 - [ ] Translations: the drafts marked `# draft` in every catalog wait
       for a native speaker each; three German wordings wait as
       suggestions (the article in the counted panorama and focus stack

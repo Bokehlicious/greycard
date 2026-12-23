@@ -1307,6 +1307,30 @@ fn shift_or_space_held_over_a_tool_pans_rather_than_paints() {
     assert!((a - 15.0).abs() < 1e-3, "on the step: {a}");
 }
 
+/// With no tool in hand Space zooms at its press, once: held, its
+/// repeats do not go in and out. Z the same.
+#[test]
+fn space_or_z_held_with_no_tool_zooms_once() {
+    use slint::platform::WindowEvent;
+    for key in [" ", "z"] {
+        let (app, _state, _worker) = hover_frame(1.0);
+        let zooms = Rc::new(std::cell::Cell::new(0));
+        let n = zooms.clone();
+        app.on_zoom_key(move |_| n.set(n.get() + 1));
+        let text: slint::SharedString = key.into();
+        app.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        assert_eq!(zooms.get(), 1, "{key:?}: at the press");
+        for _ in 0..3 {
+            app.window()
+                .dispatch_event(WindowEvent::KeyPressRepeated { text: text.clone() });
+        }
+        app.window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
+        assert_eq!(zooms.get(), 1, "{key:?}: and no more");
+    }
+}
+
 /// Deleting a shape puts a brush in hand down, as deleting a mask
 /// does: the shapes after it slide down one, and a stroke must not
 /// land in the one that slid into the brush's place.

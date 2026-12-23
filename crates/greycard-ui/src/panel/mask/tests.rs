@@ -5481,6 +5481,44 @@ fn the_depth_shape_comes_from_its_button_and_reads_the_frames_map() {
     crate::testing::remove_dir_retry(&dir);
 }
 
+/// Either end of a range slider passes a key's release on to the
+/// window, as a slider does: with a tool of the crop's in hand, Space
+/// held there zooms once, at its release, and the end keeps the keys.
+#[test]
+fn a_range_sliders_end_passes_spaces_release_on() {
+    use crate::testing::{click, click_id, press, range_end_at};
+    use slint::platform::{Key, WindowEvent};
+    const RANGE: &str = "AdjustmentsSection::depth-slider";
+    let app = window(1);
+    let (_state, _worker) = crate::testing::state_for(&app, Vec::new());
+    app.set_panel_tab("Masks".into());
+    app.invoke_new_mask();
+    app.set_depth_offered(true);
+    click_id(&app, "AdjustmentsSection::depth-button");
+    app.set_depth_near(0.2);
+    app.set_depth_far(0.6);
+    // The level is in hand, as the crop's tools are, with this tab up.
+    app.set_level_mode(true);
+    let zooms = Rc::new(std::cell::Cell::new(0));
+    let n = zooms.clone();
+    app.on_zoom_key(move |_| n.set(n.get() + 1));
+    for (i, end) in ["low", "high"].into_iter().enumerate() {
+        let (x, y) = range_end_at(&app, RANGE, end);
+        click(&app, x, y);
+        let text: slint::SharedString = " ".into();
+        app.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        assert_eq!(zooms.get(), i, "{end}: it waits for the release");
+        app.window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
+        assert_eq!(zooms.get(), i + 1, "{end}: a tap");
+        let ends = || (app.get_depth_near(), app.get_depth_far());
+        let before = ends();
+        press(&app, Key::RightArrow);
+        assert_ne!(ends(), before, "{end}: the arrow is still its own");
+    }
+}
+
 /// The Depth shape's Range, one slider with Near and Far its ends: a
 /// screen reader meets each end as a slider of its own; an end dragged
 /// past the other pushes it along, either way; the keys step the
