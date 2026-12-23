@@ -341,6 +341,10 @@ What we mean to build, in no order within a theme.
 
 ### Masks, fill, and models
 
+- [ ] Show mask stays off once it is off: a mask's slider that comes
+      back to neutral, as one dragged from negative to positive does
+      in passing, no longer turns the red back on; only choosing the
+      mask, giving it a shape, or the user turns it on
 - [ ] A relight: a light placed over the scene by its depth, after
       Lens blur and on the same plumbing (§870; pixls 61420)
 - [ ] A worker develop beside a running merge shares ONNX Runtime's one
