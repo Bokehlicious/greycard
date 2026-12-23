@@ -218,14 +218,15 @@ impl Drop for WindowLoan {
     }
 }
 
-/// Which of the learned masks' sessions were loaded on the CPU for the
-/// card's memory ([`Ai::mask_room`]).
+/// Which of the learned masks' sessions, and LaMa's, were loaded on the
+/// CPU for the card's memory ([`Ai::mask_room`], [`Ai::lama_room`]).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct CpuChosen {
     pub(super) sam: bool,
     pub(super) sam3: bool,
     pub(super) subject: bool,
     pub(super) sky: bool,
+    pub(super) lama: bool,
 }
 
 /// What was let go for a learned mask, in words for the log: "the
@@ -504,10 +505,9 @@ pub fn give_back_card(ais: &mut [&mut Ai], force: bool) -> bool {
         );
         return false;
     }
-    let held = ais.iter().any(|a| a.holds_sessions());
-    for ai in ais.iter_mut() {
-        ai.drop_sessions();
-    }
+    let held = ais
+        .iter_mut()
+        .fold(false, |held, ai| ai.let_go_sessions() | held);
     let unet = greycard_ai::remove::let_go_unet();
     #[cfg(any(test, feature = "testing"))]
     let unet = ais
@@ -1160,12 +1160,83 @@ impl Ai {
         Ok(())
     }
 
+    /// Where LaMa is loaded for a fill in tiles of `tile` pixels, on a
+    /// machine whose models run on WebGPU: asked right before its load
+    /// and the run, and before the run alone of a session held
+    /// ([`lama_needs`]), since ONNX Runtime does not survive a buffer
+    /// the card has not the memory for. Short, the lent models' sessions
+    /// go, then our own, then what a develop makes again ([`Ai::room`]);
+    /// short still, LaMa runs on the CPU, as a learned mask does
+    /// ([`Ai::mask_room`]), at 1.7 s a tile of 1024 to the card's 0.25.
+    /// So a fill is never refused for the card's memory, nothing is said
+    /// short, and an export does not wait on it. On the CPU for that, it
+    /// stays there across the give-backs ([`Ai::let_go_sessions`]),
+    /// nothing more let go for it, until a fill finds the card with the
+    /// room.
+    pub(super) fn lama_room(&mut self, tile: usize) -> Vec<Provider> {
+        if self.providers.is_empty() {
+            self.providers = Provider::available();
+        }
+        let elsewhere = |f: &Fill| f.provider() != Provider::WebGpu;
+        if !self.providers.contains(&Provider::WebGpu)
+            || (!self.cpu_chosen.lama && self.fill.as_ref().is_some_and(elsewhere))
+        {
+            return self.providers.clone();
+        }
+        let need = |ai: &Ai| {
+            let held = ai.fill.as_ref().filter(|f| !elsewhere(f));
+            lama_needs(held.map(Fill::last_tile), tile)
+        };
+        let short = |ai: &Ai| ai.free_memory().is_some_and(|(free, _)| free < need(ai));
+        if self.cpu_chosen.lama {
+            if short(self) {
+                return vec![Provider::Cpu];
+            }
+            self.cpu_chosen.lama = false;
+            self.fill = None;
+        }
+        if short(self) {
+            self.give_back_lent();
+        }
+        let said = self.shorts_said();
+        let patience = self.patience.take();
+        let small = |offer| too_small(lama_needs(None, tile), offer).then_some("it");
+        // An export's masks have the engine let nothing go either.
+        let room = self.room("LaMa", &need, &small, false, patience.is_none(), false);
+        self.patience = patience;
+        self.say_shorts(said);
+        if room.is_ok() {
+            return self.providers.clone();
+        }
+        tracing::info!("LaMa runs on the CPU: the card is short of it");
+        // A session on the card the give-back left goes now.
+        self.fill = None;
+        self.cpu_chosen.lama = true;
+        vec![Provider::Cpu]
+    }
+
+    /// [`Ai::drop_sessions`] to give the card back, and whether any was
+    /// held: but LaMa's on the CPU for the card's memory
+    /// ([`Ai::lama_room`]), which holds none of it, stays, or every fill
+    /// after would load it again.
+    fn let_go_sessions(&mut self) -> bool {
+        let lama = self.cpu_chosen.lama;
+        let on_cpu = if lama { self.fill.take() } else { None };
+        let held = self.holds_sessions();
+        self.drop_sessions();
+        self.fill = on_cpu;
+        self.cpu_chosen.lama = lama;
+        held
+    }
+
     /// The card has the room for a learned mask: the masks' sessions
     /// loaded on the CPU for its memory go, so the next is the card's.
     /// A session loaded on the card since, or one on the CPU of its own
-    /// accord, stays.
+    /// accord, stays; so does LaMa's, which asks more than a small mask
+    /// and asks for itself ([`Ai::lama_room`]).
     fn leave_cpu(&mut self) {
         let chosen = std::mem::take(&mut self.cpu_chosen);
+        self.cpu_chosen.lama = chosen.lama;
         let on_cpu = |p: Provider| p == Provider::Cpu;
         if chosen.sam && self.sam.as_ref().is_some_and(|s| on_cpu(s.providers().0)) {
             self.sam = None;
@@ -1679,8 +1750,7 @@ impl Ai {
         let Some(_hold) = give_back_lock() else {
             return false;
         };
-        let held = self.holds_sessions();
-        self.drop_sessions();
+        let held = self.let_go_sessions();
         let unet = !keep_unet && greycard_ai::remove::let_go_unet();
         #[cfg(any(test, feature = "testing"))]
         let unet = unet | (!keep_unet && self.let_go_unet_by_test());

@@ -505,6 +505,11 @@ impl Ai {
     /// Whether no fill can run in this process: no ONNX Runtime can be
     /// had (a test's fills, made with no model, run anyway).
     pub fn runtime_off(&self) -> bool {
+        // A test's LaMa loads no model.
+        #[cfg(any(test, feature = "testing"))]
+        if greycard_ai::fill::loads_by_test() {
+            return false;
+        }
         !self.fills_by_test() && greycard_ai::runtime::status().is_err()
     }
 
@@ -1221,18 +1226,6 @@ impl Ai {
         if self.providers.is_empty() {
             self.providers = Provider::available();
         }
-        match engine {
-            Engine::Lama if self.fill.is_none() => match Fill::load(&store, &self.providers) {
-                Ok(f) => self.fill = Some(f),
-                Err(e) => {
-                    // The worker warns, with the patch's name.
-                    tracing::debug!("fill model: {e}");
-                    return Err(NoFill::Failed(e.to_string()));
-                }
-            },
-            // The remove was loaded and fitted above.
-            _ => {}
-        }
         let Window {
             x: wx,
             y: wy,
@@ -1300,6 +1293,18 @@ impl Ai {
                         patch.name(),
                         greycard_ai::remove::MAX
                     );
+                }
+                // The card is asked right before the load and the run.
+                let on = self.lama_room(greycard_ai::fill::tile_pixels(ww, wh, lama_depth));
+                if self.fill.is_none() {
+                    match Fill::load(&store, &on) {
+                        Ok(f) => self.fill = Some(f),
+                        Err(e) => {
+                            // The worker warns, with the patch's name.
+                            tracing::debug!("fill model: {e}");
+                            return Err(NoFill::Failed(e.to_string()));
+                        }
+                    }
                 }
                 let fill = self.fill.as_mut().expect("LaMa, loaded above");
                 let made = match fill.fill_window(&input, &hole, lama_depth) {

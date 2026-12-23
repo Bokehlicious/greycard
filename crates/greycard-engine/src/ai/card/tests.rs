@@ -200,6 +200,11 @@ fn a_dropped_cpu_session_clears_the_cpu_choice() {
         sam3: true,
         subject: true,
         sky: true,
+        lama: true,
+    };
+    let lama = CpuChosen {
+        lama: true,
+        ..CpuChosen::default()
     };
     let mut ai = Ai::for_test(Store::at("no-store"), vec![Provider::WebGpu, Provider::Cpu]);
     ai.cpu_chosen = all;
@@ -216,8 +221,144 @@ fn a_dropped_cpu_session_clears_the_cpu_choice() {
     ai.forget_subject();
     assert!(!ai.cpu_chosen.subject);
     // With the room again the choice is spent, nothing held to drop.
+    // LaMa's is its own to spend.
     ai.mask_room(MaskModel::People).expect("the room");
-    assert_eq!(ai.cpu_chosen, CpuChosen::default());
+    assert_eq!(ai.cpu_chosen, lama);
+}
+
+/// A store with LaMa's file at its size, nothing in it.
+fn lama_store(dir: &std::path::Path) -> Store {
+    let store = Store::at(dir);
+    for f in greycard_ai::FILL.files {
+        let path = store.path(&greycard_ai::FILL, f);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(f.bytes).unwrap();
+    }
+    store
+}
+
+/// A Fill of its own on `ai`, `radius` of the picture's width across,
+/// made by LaMa with nothing said short; and what each load on the way
+/// was given.
+fn lama_fill(ai: &mut Ai, id: u64, radius: f32) -> Vec<Vec<Provider>> {
+    let image = WorkingImage::new(2000, 1400);
+    let patch = Patch {
+        remove: false,
+        radius,
+        ..remove_patch(id)
+    };
+    let region = patch.region(image.width, image.height).unwrap();
+    let (_, engine) = ai.fill(&patch, &region, &image).expect("made");
+    assert_eq!(engine, Engine::Lama);
+    assert!(ai.take_short().is_none() && !ai.take_fill_short());
+    assert!(!ai.short_failed() && !ai.hit_short() && !ai.take_mask_short());
+    greycard_ai::fill::take_loads_by_test()
+}
+
+/// Radii of a Fill whose tile is under the warm-up's, and one past it.
+const SPOT: f32 = 0.01;
+const PATCH: f32 = 0.1;
+
+/// LaMa is loaded where the card has the room for one fill: on the card
+/// with it, or where the card does not say, or without WebGPU where it
+/// would be; on the CPU once short with what the engine can let go gone.
+/// There it stays, nothing more let go or loaded, across a round's
+/// give-back and a small mask's room, until the card has the room.
+#[test]
+fn lama_is_loaded_on_the_cpu_where_the_card_is_short_of_it() {
+    use std::sync::atomic::Ordering;
+    let dir = crate::testing::scratch_dir("lama-load");
+    let both = || vec![Provider::WebGpu, Provider::Cpu];
+    let cpu = || vec![Provider::Cpu];
+    let need = lama_needs(None, 0);
+    greycard_ai::fill::load_by_test();
+    let on = |free, freed| {
+        let (mut ai, released, told) = mask_on_card(free, freed);
+        ai.store = Some(lama_store(&dir));
+        (ai, released, told)
+    };
+
+    let (mut ai, released, _) = on(need, vec![("a", GIB)]);
+    assert_eq!(lama_fill(&mut ai, 1, SPOT), [both()], "to the byte");
+    assert_eq!(released.load(Ordering::Relaxed), 0);
+
+    let (mut ai, released, _) = on(need - GIB, vec![("a", GIB)]);
+    assert_eq!(lama_fill(&mut ai, 1, SPOT), [both()], "the engine's went");
+    assert_eq!(released.load(Ordering::Relaxed), 1);
+
+    let (mut ai, released, told) = on(need - 1, Vec::new());
+    assert_eq!(lama_fill(&mut ai, 1, SPOT), [cpu()], "short by a byte");
+    assert_eq!(released.load(Ordering::Relaxed), 1);
+    assert_eq!(told.load(Ordering::Relaxed), 0, "no mask's word said");
+    assert!(
+        !give_back_card(&mut [&mut ai], false),
+        "nothing of the card's"
+    );
+    assert!(lama_fill(&mut ai, 2, PATCH).is_empty(), "held across it");
+    ai.mask_room(MaskModel::Sky).expect("room for a small mask");
+    assert!(!ai.masks_on_cpu());
+    assert!(lama_fill(&mut ai, 3, SPOT).is_empty(), "and across a mask");
+    assert_eq!(released.load(Ordering::Relaxed), 1, "asked for once");
+    ai.free_memory_by_test = Some(need);
+    assert_eq!(lama_fill(&mut ai, 4, SPOT), [both()], "the card's again");
+
+    // An export's does not wait, and has the engine's sets kept.
+    let (mut ai, released, _) = on(1, vec![("a", 8 * GIB)]);
+    ai.set_patience(Some(Patience::of(PATIENT_TRIES)));
+    let waits = waits_by_test();
+    assert_eq!(lama_fill(&mut ai, 1, SPOT), [cpu()]);
+    assert!(ai.patience.is_some());
+    assert_eq!(waits_by_test(), waits);
+    assert_eq!(released.load(Ordering::Relaxed), 0);
+
+    // Not known, the card is not judged; nor asked where there is none.
+    let (mut ai, ..) = on(1, Vec::new());
+    crate::ai::card::set_free_by_test(Some(vec![None]));
+    ai.free_memory_by_test = None;
+    assert_eq!(lama_fill(&mut ai, 1, SPOT), [both()]);
+    crate::ai::card::set_free_by_test(None);
+    let (mut ai, ..) = on(1, Vec::new());
+    ai.providers = cpu();
+    assert_eq!(lama_fill(&mut ai, 1, SPOT), [cpu()]);
+    assert!(!ai.cpu_chosen.lama);
+}
+
+/// A session held on the card asks for what the next fill adds: little
+/// where its tile is no larger than the last, more where it is. Short of
+/// that, the session goes, and LaMa is loaded again where a fill from
+/// nothing has the room.
+#[test]
+fn lama_held_on_the_card_asks_for_what_a_fill_adds() {
+    let dir = crate::testing::scratch_dir("lama-held");
+    let both = || vec![Provider::WebGpu, Provider::Cpu];
+    let (again, grows) = (lama_needs(Some(1), 1), lama_needs(Some(1), 2));
+    assert!(again < grows && grows < lama_needs(None, 2));
+    greycard_ai::fill::load_by_test();
+    let held = || {
+        let (mut ai, ..) = mask_on_card(8 * GIB, Vec::new());
+        ai.store = Some(lama_store(&dir));
+        assert_eq!(lama_fill(&mut ai, 1, SPOT), [both()]);
+        ai
+    };
+
+    let mut ai = held();
+    ai.free_memory_by_test = Some(again);
+    assert!(lama_fill(&mut ai, 2, SPOT).is_empty(), "no larger: kept");
+    ai.free_memory_by_test = Some(grows);
+    assert!(lama_fill(&mut ai, 3, PATCH).is_empty(), "larger: kept");
+    ai.free_memory_by_test = Some(again);
+    assert!(lama_fill(&mut ai, 4, PATCH).is_empty(), "as large: kept");
+    ai.free_memory_by_test = Some(again - 1);
+    assert_eq!(lama_fill(&mut ai, 5, PATCH), [vec![Provider::Cpu]]);
+    assert!(ai.cpu_chosen.lama);
+
+    // What the session held gives a fill from nothing its room.
+    let mut ai = held();
+    ai.free_memory_by_test = Some(grows - 1);
+    ai.freed_by_test = GIB;
+    assert_eq!(lama_fill(&mut ai, 2, PATCH), [both()], "loaded again");
+    assert!(!ai.cpu_chosen.lama);
 }
 
 /// A learned mask that may not fall to the CPU (a frame's masks made

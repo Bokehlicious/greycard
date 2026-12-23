@@ -1040,3 +1040,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§1026. Show mask stays off once it is off](notes/1026-show-mask-stays-off.md) (2026-12-22)
 - [§1027. The card's memory asked before each of a removal's loads](notes/1027-the-cards-memory-asked-before-each-load.md) (2026-12-22)
 - [§1028. A path in an opened folder is somebody else's word](notes/1028-a-path-in-an-opened-folder.md) (2026-12-22)
+- [§1029. LaMa asks the card too](notes/1029-lama-asks-the-card-too.md) (2026-12-23)
