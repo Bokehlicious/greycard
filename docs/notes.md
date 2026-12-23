@@ -1036,3 +1036,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§1022. A double-click in the filmstrip](notes/1022-a-double-click-in-the-filmstrip.md) (2026-12-22)
 - [§1023. The phase refinement's score on the fit's own planes](notes/1023-the-phase-refinements-score-on-the-fits-planes.md) (2026-12-22)
 - [§1024. An export writes over only what it made](notes/1024-an-export-writes-over-only-what-it-made.md) (2026-12-22)
+- [§1025. Bounds on a stroke from a file](notes/1025-bounds-on-a-stroke-from-a-file.md) (2026-12-22)

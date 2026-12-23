@@ -7516,3 +7516,26 @@ fn every_depth_shape_is_pending_while_the_map_is_asked() {
     st.develop.masks_failed.insert((1, 0), (Shape::DEPTH, None));
     assert!(!pending(&st, (2, 0), &far), "the map failed");
 }
+
+/// A preset whose brush runs to a point far off the picture, applied:
+/// the window's own bake paints it in bounded work. On a thread, so
+/// that one that never ends fails the test rather than hanging the
+/// suite.
+#[test]
+fn a_preset_with_a_far_brush_point_bakes_in_time() {
+    let json = r#"{"version":10,"name":"far","sections":["adjustments"],"edit":{"adjustments":[
+        {"id":1,"mask":{"components":[{"shape":{"kind":"brush","strokes":[
+        {"points":[[0.0,0.3],[1e9,0.3]],"radius":0.05,"feather":0.5,"flow":1.0}]}}]}}]}}"#;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let edit = greycard_edit::Preset::from_json(json)
+            .unwrap()
+            .applied(&Edit::default());
+        let (mut rasters, mut learned) = (HashMap::new(), HashMap::new());
+        let (locals, _) = bake_locals(&edit, &mut rasters, &mut learned, 0.667, None);
+        let raster = &locals[0].rasters[0].as_ref().unwrap().0;
+        tx.send([raster.at(0.9, 0.3), raster.at(0.9, 0.5)])
+    });
+    let weights = rx.recv_timeout(std::time::Duration::from_secs(60));
+    assert_eq!(weights, Ok([1.0, 0.0]));
+}

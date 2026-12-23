@@ -31,6 +31,10 @@ design note behind it.
 
 - Every translation now covers the whole window; text no native speaker has read yet is marked as a draft in its catalog for review.
 
+### Develop
+
+- A sidecar or preset holding a brush or repair point far off the picture no longer freezes the window or an export ([§1025](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1025-bounds-on-a-stroke-from-a-file.md)).
+
 ### Library
 
 - A folder whose drive was not connected at launch comes back within seconds of the drive being connected, without a click (issue 877).

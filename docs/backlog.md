@@ -2034,10 +2034,15 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Platforms, packaging, and code health
 
-- [ ] Read 2026-12-22, not reproduced, fix first: one far brush point
-      in a sidecar or an applied preset loops forever on the window's
-      thread and in exports; clamp points at reading and cap a
-      stroke's stamps
+- [ ] Strokes from a file (§1025): the budget is per stroke, so many
+      costly strokes in one file can still stall the window (masks
+      are painted on its thread, switched-off brushes too); a budget
+      per edit or painting off the thread
+- [ ] Strokes from a file (§1025): a repair's measure costs segments
+      times the picture's area with no budget
+- [ ] No limit on the brushes, snapshots, or versions a file holds;
+      one must never drop a user's work, so mark the file unread on
+      truncation rather than cut at reading
 - [ ] Read 2026-12-22, not reproduced: on Windows, a catalog check
       and the opening of a planted collection touch a network path
       taken from the file, which can offer the account's login hash to
