@@ -514,6 +514,7 @@ pub fn plan(
             read_position: write_sidecars,
             seed_blend: seed,
             ours: None,
+            ours_beside: Vec::new(),
             out: PathBuf::new(),
             moved_from: None,
         });
@@ -583,6 +584,7 @@ pub fn plan(
         for (frame, sidecar) in frames.iter_mut().zip(&sidecars) {
             let version = frame.version.as_ref().map(|v| v.id.as_str());
             frame.ours = queue::ours(sidecar, version, &frame.out);
+            frame.ours_beside = queue::ours_beside(sidecar, version, &frame.out);
         }
     }
     Ok(Plan {
@@ -746,6 +748,9 @@ fn run_on(plan: Plan, lent: Lent) -> Finished {
         frames,
     });
     let mut written = Vec::new();
+    // The file last passed over: the one asked for, or the frame's own
+    // beside it.
+    let mut skipped = None;
     let mut left_out = 0;
     // Of those, the frames without something other than a People mask
     // written empty, which the line words apart.
@@ -827,6 +832,7 @@ fn run_on(plan: Plan, lent: Lent) -> Finished {
                     }
                     queue::Done::Skipped { path } => {
                         tracing::warn!("skipped {at}: {} is there already", path.display());
+                        skipped = Some(path);
                     }
                     queue::Done::Failed { message } => {
                         tracing::error!("export {at} failed: {}: {message}", source.display());
@@ -866,7 +872,8 @@ fn run_on(plan: Plan, lent: Lent) -> Finished {
         // One frame: the file it went to, as the window's status said.
         (Some(_), [path]) => format!("exported {} in {seconds:.2} s", path.display()),
         (Some(path), _) if tally.skipped > 0 => {
-            format!("{} is there already: nothing exported", path.display())
+            let there = skipped.as_ref().unwrap_or(path);
+            format!("{} is there already: nothing exported", there.display())
         }
         (Some(path), _) => match tally.failed.first() {
             Some((_, why)) => format!("export to {} failed: {why}", path.display()),
@@ -1636,6 +1643,116 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    /// With `--no-sidecars` nothing is recorded, so nothing is proved:
+    /// each run under Overwrite if changed adds a copy, and no file there
+    /// is written over, the runs' own included.
+    #[test]
+    fn overwrite_if_changed_with_no_sidecars_writes_over_nothing() {
+        let scratch = Scratch::new("if-changed-unrecorded");
+        let source = scratch.0.join("frame.dng");
+        dng(&source, 96, 64);
+        let out = scratch.0.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(out.join("frame.jpg"), b"someone's own").unwrap();
+        let req = Request {
+            on_exists: Some(export::OnExists::OverwriteIfChanged),
+            no_sidecars: true,
+            ..to(&[&source], &scratch.folder("out"))
+        };
+        let mut before = std::collections::BTreeMap::<PathBuf, Vec<u8>>::new();
+        for runs in 0..3 {
+            if runs > 0 {
+                let planned = plan(&req, &Shared::default(), None, None).unwrap();
+                assert_eq!(run(planned, lent()).tally.exported, 1);
+            }
+            let there: std::collections::BTreeMap<_, _> = std::fs::read_dir(&out)
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .map(|p| (p.clone(), std::fs::read(p).unwrap()))
+                .collect();
+            assert_eq!(there.len(), runs + 1, "{:?}", there.keys());
+            for (path, bytes) in &before {
+                assert!(there.get(path) == Some(bytes), "{}", path.display());
+            }
+            before = there;
+        }
+        assert!(Sidecar::find(&source).is_none(), "nothing recorded");
+    }
+
+    /// Overwrite if changed with no window to ask, for a file target and
+    /// for a folder: a file at the name that no record of the frame's
+    /// wrote is left as it was and the export goes beside it. With that
+    /// file still there, a run again passes the export over and names
+    /// it; after an edit it writes over it in place; and in a folder
+    /// renamed since it knows it still. Never a second copy.
+    #[test]
+    fn overwrite_if_changed_run_again_beside_a_file_with_no_record_adds_no_copy() {
+        for into_folder in [false, true] {
+            let scratch = Scratch::new("if-changed");
+            let source = scratch.0.join("frame.dng");
+            dng(&source, 96, 64);
+            let export = |folder: &str| {
+                let folder = scratch.folder(folder);
+                let target = if into_folder {
+                    folder
+                } else {
+                    folder.join("frame.jpg")
+                };
+                let req = Request {
+                    on_exists: Some(export::OnExists::OverwriteIfChanged),
+                    ..to(&[&source], &target)
+                };
+                run(plan(&req, &Shared::default(), None, None).unwrap(), lent())
+            };
+            let out = scratch.0.join("out");
+            std::fs::create_dir_all(&out).unwrap();
+            std::fs::write(out.join("frame.jpg"), b"someone's own").unwrap();
+            let files = |dir: &str| {
+                let mut names: Vec<String> = std::fs::read_dir(scratch.0.join(dir))
+                    .unwrap()
+                    .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                    .collect();
+                names.sort();
+                names
+            };
+            let both = ["frame-1.jpg", "frame.jpg"];
+
+            let first = export("out");
+            assert_eq!(first.tally.exported, 1, "{}", first.line);
+            assert_eq!(files("out"), both);
+            let made = std::fs::read(out.join("frame-1.jpg")).unwrap();
+
+            let again = export("out");
+            assert_eq!(again.tally.skipped, 1, "{}", again.line);
+            assert!(again.succeeded());
+            assert_eq!(files("out"), both);
+            if !into_folder {
+                assert!(again.line.contains("frame-1.jpg"), "{}", again.line);
+            }
+
+            let mut sidecar = Sidecar::load_as_file(&source).unwrap().unwrap();
+            let mut edit = sidecar.current().clone();
+            edit.light.exposure += 1.0;
+            sidecar.record(edit);
+            sidecar
+                .save_unchecked(&source, greycard_edit::Placement::Beside)
+                .unwrap();
+            let edited = export("out");
+            assert_eq!(edited.tally.exported, 1, "{}", edited.line);
+            assert_eq!(files("out"), both);
+            assert_ne!(std::fs::read(out.join("frame-1.jpg")).unwrap(), made);
+
+            std::fs::rename(&out, scratch.0.join("moved")).unwrap();
+            let moved = export("moved");
+            assert_eq!(moved.tally.skipped, 1, "{}", moved.line);
+            assert_eq!(files("moved"), both);
+            assert_eq!(
+                std::fs::read(scratch.0.join("moved/frame.jpg")).unwrap(),
+                b"someone's own"
+            );
+        }
     }
 
     /// The export of a frame nobody has developed is at its body's

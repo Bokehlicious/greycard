@@ -1893,9 +1893,17 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       would hold it there whatever is added (issue 498's review)
 - [ ] A keyword holding `;` reads as two in Windows' `XPKeywords`; the
       XMP keeps it whole (issue 498)
-- [ ] Read 2026-12-22, fix in work: Overwrite if changed writes over a
-      file greycard did not make from the export queue and the command
-      line, and one frame of a set can take a name planned for another
+- [ ] An export writes over only what it made, leftovers (§1024): on
+      Windows a held rename is retried for up to 1.8 s without proving
+      our stale copy again; a link that appears at a free name at the
+      last moment is written through; the last-resort rename, on a
+      volume with neither no-replace method, has a gap of two calls
+      and is not logged; nothing run on Windows or macOS, nor on
+      network, FUSE, or exFAT volumes; no test of the hard-link
+      fallback or the 100-try bound
+- [ ] `greycard export` under Overwrite if changed adds a copy at each
+      run that keeps no record (`--no-sidecars`, or a setting in place
+      of the frame's edit); a refusal needs its words agreed (§1024)
 - [ ] Read 2026-12-22, not reproduced: `greycard develop --on-exists
       overwrite` can write over its own source, which export and merge
       refuse

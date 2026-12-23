@@ -51,6 +51,74 @@ pub fn rename_into_place(from: &Path, to: &Path) -> io::Result<()> {
     renamed
 }
 
+/// `op`, a rename onto `to`, tried again on Windows while another
+/// process holds a file it needs, as [`rename_into_place`] does.
+pub fn when_let_go(op: impl FnMut() -> io::Result<()>, to: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        retry_held(op, &WAITS, to)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = to;
+        let mut op = op;
+        op()
+    }
+}
+
+/// Rename `from` to `to` only when nothing is at `to`, by what the
+/// system has for it: `greycard_edit::rename_noreplace`, where its
+/// contract is written, everywhere but on Windows.
+#[cfg(not(windows))]
+pub fn rename_noreplace(from: &Path, to: &Path) -> io::Result<&'static str> {
+    #[cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "macos"))]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let c = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes());
+        let (f, t) = (c(from)?, c(to)?);
+        // SAFETY: both are null-terminated paths that outlive the
+        // call, which only reads them.
+        #[cfg(target_os = "linux")]
+        let r = unsafe {
+            libc::renameat2(
+                libc::AT_FDCWD,
+                f.as_ptr(),
+                libc::AT_FDCWD,
+                t.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        };
+        // SAFETY: as above.
+        #[cfg(target_os = "macos")]
+        let r = unsafe { libc::renamex_np(f.as_ptr(), t.as_ptr(), libc::RENAME_EXCL) };
+        if r == 0 {
+            return Ok(if cfg!(target_os = "macos") {
+                "renamex_np(RENAME_EXCL)"
+            } else {
+                "renameat2(RENAME_NOREPLACE)"
+            });
+        }
+        let e = std::io::Error::last_os_error();
+        let unsupported = matches!(
+            e.raw_os_error(),
+            Some(libc::EINVAL) | Some(libc::ENOSYS) | Some(libc::ENOTSUP)
+        );
+        if !unsupported {
+            return Err(e);
+        }
+    }
+    match std::fs::hard_link(from, to) {
+        Ok(()) => std::fs::remove_file(from).map(|()| "a hard link and an unlink"),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(e),
+        Err(_) => {
+            if std::fs::symlink_metadata(to).is_ok() {
+                return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists));
+            }
+            std::fs::rename(from, to).map(|()| "a check and a rename")
+        }
+    }
+}
+
 /// Whether `e` is Windows saying another process holds the file: one
 /// of the three codes above. The codes are Windows' own, so this is
 /// only asked there (and in the tests).

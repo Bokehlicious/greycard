@@ -25,6 +25,12 @@ design note behind it.
 
 - A focus stack of 45 MP frames takes 3.5–9% less time, with the same merged result. Thanks to @Ragua1 (PR 879, [§1023](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1023-the-phase-refinements-score-on-the-fits-planes.md))!
 
+## 0.15.1
+
+### Export
+
+- Exports from the queue and the command line no longer write over a file greycard did not make, and **Keep both** always adds a new file ([§1024](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1024-an-export-writes-over-only-what-it-made.md)).
+
 ## 0.15.0, 2026-12-22
 
 The biggest and most anticipated release of greycard yet. The interface

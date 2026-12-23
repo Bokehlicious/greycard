@@ -1800,22 +1800,20 @@ pub fn write(
     source: Option<&RawMetadata>,
     origin: &Origin,
 ) -> Result<()> {
-    write_seen(rendered, settings, path, source, origin, |_| {})
+    let bytes = encode(rendered, settings, source, origin)?;
+    land(path, &bytes, Onto::Any).with_context(|| format!("writing {}", path.display()))
 }
 
-/// [`write`], `seen` given the file's bytes as they go to the disk:
-/// what an export's record knows the file by, with no second pass over
-/// it and no moment between the write and a read-back for another
-/// program to put its own in. Every format is encoded whole in memory
-/// before it is written, so `seen` has the whole file at once.
-pub fn write_seen(
+/// The file [`write`] writes, whole in memory: what an export hashes
+/// for its record and then puts in place ([`land`]), with no second pass
+/// over it and no moment between the write and a read-back for another
+/// program to put its own in.
+pub fn encode(
     rendered: &Rendered,
     settings: &Settings,
-    path: &Path,
     source: Option<&RawMetadata>,
     origin: &Origin,
-    seen: impl FnOnce(&[u8]),
-) -> Result<()> {
+) -> Result<Vec<u8>> {
     use image::codecs::{
         jpeg::{JpegEncoder, PixelDensity},
         png::PngEncoder,
@@ -1963,9 +1961,20 @@ pub fn write_seen(
     if !matches!(tags, Tags::Nothing) && matches!(settings.format, Format::Jpeg | Format::Png) {
         bytes = exif::with_packet(bytes, |limit| packet(limit).unwrap_or_default());
     }
-    land(path, &bytes).with_context(|| format!("writing {}", path.display()))?;
-    seen(&bytes);
-    Ok(())
+    Ok(bytes)
+}
+
+/// What [`land`] may put a file in place of. The name was chosen before
+/// the picture was developed, and another program may have been there
+/// since.
+pub enum Onto<'a> {
+    /// Whatever is there.
+    Any,
+    /// Nothing: a file there stays.
+    Nothing,
+    /// A file this still says yes of, asked at the last moment; any
+    /// other there stays.
+    If(&'a dyn Fn() -> bool),
 }
 
 /// An export's bytes put at `path` whole: written and synced under a
@@ -1978,7 +1987,14 @@ pub fn write_seen(
 /// stay, and a file that may not be written is refused, which a rename
 /// alone would replace. What is no plain file (`/dev/stdout`, a pipe)
 /// has nothing to replace and is written straight.
-fn land(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+///
+/// A file there that `onto` does not take is an error of kind
+/// `AlreadyExists`, the file as it was and no temporary one left. Onto
+/// nothing, the rename itself refuses to replace
+/// ([`greycard_edit::Staged::commit_new`]); a file asked about is asked
+/// just before its rename, which is as near as a rename comes.
+pub fn land(path: &Path, bytes: &[u8], onto: Onto) -> std::io::Result<()> {
+    let taken = || Err(std::io::ErrorKind::AlreadyExists.into());
     let there = match std::fs::metadata(path) {
         Ok(m) => m,
         // Nothing there; a link to nothing is written through, as the
@@ -1987,11 +2003,18 @@ fn land(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
             return if path.is_symlink() {
                 std::fs::write(path, bytes)
             } else {
-                greycard_edit::replace_synced(path, bytes)
+                let staged = greycard_edit::Staged::write(path, bytes)?;
+                match onto {
+                    Onto::Any => staged.commit(),
+                    Onto::Nothing | Onto::If(_) => staged.commit_new(),
+                }
             };
         }
         Err(e) => return Err(e),
     };
+    if matches!(onto, Onto::Nothing) {
+        return taken();
+    }
     if !there.is_file() {
         return std::fs::write(path, bytes);
     }
@@ -2006,6 +2029,11 @@ fn land(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     // A volume with no permissions to set still takes the export.
     if let Err(e) = std::fs::set_permissions(staged.temp(), there.permissions()) {
         tracing::debug!("{}: its permissions not kept: {e}", target.display());
+    }
+    if let Onto::If(still) = onto
+        && !still()
+    {
+        return taken();
     }
     staged.commit()
 }
@@ -4400,10 +4428,10 @@ mod tests {
         none_carries_no_rights(Format::WebP);
     }
 
-    /// What `write_seen` is given is the file on the disk, byte for byte,
-    /// in every format, with its metadata in.
+    /// What `encode` gives is the file on the disk once landed, byte for
+    /// byte, in every format, with its metadata in.
     #[test]
-    fn what_is_seen_is_the_file_written() {
+    fn what_is_encoded_is_the_file_landed() {
         let (w, h) = (9u32, 5u32);
         let eight: Vec<u8> = (0..w * h * 3).map(|i| (i * 7) as u8).collect();
         let sixteen: Vec<u16> = (0..w * h * 3).map(|i| (i * 1_009) as u16).collect();
@@ -4438,16 +4466,8 @@ mod tests {
                 ..Settings::default()
             };
             let path = dir.join(format!("seen.{}", format.extension()));
-            let mut seen = Vec::new();
-            write_seen(
-                &rendered,
-                &settings,
-                &path,
-                Some(&metadata),
-                &Origin::default(),
-                |b| seen = b.to_vec(),
-            )
-            .unwrap();
+            let seen = encode(&rendered, &settings, Some(&metadata), &Origin::default()).unwrap();
+            land(&path, &seen, Onto::Any).unwrap();
             assert!(!seen.is_empty(), "{}", format.name());
             assert!(std::fs::read(&path).unwrap() == seen, "{}", format.name());
         }
@@ -4494,6 +4514,32 @@ mod tests {
         assert_eq!(std::fs::read(&old).unwrap(), b"the export before");
         image::open(&path).unwrap();
         assert_eq!(names_in(&dir), ["a.jpg", "old.jpg"]);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// A file that came to the name first stays, where the export may
+    /// replace nothing and where what it may replace is no longer there;
+    /// and no temporary file is left. One it may replace is replaced, and
+    /// a name let go meanwhile is taken.
+    #[test]
+    fn a_file_that_came_first_is_not_landed_on() {
+        let dir = scratch("lands-second");
+        let path = dir.join("a.jpg");
+        std::fs::write(&path, b"theirs").unwrap();
+        for onto in [Onto::Nothing, Onto::If(&|| false)] {
+            let e = land(&path, b"ours", onto).unwrap_err();
+            assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+            assert_eq!(std::fs::read(&path).unwrap(), b"theirs");
+            assert_eq!(names_in(&dir), ["a.jpg"]);
+        }
+        land(&path, b"ours", Onto::If(&|| true)).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"ours");
+        for onto in [Onto::Nothing, Onto::If(&|| false)] {
+            std::fs::remove_file(&path).unwrap();
+            land(&path, b"again", onto).unwrap();
+            assert_eq!(std::fs::read(&path).unwrap(), b"again");
+        }
+        assert_eq!(names_in(&dir), ["a.jpg"]);
         crate::testing::remove_dir_retry(&dir);
     }
 

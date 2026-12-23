@@ -152,10 +152,16 @@ impl Resolved {
 /// `photo-1`) is never read as a counter, since the next number could
 /// be another frame's real name; `DSC-0042.jpg` is `DSC-0042-1.jpg`.
 pub fn free_name(path: &Path) -> Option<PathBuf> {
+    free_name_but(path, |_| false)
+}
+
+/// [`free_name`], passing over the names `taken` says are spoken for
+/// though nothing is there yet.
+pub fn free_name_but(path: &Path, taken: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     path.file_stem()?;
     (1..=9999u32)
         .map(|n| numbered(path, n))
-        .find(|candidate| !candidate.exists())
+        .find(|candidate| !candidate.exists() && !taken(candidate))
 }
 
 /// The longest a file name goes on the file systems we write to, in

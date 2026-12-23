@@ -1051,17 +1051,6 @@ impl Sidecar {
         self.line.record_export(edit, exported)
     }
 
-    /// [`Line::exports_for_path`] on `version` (none for version 0).
-    pub fn exports_for<'a>(
-        &'a self,
-        version: Option<&str>,
-        path: &'a Path,
-    ) -> impl Iterator<Item = &'a Exported> + 'a {
-        self.line(version)
-            .into_iter()
-            .flat_map(move |line| line.exports_for_path(path))
-    }
-
     /// [`Line::record_handed`] on version 0.
     pub fn record_handed(&mut self, edit: &Edit, handed: HandedOver) -> bool {
         self.line.record_handed(edit, handed)
@@ -2097,6 +2086,25 @@ impl Staged {
         self.done = true;
         Ok(())
     }
+
+    /// [`Self::commit`] onto a name nothing is at: an error of kind
+    /// `AlreadyExists` when a file came there first, which stays as it
+    /// is ([`crate::rename_noreplace`]), and the temporary one goes.
+    pub fn commit_new(mut self) -> std::io::Result<()> {
+        let renamed = greycard_core::fs::when_let_go(
+            || crate::rename_noreplace(&self.temp, &self.path).map(drop),
+            &self.path,
+        );
+        greycard_core::kept::forget(&self.temp);
+        greycard_core::kept::forget(&self.path);
+        if let Err(e) = &renamed
+            && e.kind() != std::io::ErrorKind::AlreadyExists
+        {
+            log::warn!("{}", failed_words(Step::Rename, &self.temp, &self.path, e));
+        }
+        self.done = renamed.is_ok();
+        renamed
+    }
 }
 
 impl Drop for Staged {
@@ -2351,6 +2359,17 @@ mod tests {
         // A rename over a folder that holds a file fails at the rename.
         let target = dir.join("b.CR3.gcd");
         std::fs::create_dir_all(target.join("inside")).unwrap();
+        // Onto a name taken since: the file there stays, and only it.
+        let taken = target.with_file_name("taken");
+        let staged = Staged::write(&taken, b"ours").unwrap();
+        let temp = staged.temp().to_path_buf();
+        std::fs::write(&taken, b"theirs").unwrap();
+        let e = staged.commit_new().unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&taken).unwrap(), b"theirs");
+        assert!(!temp.exists());
+        std::fs::remove_file(&taken).unwrap();
+
         let staged = Staged::write(&target, b"{}").unwrap();
         let temp = staged.temp().to_path_buf();
         let e = staged.commit().unwrap_err();
