@@ -1366,7 +1366,7 @@ impl Library {
                 Err(e) => {
                     crate::carry::say_unread(&path, &e);
                     // Not opened again until it changes.
-                    if e.kind() == std::io::ErrorKind::FileTooLarge {
+                    if crate::carry::never_read(&e) {
                         self.sets_seen.insert(path, stamp);
                     }
                 }
@@ -2164,7 +2164,7 @@ fn copy_new(
     to: &Path,
     write: impl FnOnce(&mut std::fs::File, &[u8]) -> std::io::Result<()>,
 ) -> std::io::Result<()> {
-    let bytes = std::fs::read(from)?;
+    let bytes = Sidecar::bytes_at(from)?;
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -2313,7 +2313,7 @@ fn sidecar_of(raw: &Path, looks: bool) -> SidecarRead {
         };
     }
     let json = match path.as_deref() {
-        Some(p) => match std::fs::read(p) {
+        Some(p) => match Sidecar::bytes_at(p) {
             Ok(bytes) => Some(bytes),
             Err(e) => {
                 if !greycard_edit::looked_not_there(&e) {
@@ -4569,7 +4569,7 @@ impl Row {
 /// its history are not read, and a sidecar whose edit this build
 /// cannot read still gives up its stars.
 pub fn read_meta(sidecar: &Path) -> Meta {
-    match std::fs::read(sidecar) {
+    match Sidecar::bytes_at(sidecar) {
         Ok(json) => meta_from_json(&json, sidecar),
         Err(e) => {
             log::warn!("{}: {e}", sidecar.display());
@@ -16074,6 +16074,46 @@ pub(crate) mod tests {
         let row = |p: &Path| lib.by_path(p).unwrap().unwrap();
         assert_eq!(row(&alone).meta.rating, 0);
         assert_eq!(row(&rated).meta.rating, 2);
+        greycard_core::testing::remove_dir_retry(&dir);
+    }
+
+    /// Pipes in the places of a frame's `.gcd` and XMP: the pass goes by
+    /// them at once, says the `.gcd` was not looked at, as for any that
+    /// will not read, and reads the frame beside them. On a thread of its
+    /// own, so a pass that waits fails the test.
+    #[cfg(unix)]
+    #[test]
+    fn a_pass_waits_on_no_pipe_in_a_sidecars_place() {
+        use greycard_edit_io::xmp;
+        let dir = scratch("sidecar-pipe");
+        let (piped, rated) = (dir.join("piped.tif"), dir.join("rated.tif"));
+        for (i, p) in [&piped, &rated].iter().enumerate() {
+            write_frame(p, &R6, i as u16 + 1);
+        }
+        let gcd = Sidecar::path_for(&piped);
+        for path in [&gcd, &xmp::short_path(&piped), &xmp::short_path(&rated)] {
+            let made = std::process::Command::new("mkfifo").arg(path).status();
+            assert!(made.expect("mkfifo runs").success());
+        }
+        let mut s = Sidecar::default();
+        s.meta.rating = 2;
+        s.save(&rated).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (d, g) = (dir.to_path_buf(), gcd.clone());
+        std::thread::spawn(move || {
+            let read = sidecar_of(&d.join("piped.tif"), true);
+            assert!(read.now.is_none() && read.unlooked.is_some());
+            assert_eq!(read_meta(&g), Meta::default());
+            assert!(copy_new(&g, &d.join("copy.gcd"), |_, _| Ok(())).is_err());
+            let mut lib = Library::open_in_memory().unwrap();
+            lib.index_folder(&d, &mut quiet()).unwrap();
+            let rating = |n: &str| lib.by_path(&d.join(n)).unwrap().unwrap().meta.rating;
+            tx.send((rating("piped.tif"), rating("rated.tif"))).unwrap();
+        });
+        let ratings = rx
+            .recv_timeout(Duration::from_secs(30))
+            .expect("the pass goes by the pipes");
+        assert_eq!(ratings, (0, 2));
         greycard_core::testing::remove_dir_retry(&dir);
     }
 

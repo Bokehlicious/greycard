@@ -600,7 +600,7 @@ pub fn to_text(item: &Item, home: &Path) -> String {
 pub enum Parsed {
     Item(Item),
     Gone(Gone),
-    /// A later build's shape, or a file past [`READ_MOST`]: left alone.
+    /// A later build's shape, or a file never read ([`never_read`]): left alone.
     Later,
 }
 
@@ -868,30 +868,25 @@ fn later_gone(path: &Path, name: &str) -> bool {
         .is_none_or(|s| s.version > GONE_VERSION)
 }
 
-/// The file at `path` whole, or an error when it is past [`READ_MOST`]:
-/// its size asked first, and the read stopped there whatever it said.
+/// The file at `path` whole, or an error when it is past [`READ_MOST`]
+/// or no regular file ([`greycard_core::fs::read_regular`]).
 pub(crate) fn read_file(path: &Path) -> std::io::Result<Vec<u8>> {
-    use std::io::Read;
-    let file = std::fs::File::open(path)?;
-    let mut bytes = Vec::new();
-    if file.metadata()?.len() <= READ_MOST {
-        file.take(READ_MOST + 1).read_to_end(&mut bytes)?;
-        if bytes.len() as u64 <= READ_MOST {
-            return Ok(bytes);
-        }
-    }
-    Err(std::io::Error::new(
-        std::io::ErrorKind::FileTooLarge,
-        format!("past {READ_MOST} bytes, not read"),
-    ))
+    greycard_core::fs::read_regular(path, READ_MOST)
 }
 
-/// Say in the log that the set at `path` was not read, one past
-/// [`READ_MOST`] once a run: every pass and every save meets it again.
+/// Whether `e`, from [`read_file`], says the file is one never read: too
+/// large, or no regular file. What it holds we cannot say. An error the
+/// system gave, a share's, is not one: the set is read at the next pass.
+pub(crate) fn never_read(e: &std::io::Error) -> bool {
+    greycard_core::fs::is_refused(e)
+}
+
+/// Say in the log that the set at `path` was not read, one never read
+/// ([`never_read`]) once a run: every pass and every save meets it again.
 /// True when it was said.
 pub(crate) fn say_unread(path: &Path, e: &std::io::Error) -> bool {
     static SAID: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
-    if e.kind() == std::io::ErrorKind::FileTooLarge {
+    if never_read(e) {
         let mut said = SAID.lock().unwrap_or_else(PoisonError::into_inner);
         if !said.insert(path.to_path_buf()) {
             return false;
@@ -936,7 +931,8 @@ pub enum Wrote {
     /// The one there is ahead or went its own way: left for this
     /// machine to take when it reads the folder.
     Theirs,
-    /// A later build's, or one past [`READ_MOST`]: left alone.
+    /// A later build's, or one never read (past [`READ_MOST`], or no
+    /// regular file): left alone.
     Later,
     /// A deletion there has seen this one: left for this machine to
     /// take.
@@ -948,7 +944,7 @@ fn read_there(folder: &Path, name: &str, up_to: u32) -> Option<Result<Parsed, St
         Ok(bytes) => Some(parse_reading(folder, name, &bytes, up_to)),
         // What it holds we cannot say, so it is left as a later build's
         // is, never written over.
-        Err(e) if e.kind() == std::io::ErrorKind::FileTooLarge => {
+        Err(e) if never_read(&e) => {
             say_unread(&sets_dir(folder).join(name), &e);
             Some(Ok(Parsed::Later))
         }
@@ -1925,12 +1921,18 @@ mod tests {
     fn a_file_too_large_is_said_once() {
         use std::io::{Error, ErrorKind};
         let path = Path::new("said-once/.greycard/sets/a.json");
-        let large = Error::from(ErrorKind::FileTooLarge);
+        let d = scratch("said-once");
+        let file = d.join("a.json");
+        std::fs::write(&file, "{}").unwrap();
+        let large = greycard_core::fs::read_regular(&file, 1).unwrap_err();
+        greycard_core::testing::remove_dir_retry(&d);
         assert!(say_unread(path, &large));
         assert!(!say_unread(path, &large));
         assert!(say_unread(&path.with_file_name("b.json"), &large));
         let refused = Error::from(ErrorKind::PermissionDenied);
         assert!(say_unread(path, &refused) && say_unread(path, &refused));
+        // A share's own word of the kind we refuse a pipe with is not ours.
+        assert!(!never_read(&Error::from(ErrorKind::InvalidInput)));
     }
 
     /// A copy or a deletion past the size we read is somebody's all the
@@ -1972,6 +1974,42 @@ mod tests {
         assert_eq!(across(&shoot, &full, &|| {}).written, 0);
         assert_eq!(std::fs::metadata(&gone).unwrap().len(), READ_MOST + 1);
         assert!(sets.join(&name).is_file());
+        greycard_core::testing::remove_dir_retry(&d);
+    }
+
+    /// A pipe or an endless device in a set's place, or its deletion's,
+    /// is left alone the same, and nothing waits on it.
+    #[cfg(unix)]
+    #[test]
+    fn a_set_that_is_no_regular_file_is_never_read_or_written_over() {
+        let d = scratch("pipe-set");
+        let shoot = d.join("shoot");
+        std::fs::create_dir_all(&shoot).unwrap();
+        let c = picks(&shoot);
+        let item = Item::Collection(c.clone());
+        let sets = sets_dir(&shoot);
+        std::fs::create_dir_all(&sets).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (folder, names) = (
+            shoot.clone(),
+            [file_name(&c.id, Kind::Collection), gone_name(&c.id)],
+        );
+        std::thread::spawn(move || {
+            for name in names {
+                let at = sets.join(name);
+                let made = std::process::Command::new("mkfifo").arg(&at).status();
+                assert!(made.expect("mkfifo runs").success());
+                assert_eq!(put(&folder, &item).unwrap(), Wrote::Later);
+                std::fs::remove_file(&at).unwrap();
+                std::os::unix::fs::symlink("/dev/zero", &at).unwrap();
+                assert_eq!(put(&folder, &item).unwrap(), Wrote::Later);
+                assert!(at.symlink_metadata().unwrap().is_symlink());
+                std::fs::remove_file(&at).unwrap();
+            }
+            tx.send(()).unwrap();
+        });
+        rx.recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the write goes by the pipe");
         greycard_core::testing::remove_dir_retry(&d);
     }
 

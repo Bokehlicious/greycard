@@ -908,10 +908,10 @@ fn copy_verified(from: &Path, to: &Path, opts: &MoveOptions<'_>) -> std::io::Res
         return Err(std::io::Error::other(msg));
     }
     let inner = || -> anyhow::Result<()> {
-        let meta = std::fs::metadata(from)?;
+        let mut src = greycard_core::fs::open_regular(from)?;
+        let meta = src.metadata()?;
         let modified = meta.modified().ok();
         let len = meta.len();
-        let mut src = std::fs::File::open(from)?;
         #[allow(clippy::needless_update)]
         let how = Landing {
             ending: TEMPORARY,

@@ -693,7 +693,7 @@ struct SavedCount {
 }
 
 fn saved_count(path: &Path) -> u64 {
-    std::fs::read(path)
+    Sidecar::bytes_at(path)
         .ok()
         .and_then(|bytes| serde_json::from_slice::<SavedCount>(&bytes).ok())
         .map_or(0, |s| s.saved)
@@ -893,6 +893,15 @@ impl Sidecar {
         Self::read(path, &Self::start_of(&frame))
     }
 
+    /// The bytes of the sidecar at `path`, a `.gcd` or a copy kept of
+    /// one: only a regular file of at most [`checked::READ_MOST`] bytes
+    /// is read, and anything else is an error at once. A pipe in the
+    /// sidecar's place would hold the reader for good, and a device
+    /// fill the memory.
+    pub fn bytes_at(path: &Path) -> std::io::Result<Vec<u8>> {
+        greycard_core::fs::read_regular(path, checked::READ_MOST)
+    }
+
     /// The sidecar at `path`, the file itself and not the frame's:
     /// for a copy found elsewhere, on an archive. Every state of every
     /// version is brought up to the current schema; a state with no id
@@ -901,6 +910,7 @@ impl Sidecar {
     /// time gets the file's ([`Self::pin_times`]); and the meta and the
     /// turn as read are kept to stamp their times against at the next
     /// save. A line nobody developed is started at `start` (§724).
+    /// Read as [`Self::bytes_at`] reads it.
     pub fn read(path: &Path, start: &Edit) -> Result<Self> {
         // Before the read: a write landing between the two leaves a stat
         // older than the bytes, which the next checked save takes for a
@@ -911,7 +921,8 @@ impl Sidecar {
             .and_then(|m| m.modified().ok())
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|d| d.as_secs());
-        let json = std::fs::read_to_string(path)?;
+        let json = String::from_utf8(Self::bytes_at(path)?)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         let mut sidecar = Self::from_json(&json, start)?;
         sidecar.modified = modified;
         sidecar.fill_ids();
@@ -1601,6 +1612,7 @@ impl Sidecar {
             Self::folder_made_once(shoot)?;
         }
         let text = self.to_json();
+        checked::say_long(&path, text.len());
         let mut staged = match Staged::write(&path, text.as_bytes()) {
             // The folder went since this run made it: made again, once.
             Err(e) if e.kind() == std::io::ErrorKind::NotFound && shoot.is_some() => {
@@ -1714,6 +1726,7 @@ impl Sidecar {
             Self::folder_under(shoot)?;
         }
         let text = self.to_json();
+        checked::say_long(path, text.len());
         let staged = Staged::write(path, text.as_bytes())?;
         let stat = staged.stat().ok();
         staged.commit()?;
@@ -1796,7 +1809,7 @@ pub enum Settled {
 fn by_newer_build(path: &Path) -> bool {
     use std::io::Read;
     let mut head = [0u8; 256];
-    let Ok(n) = std::fs::File::open(path).and_then(|mut f| f.read(&mut head)) else {
+    let Ok(n) = greycard_core::fs::open_regular(path).and_then(|mut f| f.read(&mut head)) else {
         return false;
     };
     let head = String::from_utf8_lossy(&head[..n]);
@@ -1847,7 +1860,7 @@ impl Sidecar {
     }
 
     fn copy_is_read(path: &Path) -> CopyIs {
-        let Ok(bytes) = std::fs::read(path) else {
+        let Ok(bytes) = Self::bytes_at(path) else {
             return CopyIs::Kept;
         };
         match Self::read_as_file(path) {
