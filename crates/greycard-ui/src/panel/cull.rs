@@ -4604,6 +4604,12 @@ pub(crate) fn move_rejects(st: &mut State, app: &App, worker: &Worker) {
     );
     status.push_str(&left_words(&moved.skipped));
     status.push_str(&half_words(&moved.companions_left));
+    status.push_str(&crate::panel::move_frames::sidecars_left_words(
+        &moved.sidecars_left,
+    ));
+    status.push_str(&crate::panel::move_frames::rollback_left_words(
+        &moved.rollback_left,
+    ));
     tracing::info!("rejects: {status}");
     hand_moves(st, &moved);
     hand_folders(st, &moved);
@@ -4803,6 +4809,12 @@ pub(crate) fn move_back(st: &mut State, app: &App, worker: &Worker) {
     };
     status.push_str(&left_words(&moved.skipped));
     status.push_str(&half_words(&moved.companions_left));
+    status.push_str(&crate::panel::move_frames::sidecars_left_words(
+        &moved.sidecars_left,
+    ));
+    status.push_str(&crate::panel::move_frames::rollback_left_words(
+        &moved.rollback_left,
+    ));
     tracing::info!("rejects: {status}");
     // The frames' flags written at their new paths, then the index told
     // of the moves, then both folders passed over. A save's word that

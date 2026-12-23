@@ -771,6 +771,35 @@ fn dest_in_view(st: &State, dest: &Path) -> bool {
     }
 }
 
+/// The sidecars a move left behind their frames, as the status line's
+/// tail. Empty for none.
+pub(crate) fn sidecars_left_words(left: &[(PathBuf, String)]) -> String {
+    let Some((sc, why)) = left.first() else {
+        return String::new();
+    };
+    tr!(
+        "; {n} sidecar stayed behind ({name}: {why})"
+            | "; {n} sidecars stayed behind ({name}: {why})" % left.len(),
+        name = file_name(sc),
+        why = why
+    )
+}
+
+/// The files that stayed where a move put them when their frame was put
+/// back, as the status line's tail. Empty for none.
+pub(crate) fn rollback_left_words(left: &[(PathBuf, String)]) -> String {
+    let Some((stranded, why)) = left.first() else {
+        return String::new();
+    };
+    tr!(
+        "; {n} file stayed at the destination after rollback failed ({name}: {why})"
+            | "; {n} files stayed at the destination after rollback failed ({name}: {why})"
+                % left.len(),
+        name = file_name(stranded),
+        why = why
+    )
+}
+
 /// Land a completed move on the window's thread: flush any edits made
 /// while the move ran, update the index, stacks, and browser list, and
 /// report what happened on the status line.
@@ -836,14 +865,7 @@ pub(crate) fn land(st: &mut State, app: &App, worker: &Worker, dest: PathBuf, re
             why = why
         ));
     }
-    if let Some((sc, why)) = result.sidecars_left.first() {
-        status.push_str(&tr!(
-            "; {n} sidecar stayed behind ({name}: {why})"
-                | "; {n} sidecars stayed behind ({name}: {why})" % result.sidecars_left.len(),
-            name = file_name(sc),
-            why = why
-        ));
-    }
+    status.push_str(&sidecars_left_words(&result.sidecars_left));
     if let Some((src, why)) = result.sources_left.first() {
         status.push_str(&tr!(
             "; {n} source file stayed behind ({name}: {why})"
@@ -852,15 +874,7 @@ pub(crate) fn land(st: &mut State, app: &App, worker: &Worker, dest: PathBuf, re
             why = why
         ));
     }
-    if let Some((stranded, why)) = result.rollback_left.first() {
-        status.push_str(&tr!(
-            "; {n} file stayed at the destination after rollback failed ({name}: {why})"
-                | "; {n} files stayed at the destination after rollback failed ({name}: {why})"
-                    % result.rollback_left.len(),
-            name = file_name(stranded),
-            why = why
-        ));
-    }
+    status.push_str(&rollback_left_words(&result.rollback_left));
     if result.canceled && !result.failed && !result.moved.is_empty() {
         status.push_str(&tr!("; stopped early"));
     }
