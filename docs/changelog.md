@@ -50,6 +50,7 @@ design note behind it.
 - A damaged TIFF or DNG that names one list many times is refused at once, not after minutes.
 - A JPEG or PNG with megabytes of padding at its start no longer holds up a folder's thumbnails.
 - A pipe or device where a sidecar should be is refused at once, and no longer hangs the folder.
+- A Lightroom catalog holding a text that inflates without end no longer fills the memory.
 
 ### Export
 

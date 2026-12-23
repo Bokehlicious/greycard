@@ -3335,7 +3335,7 @@ pub(crate) fn read(path: &Path) -> Result<Catalog, ImportError> {
         Ok((image, blob))
     })?;
     for (image, blob) in rows.flatten() {
-        let Some(packet) = blob.as_deref().and_then(xmp_packet) else {
+        let Some(packet) = blob.as_deref().and_then(|b| xmp_packet(b, image)) else {
             continue;
         };
         if let Some(title) = xmp_title(&packet) {
@@ -3767,13 +3767,14 @@ fn label_of(text: &str) -> (Label, Option<String>) {
     }
 }
 
-/// An image's XMP as the catalog keeps it: four bytes of length and
-/// the packet deflated, or the packet as text.
-fn xmp_packet(blob: &[u8]) -> Option<String> {
+/// The XMP of the image `image` as the catalog keeps it: four bytes of
+/// length and the packet deflated, or the packet as text.
+fn xmp_packet(blob: &[u8], image: i64) -> Option<String> {
     if blob.first() == Some(&b'<') {
         Some(String::from_utf8_lossy(blob).into_owned())
     } else {
-        inflated(blob)
+        let lost = "its title and its tilt's focal length";
+        inflated(blob, image, lost)
     }
 }
 
@@ -3785,13 +3786,31 @@ fn xmp_title(packet: &str) -> Option<String> {
 
 /// Text the catalog keeps deflated: four bytes of its length, then the
 /// text through zlib. The XMP packets and the history steps' settings.
-pub(crate) fn inflated(blob: &[u8]) -> Option<String> {
-    let mut out = String::new();
+/// None for one past [`MOST_INFLATED`], inflated no further than that,
+/// and the log says which `image` it was and what is `lost` with it.
+pub(crate) fn inflated(blob: &[u8], image: i64, lost: &str) -> Option<String> {
+    let mut out = Vec::new();
     flate2::read::ZlibDecoder::new(blob.get(4..)?)
-        .read_to_string(&mut out)
+        .take(MOST_INFLATED + 1)
+        .read_to_end(&mut out)
         .ok()?;
-    Some(out)
+    // Before it is read as text: the stop may fall within a character.
+    if out.len() as u64 > MOST_INFLATED {
+        log::warn!(
+            "the catalog's image {image}: a text of over {} MB, passed over, \
+             and with it {lost}",
+            MOST_INFLATED >> 20
+        );
+        return None;
+    }
+    String::from_utf8(out).ok()
 }
+
+/// The most one of the catalog's deflated texts may inflate to. A real
+/// packet or step runs to some KB, and one with many painted masks to a
+/// few MB; zlib makes a thousand bytes of one, so a small catalog could
+/// otherwise ask for all the memory there is.
+const MOST_INFLATED: u64 = 32 << 20;
 
 /// Lightroom's six smart collections as every new catalog has them: the
 /// name, and the one rule's criteria, operation, value and units.
@@ -5533,7 +5552,7 @@ pub(crate) mod tests {
         assert_eq!(label_of("red"), (Label::Red, None));
         assert_eq!(label_of(""), (Label::None, None));
         assert_eq!(label_of("Approved"), (Label::None, Some("Approved".into())));
-        let title = |blob: &[u8]| xmp_packet(blob).and_then(|p| xmp_title(&p));
+        let title = |blob: &[u8]| xmp_packet(blob, 1).and_then(|p| xmp_title(&p));
         assert_eq!(title(&xmp_blob("Boats")).as_deref(), Some("Boats"));
         assert_eq!(title(b"junk"), None);
         let dir = scratch("lrcat-keywords");
@@ -7958,5 +7977,51 @@ pub(crate) mod tests {
             "no shared memory beside it"
         );
         greycard_core::testing::remove_dir_retry(&dir);
+    }
+
+    /// A packet of some KB that inflates to tens of MB of nothing is
+    /// passed over: one of 20 MB would come to 20 GB, on Check too.
+    #[test]
+    fn a_packet_that_inflates_without_end_is_passed_over() {
+        let mut blob = vec![0; 4];
+        let mut z = flate2::write::ZlibEncoder::new(&mut blob, flate2::Compression::best());
+        let zeros = vec![0u8; 1 << 20];
+        for _ in 0..64 {
+            z.write_all(&zeros).unwrap();
+        }
+        z.finish().unwrap();
+        assert!(blob.len() < 128 << 10, "{}", blob.len());
+        let made = inflated(&blob, 1, "it").map(|text| text.len());
+        assert_eq!(made, None, "bytes made of {}", blob.len());
+    }
+
+    /// A text of some MB, more than any real one, still reads whole.
+    #[test]
+    fn a_long_packet_is_read_whole() {
+        let text = "a painted mask's point, ".repeat(400_000);
+        let mut blob = (text.len() as u32).to_be_bytes().to_vec();
+        let mut z = flate2::write::ZlibEncoder::new(&mut blob, flate2::Compression::fast());
+        z.write_all(text.as_bytes()).unwrap();
+        z.finish().unwrap();
+        assert!(inflated(&blob, 1, "it") == Some(text));
+    }
+
+    /// A text is kept or passed over by its length alone, whatever
+    /// character the limit falls within.
+    #[test]
+    fn a_text_of_wide_characters_is_judged_by_its_length() {
+        let deflated = |text: &str| {
+            let mut blob = vec![0; 4];
+            let mut z = flate2::write::ZlibEncoder::new(&mut blob, flate2::Compression::fast());
+            z.write_all(text.as_bytes()).unwrap();
+            z.finish().unwrap();
+            blob
+        };
+        let to_the_most = "\u{e9}".repeat(MOST_INFLATED as usize / 2);
+        assert_eq!(to_the_most.len() as u64, MOST_INFLATED);
+        assert!(inflated(&deflated(&to_the_most), 1, "it").as_deref() == Some(&*to_the_most));
+        // The byte past the limit is half a character.
+        let past = to_the_most + "\u{e9}";
+        assert!(inflated(&deflated(&past), 1, "it").is_none());
     }
 }
