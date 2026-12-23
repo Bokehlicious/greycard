@@ -2049,18 +2049,23 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] No limit on the brushes, snapshots, or versions a file holds;
       one must never drop a user's work, so mark the file unread on
       truncation rather than cut at reading
-- [ ] Read 2026-12-22, not reproduced: on Windows, a catalog check
-      and the opening of a planted collection touch a network path
-      taken from the file, which can offer the account's login hash to
-      a server of the sender's choosing
-- [ ] Read 2026-12-22, not reproduced: an export writes through a
-      link planted at its name, a dangling one under every policy; a
-      carried set's hint holding `..` writes its set file into any
-      existing folder; a `.greycard` folder that is itself a link is
-      followed
+- [ ] Paths from an opened folder (§1028), for the owner: a
+      `.greycard` folder that is itself a link is still followed (a
+      sender can plant one, a user can have made one; saving beside
+      the raw when it leads out is the option written up); and on
+      Windows a Lightroom catalog's network roots are still looked up
+      (refusing them breaks a first import from a NAS unless the
+      window says why)
+- [ ] Paths from an opened folder (§1028), open gaps: an export
+      folder that is itself a link; a link planted after a run's first
+      save; hints to any folder under the roots; links to servers met
+      while listing; links under `/dev/shm`; our own write of a set
+      over 64 MB, which every machine then ignores; hints that cannot
+      be forgotten after a NAS root is removed; nothing run on Windows
+      or macOS
 - [ ] Read 2026-12-22, not reproduced: no limit on a mask's brush
-      shapes, on snapshots and versions, on a carried set file's size,
-      or on what a Lightroom catalog claims; a `.gcd` read from an
+      shapes, on snapshots and versions, or on what a Lightroom
+      catalog claims; a `.gcd` read from an
       endless device, and a JPEG or PNG head of 0xFF bytes, do not
       end; checking export records takes quadratic time on the
       window's thread

@@ -11,7 +11,7 @@
 //! status line says, so it is tested without a raw or a window.
 
 use crate::naming::safe;
-use greycard_core::output::Resolved;
+use greycard_core::output::{Resolved, occupied};
 use greycard_core::stop::Stop;
 use greycard_edit::Edit;
 use greycard_render::export::{Format, OnExists, Onto, Settings, land};
@@ -264,7 +264,7 @@ impl Set {
     /// set's, which is the set's from then on. A frame of the set may
     /// not have its file on the disk yet (`worker::writer`).
     fn aside(&self, frame: &Frame) -> Resolved {
-        if !frame.out.exists() {
+        if !occupied(&frame.out) {
             return Resolved::Free(frame.out.clone());
         }
         let path = frame.moved_from.as_deref().unwrap_or(&frame.out);
@@ -390,8 +390,10 @@ fn wrote(held: &[&Written], fingerprint: &str) -> bool {
         .any(|w| w.fingerprint.as_deref() == Some(fingerprint))
 }
 
+/// Whether a plain file of `bytes` is at `path`: a link is none, as no
+/// export of ours makes one.
 fn sized(path: &Path, bytes: u64) -> bool {
-    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == bytes)
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() == bytes)
 }
 
 /// [`Ours`] of `sidecar`'s `version` (none for the file's own line) for
@@ -404,7 +406,8 @@ fn sized(path: &Path, bytes: u64) -> bool {
 /// file this is none for, and a set sends it on each frame, so the two
 /// take one answer.
 pub fn ours(sidecar: &greycard_edit::Sidecar, version: Option<&str>, out: &Path) -> Option<Ours> {
-    let bytes = std::fs::metadata(out).ok().filter(|m| m.is_file())?.len();
+    let there = std::fs::symlink_metadata(out).ok();
+    let bytes = there.filter(|m| m.is_file())?.len();
     // The line's last export is also its state's: one record, once.
     let mut written: Vec<Written> = Vec::new();
     let name = out.file_name()?;
@@ -510,7 +513,7 @@ pub fn resolve(set: &Set, frame: &Frame, fingerprint: &str) -> Resolved {
     let beside = set.beside.contains(&frame.out);
     let resolved = match set.on_exists {
         _ if beside => set.aside(frame),
-        OnExists::OverwriteIfChanged if frame.out.exists() => {
+        OnExists::OverwriteIfChanged if occupied(&frame.out) => {
             if let Some(held) = frame.ours.as_ref().and_then(|o| o.holding(&frame.out)) {
                 let current = wrote(&held, fingerprint);
                 OnExists::OverwriteIfChanged.resolve_for(&frame.out, current)
@@ -707,7 +710,7 @@ pub fn named_as(
     let clashes = |path: &Path, taken: &[String]| {
         taken.contains(&name_key(path))
             || sources.iter().any(|(s, _)| same_file(path, s))
-            || (on_exists == OnExists::Increment && path.exists())
+            || (on_exists == OnExists::Increment && occupied(path))
     };
     // A folder chosen that is a frame's own is beside it all the same:
     // the camera's `X.JPG` there is never offered to be written over by
@@ -765,7 +768,7 @@ pub fn named_as(
             let mut n = 1;
             let mut moved = false;
             while clashes(&path, &taken) {
-                moved |= on_exists == OnExists::Increment && path.exists();
+                moved |= on_exists == OnExists::Increment && occupied(&path);
                 path = greycard_core::output::numbered(&base, n);
                 n += 1;
             }
@@ -1529,6 +1532,55 @@ mod tests {
             hash: Some(hash),
         }
         .record(out, None, at)
+    }
+
+    /// A link at the name is never ours, whatever it leads to: a set
+    /// goes beside it or passes it over, and a dangling one is not taken
+    /// for a free name when the names are planned.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_at_the_name_is_never_ours() {
+        let dir = crate::testing::scratch_dir("link-at-the-name");
+        let (out, away) = (dir.join("IMG_0001.jpg"), dir.join("away"));
+        std::fs::write(&away, b"ours-ours!").unwrap();
+        let mut s = greycard_edit::Sidecar::default();
+        let edit = s.current().clone();
+        let source = dir.join("IMG_0001.CR3");
+        s.record_export(&edit, record(&away, 200, "current"));
+        let mut kept = record(&away, 201, "current");
+        kept.file = out.to_string_lossy().into_owned();
+        s.record_export(&edit, kept);
+        let held = super::ours(&s, None, &away);
+        let set = |policy| Set::new(1, Some(dir.to_path_buf()), Settings::default(), policy);
+        for target in [away.clone(), dir.join("nothing")] {
+            std::os::unix::fs::symlink(&target, &out).unwrap();
+            assert_eq!(super::ours(&s, None, &out), None);
+            // Proved while a file was there, and a link in its place now.
+            let frame = changed_frame(&source, &out, held.clone());
+            for policy in [OnExists::OverwriteIfChanged, OnExists::Increment] {
+                assert_eq!(
+                    resolve(&set(policy), &frame, "current"),
+                    Resolved::Renamed {
+                        path: dir.join("IMG_0001-1.jpg"),
+                        asked: out.clone()
+                    }
+                );
+            }
+            assert_eq!(
+                resolve(&set(OnExists::Skip), &frame, "current"),
+                Resolved::Skipped(out.clone())
+            );
+            let named = names(
+                std::slice::from_ref(&dir.join("elsewhere").join("IMG_0001.CR3")),
+                Some(&dir),
+                None,
+                Format::Jpeg,
+                OnExists::Increment,
+            );
+            assert_eq!(named, [dir.join("IMG_0001-1.jpg")]);
+            std::fs::remove_file(&out).unwrap();
+        }
+        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     /// A file is passed over only when its bytes hash as a record of the

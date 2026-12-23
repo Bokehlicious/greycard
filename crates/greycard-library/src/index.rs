@@ -1354,7 +1354,7 @@ impl Library {
             if self.sets_seen.get(&path) == Some(&stamp) {
                 continue;
             }
-            match read_far(far, &path, |p| std::fs::read(p)) {
+            match read_far(far, &path, crate::carry::read_file) {
                 Ok(bytes) => {
                     self.sets_seen.insert(path, stamp);
                     found.push(crate::carry::File {
@@ -1363,7 +1363,13 @@ impl Library {
                         bytes,
                     });
                 }
-                Err(e) => log::warn!("carried set {}: {e}", path.display()),
+                Err(e) => {
+                    crate::carry::say_unread(&path, &e);
+                    // Not opened again until it changes.
+                    if e.kind() == std::io::ErrorKind::FileTooLarge {
+                        self.sets_seen.insert(path, stamp);
+                    }
+                }
             }
         }
         (found, stale)
@@ -7376,6 +7382,35 @@ pub(crate) mod tests {
             panic!("{:?}", again.sets);
         };
         assert_eq!(back.name, "Renamed");
+        greycard_core::testing::remove_dir_retry(&dir);
+    }
+
+    /// A carried set's file past the size we read is passed over, its
+    /// size asked first, and the others beside it still read.
+    #[test]
+    fn a_carried_set_too_large_is_passed_over() {
+        let dir = scratch("carried-large");
+        let (r5, _r6, _a7) = shoot(&dir);
+        let mut c = crate::collections::Collection::new("Picks");
+        c.add(&[(hash::hash_file(&r5).unwrap(), r5.clone(), None)]);
+        c.stamp(1, "laptop");
+        crate::carry::put(&dir, &crate::carry::Item::Collection(c.clone())).unwrap();
+        let large = crate::carry::sets_dir(&dir).join("abcdef.json");
+        let file = std::fs::File::create(&large).unwrap();
+        file.set_len((64 << 20) + 1).unwrap();
+        let mut lib = Library::open_in_memory().unwrap();
+        let names = |sets: &[crate::carry::File]| -> Vec<String> {
+            sets.iter().map(|f| f.name.clone()).collect()
+        };
+        let want = [format!("{}.json", c.id)];
+        let first = lib.index_folder(&dir, &mut quiet()).unwrap();
+        assert_eq!(names(&first.sets), want);
+        assert_eq!(lib.sets_seen.len(), 2, "neither is opened again");
+        assert_eq!(names(&crate::carry::read_folder(&dir)), want);
+        // At the limit it is read, whatever it then says.
+        file.set_len(64 << 20).unwrap();
+        let again = lib.index_folder(&dir, &mut quiet()).unwrap();
+        assert_eq!(names(&again.sets), ["abcdef.json"]);
         greycard_core::testing::remove_dir_retry(&dir);
     }
 

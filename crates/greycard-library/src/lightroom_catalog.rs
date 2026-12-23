@@ -3062,6 +3062,9 @@ pub(crate) fn map_roots(
             Some(to) => (Some(to), Found::Given),
             None => {
                 let here = PathBuf::from(&root.path);
+                if greycard_core::network::leads_off(&here) {
+                    log::debug!("{}: a network folder the catalog names", root.path);
+                }
                 let as_said = (here.is_absolute() && here.is_dir()).then_some(here);
                 // At the first file there: on a share, each look is a
                 // round trip, and the sample is counted again once taken.

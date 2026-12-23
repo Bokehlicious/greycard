@@ -2893,6 +2893,16 @@ impl Library {
             .optional()?)
     }
 
+    /// The folders a network path read from a file may be under and still
+    /// be asked about: the roots kept beside the library, and the folders
+    /// the index holds files in, each of which the user opened.
+    pub fn trusted_folders(&self) -> Result<greycard_core::network::Trusted> {
+        let roots = roots::Roots::load(&roots::Roots::path_beside(self.path())).unwrap_or_default();
+        let mut trusted = greycard_core::network::Trusted::new(roots.list());
+        trusted.add(self.folders()?);
+        Ok(trusted)
+    }
+
     /// The file with this id, if the index holds it. Nothing is asked
     /// of the disk, which is what a caller on the window's thread
     /// wants when it has the id already.

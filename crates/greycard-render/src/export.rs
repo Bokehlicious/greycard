@@ -1982,11 +1982,16 @@ pub enum Onto<'a> {
 /// ([`greycard_edit::Staged`]), so a quit, a crash, or a full disk
 /// leaves the file that was there, or none, and never a cut-off one.
 ///
-/// What a write into the file itself kept is kept: a link stays a link
-/// and the file it names is the one replaced, the file's permissions
-/// stay, and a file that may not be written is refused, which a rename
-/// alone would replace. What is no plain file (`/dev/stdout`, a pipe)
+/// What a write into the file itself kept is kept: the file's
+/// permissions stay, and a file that may not be written is refused,
+/// which a rename alone would replace. What is no plain file (a pipe)
 /// has nothing to replace and is written straight.
+///
+/// Nothing is written through a link: the folder may be somebody else's,
+/// and the link one they left there. Onto anything, the link itself is
+/// replaced, and otherwise it stays, as a file we did not make. Only
+/// under `/dev`, a name the user typed, is what it leads to written
+/// (`/dev/stdout` is a link on Linux).
 ///
 /// A file there that `onto` does not take is an error of kind
 /// `AlreadyExists`, the file as it was and no temporary one left. Onto
@@ -1995,19 +2000,19 @@ pub enum Onto<'a> {
 /// just before its rename, which is as near as a rename comes.
 pub fn land(path: &Path, bytes: &[u8], onto: Onto) -> std::io::Result<()> {
     let taken = || Err(std::io::ErrorKind::AlreadyExists.into());
-    let there = match std::fs::metadata(path) {
+    let device = path.starts_with("/dev");
+    let looked = if device {
+        std::fs::metadata(path)
+    } else {
+        std::fs::symlink_metadata(path)
+    };
+    let there = match looked {
         Ok(m) => m,
-        // Nothing there; a link to nothing is written through, as the
-        // file it names has yet to be made.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return if path.is_symlink() {
-                std::fs::write(path, bytes)
-            } else {
-                let staged = greycard_edit::Staged::write(path, bytes)?;
-                match onto {
-                    Onto::Any => staged.commit(),
-                    Onto::Nothing | Onto::If(_) => staged.commit_new(),
-                }
+            let staged = greycard_edit::Staged::write(path, bytes)?;
+            return match onto {
+                Onto::Any => staged.commit(),
+                Onto::Nothing | Onto::If(_) => staged.commit_new(),
             };
         }
         Err(e) => return Err(e),
@@ -2015,12 +2020,19 @@ pub fn land(path: &Path, bytes: &[u8], onto: Onto) -> std::io::Result<()> {
     if matches!(onto, Onto::Nothing) {
         return taken();
     }
+    if there.file_type().is_symlink() {
+        // The rename takes the link's place, not its target's.
+        return match onto {
+            Onto::Any => greycard_edit::Staged::write(path, bytes)?.commit(),
+            Onto::Nothing | Onto::If(_) => taken(),
+        };
+    }
     if !there.is_file() {
         return std::fs::write(path, bytes);
     }
     // Opened for writing and not cut: only whether it may be.
     drop(std::fs::OpenOptions::new().write(true).open(path)?);
-    let target = if path.is_symlink() {
+    let target = if device && path.is_symlink() {
         std::fs::canonicalize(path)?
     } else {
         path.to_path_buf()
@@ -4557,28 +4569,62 @@ mod tests {
         crate::testing::remove_dir_retry(&dir);
     }
 
-    /// An export to a link writes the file the link names, there or yet
-    /// to be made, and the link stays; the file's permissions stay too.
+    /// An export over a file keeps its permissions.
     #[cfg(unix)]
     #[test]
-    fn an_export_keeps_a_link_and_the_files_permissions() {
-        use std::os::unix::fs::{PermissionsExt, symlink};
-        let dir = scratch("lands-linked");
-        let real = dir.join("real");
-        std::fs::create_dir(&real).unwrap();
-        std::fs::write(real.join("a.jpg"), b"before").unwrap();
+    fn an_export_keeps_the_files_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch("lands-permitted");
+        let path = dir.join("a.jpg");
+        std::fs::write(&path, b"before").unwrap();
         let mode = std::fs::Permissions::from_mode(0o640);
-        std::fs::set_permissions(real.join("a.jpg"), mode).unwrap();
-        for name in ["a.jpg", "b.jpg"] {
-            let link = dir.join(name);
-            symlink(Path::new("real").join(name), &link).unwrap();
-            export_small(&link).unwrap();
-            assert!(link.is_symlink(), "{name}");
-            image::open(real.join(name)).unwrap();
-        }
-        let kept = std::fs::metadata(real.join("a.jpg")).unwrap();
+        std::fs::set_permissions(&path, mode).unwrap();
+        export_small(&path).unwrap();
+        let kept = std::fs::metadata(&path).unwrap();
         assert_eq!(kept.permissions().mode() & 0o777, 0o640);
-        assert_eq!(names_in(&real), ["a.jpg", "b.jpg"]);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// Nothing is written through a link, to a file or to nothing: where
+    /// the export may replace what is there the link itself goes, and
+    /// where it may not the link stays.
+    #[cfg(unix)]
+    #[test]
+    fn an_export_never_writes_through_a_link() {
+        let dir = scratch("lands-linked");
+        let away = dir.join("away");
+        std::fs::create_dir(&away).unwrap();
+        std::fs::write(away.join("there"), b"theirs").unwrap();
+        let path = dir.join("a.jpg");
+        for name in ["there", "nothing"] {
+            std::os::unix::fs::symlink(away.join(name), &path).unwrap();
+            for onto in [Onto::Nothing, Onto::If(&|| true)] {
+                let e = land(&path, b"ours", onto).unwrap_err();
+                assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists, "{name}");
+                assert!(path.is_symlink(), "{name}");
+            }
+            export_small(&path).unwrap();
+            assert!(!path.is_symlink(), "{name}");
+            image::open(&path).unwrap();
+            assert_eq!(names_in(&dir), ["a.jpg", "away"]);
+            assert_eq!(names_in(&away), ["there"]);
+            assert_eq!(std::fs::read(away.join("there")).unwrap(), b"theirs");
+            std::fs::remove_file(&path).unwrap();
+        }
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// A name under `/dev` is the user's own word, and what it leads to
+    /// is what is written: `/dev/stdout` is a link on Linux.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_export_to_a_device_goes_where_it_leads() {
+        use std::os::fd::AsRawFd;
+        let dir = scratch("lands-device");
+        let file = std::fs::File::create(dir.join("out")).unwrap();
+        let path = std::path::PathBuf::from(format!("/dev/fd/{}", file.as_raw_fd()));
+        land(&path, b"ours", Onto::Any).unwrap();
+        assert_eq!(std::fs::read(dir.join("out")).unwrap(), b"ours");
         crate::testing::remove_dir_retry(&dir);
     }
 
