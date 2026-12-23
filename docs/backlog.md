@@ -1845,6 +1845,11 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] While another program holds a frame's XMP open, the frame's edit is not saved either: chosen, and waits on a decision before it changes
 - [ ] A quit while another program holds the library's lock leaves a move or delete unwritten; a frame moved out of a folder left empty then keeps its old row, and the next launch adds a second
 - [ ] A saved frame's row that the library's lock keeps out for five seconds is only logged, and waits for the next pass over its folder
+- [ ] A view in a Lightroom catalog that recurses without end never returns from SQLite; waits on a progress handler, a rusqlite feature we do not turn on
+- [ ] A very long keyword in a Lightroom catalog is copied for each image that has it
+- [ ] Collections, stacks, and settings in our own data folder are read with no check for a regular file or a size
+- [ ] A sidecar past 256 MB is written whole with a log warning but is not read back; the largest seen is 5.4 MB
+- [ ] On Windows a link to a named pipe in a sidecar's place is not caught, and a pipe swapped in between the check and the open still holds the read
 
 ### Merge: HDR, panorama, and focus stacks
 
