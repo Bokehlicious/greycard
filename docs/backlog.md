@@ -2027,6 +2027,36 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Platforms, packaging, and code health
 
+- [ ] Read 2026-12-22, not reproduced, fix first: one far brush point
+      in a sidecar or an applied preset loops forever on the window's
+      thread and in exports; clamp points at reading and cap a
+      stroke's stamps
+- [ ] Read 2026-12-22, not reproduced: on Windows, a catalog check
+      and the opening of a planted collection touch a network path
+      taken from the file, which can offer the account's login hash to
+      a server of the sender's choosing
+- [ ] Read 2026-12-22, not reproduced: an export writes through a
+      link planted at its name, a dangling one under every policy; a
+      carried set's hint holding `..` writes its set file into any
+      existing folder; a `.greycard` folder that is itself a link is
+      followed
+- [ ] Read 2026-12-22, not reproduced: no limit on a mask's brush
+      shapes, on snapshots and versions, on a carried set file's size,
+      or on what a Lightroom catalog claims; a `.gcd` read from an
+      endless device, and a JPEG or PNG head of 0xFF bytes, do not
+      end; checking export records takes quadratic time on the
+      window's thread
+- [ ] Read 2026-12-22: what we write into files a user then shares: a
+      carried set holds the host name and the absolute paths of frames
+      in other folders, sidecars hold the host name and export paths,
+      and an export with all metadata holds the whole edit, a person
+      mask's signature and face position included
+- [ ] Read 2026-12-22: the lens database is fetched as a tarball with
+      no pinned hash
+- [ ] Read 2026-12-22, not reproduced: a headless export of a frame
+      whose sidecar will not read writes the default look and exits 0
+- [ ] Read 2026-12-22, not reproduced: on unified memory, a removal's
+      models stay held after the run
 - [ ] Tests leave their scratch folders in the temp folder: the
       import tests one each a run, and the fill's past-the-cap tests
       28 MB each, which on a tmpfs is memory until the next boot.
