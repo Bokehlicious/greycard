@@ -51,6 +51,7 @@ design note behind it.
 - A JPEG or PNG with megabytes of padding at its start no longer holds up a folder's thumbnails.
 - A pipe or device where a sidecar should be is refused at once, and no longer hangs the folder.
 - A Lightroom catalog holding a text that inflates without end no longer fills the memory.
+- A Lightroom catalog whose keywords or collection sets loop back on themselves no longer hangs the import.
 
 ### Export
 
