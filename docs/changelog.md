@@ -42,6 +42,7 @@ design note behind it.
 
 - A folder whose drive was not connected at launch comes back within seconds of the drive being connected, without a click (issue 877).
 - On Windows, opening a folder whose collections name a network path outside the library no longer contacts that server ([§1028](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1028-a-path-in-an-opened-folder.md)).
+- A rating whose XMP could not be written is written to it at the photo's next save, not left stale.
 
 ### Export
 

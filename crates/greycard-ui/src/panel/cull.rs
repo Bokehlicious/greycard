@@ -4613,19 +4613,22 @@ pub(crate) fn move_rejects(st: &mut State, app: &App, worker: &Worker) {
 /// The window's own moves told to the indexer, each row taken from the
 /// old path to the new: a pass would see a move only by the content
 /// key, and not at all out of a folder the move emptied, which it
-/// takes for a drive that is away. Called with the list still holding
+/// takes for a drive that is away. An XMP a frame owes is owed at its new
+/// path. Called with the list still holding
 /// the old paths, and ahead of the folders' passes.
-fn hand_moves(st: &State, moved: &cull::Moved) {
+fn hand_moves(st: &mut State, moved: &cull::Moved) {
+    let pairs: Vec<(PathBuf, PathBuf)> = moved
+        .files
+        .iter()
+        .zip(&moved.to)
+        .map(|(&i, to)| (st.files[i].clone(), to.clone()))
+        .chain(moved.companions.iter().cloned())
+        .collect();
+    for (from, to) in &pairs {
+        crate::panel::saves::debt_moved(st, from, to);
+    }
     if let Some(indexer) = &st.views.index {
-        indexer.moved(
-            moved
-                .files
-                .iter()
-                .zip(&moved.to)
-                .map(|(&i, to)| (st.files[i].clone(), to.clone()))
-                .chain(moved.companions.iter().cloned())
-                .collect(),
-        );
+        indexer.moved(pairs);
     }
 }
 

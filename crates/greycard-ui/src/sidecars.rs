@@ -57,7 +57,10 @@ pub(crate) fn write_file_now(st: &mut State, file: usize) {
     }
     // Saved here, it is no longer a batch's to save.
     crate::panel::saves::take_back(st, file);
-    if write_xmp(st, file) && st.window.xmp_sidecars {
+    // Paid even when it was not written, so that the save below does not
+    // try it again; it is owed again after.
+    let mut wrote = write_xmp(st, file);
+    if st.window.xmp_sidecars {
         crate::panel::saves::xmp_paid(st, file);
     }
     // The save took or joined another writer's, whose meta the XMP
@@ -66,8 +69,11 @@ pub(crate) fn write_file_now(st: &mut State, file: usize) {
     if save_file_checked(st, file).is_some_and(|c| matches!(c, Checked::Took | Checked::Joined))
         && st.window.xmp_sidecars
     {
-        write_xmp(st, file);
+        wrote = write_xmp(st, file);
         save_file_now(st, file);
+    }
+    if st.window.xmp_sidecars && !wrote {
+        crate::panel::saves::xmp_not_written(st, file);
     }
 }
 
@@ -189,9 +195,17 @@ fn save_file_checked(st: &mut State, file: usize) -> Option<Checked> {
     }
     crate::panel::saves::carry_into(st, file);
     // A save taken back above that was to write the XMP: written here
-    // first, so the sidecar names it, and the debt paid.
-    if st.window.xmp_sidecars && crate::panel::saves::xmp_owed(st, file) && write_xmp(st, file) {
-        crate::panel::saves::xmp_paid(st, file);
+    // first, so the sidecar names it, and the debt paid. One an earlier
+    // save landed without waits for the writer's next save: a program
+    // that holds the XMP open would hold the window here.
+    if st.window.xmp_sidecars
+        && crate::panel::saves::xmp_owed(st, file)
+        && !crate::panel::saves::xmp_late(st, file)
+    {
+        match write_xmp(st, file) {
+            true => crate::panel::saves::xmp_paid(st, file),
+            false => crate::panel::saves::xmp_not_written(st, file),
+        }
     }
     let (path, placement) = (st.files[file].clone(), st.window.placement);
     let stamp = greycard_edit::sync::Stamp::now();

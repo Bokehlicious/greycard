@@ -639,7 +639,7 @@ fn send_off(_app: &App, job: Job) -> bool {
 /// Flush a snapshotted sidecar directly to `target` when the user opened
 /// another folder while the move, or the delete, was running and the frame
 /// is no longer in `st.files`.
-pub(crate) fn flush_detached_save(st: &State, target: &Path, mut pending: PendingSave) {
+pub(crate) fn flush_detached_save(st: &mut State, target: &Path, mut pending: PendingSave) {
     if pending.xmp_sidecars {
         let taken = pending.taken;
         match xmp::save_dated(
@@ -651,7 +651,10 @@ pub(crate) fn flush_detached_save(st: &State, target: &Path, mut pending: Pendin
         ) {
             Ok(Some(mark)) => pending.sidecar.xmp = Some(mark),
             Ok(None) => {}
-            Err(e) => tracing::warn!("{}: xmp not written: {e}", file_name(target)),
+            Err(e) => {
+                tracing::warn!("{}: xmp not written: {e}", file_name(target));
+                crate::panel::saves::owe_xmp(st, target);
+            }
         }
     }
     let stamp = greycard_edit::sync::Stamp::now();
@@ -837,6 +840,11 @@ pub(crate) fn land(st: &mut State, app: &App, worker: &Worker, dest: PathBuf, re
                 flush_detached_save(st, target, pending);
             }
         }
+    }
+
+    // An XMP a moved frame owes is owed at its new path.
+    for (from, to) in result.moved.iter().chain(&result.companions) {
+        crate::panel::saves::debt_moved(st, from, to);
     }
 
     // Tell the indexer about any moves not already recorded per-frame so
