@@ -875,6 +875,7 @@ fn prepare(st: &mut State, files: &[usize], xmp: bool) -> Option<(u64, Vec<Item>
         if xmp.is_some() {
             st.work.saves.xmp_owed.insert(raw.clone(), id);
         }
+        crate::embed::note(st, file);
         st.sidecars[file].advance(&stamp);
         let sidecar = st.sidecars[file].clone();
         items.push(Item {
@@ -1252,6 +1253,7 @@ fn land(st: &mut State, id: u64) {
                         indexer.file(d.raw.clone());
                     }
                     crate::sync::after_disk_save(st, &d.raw);
+                    crate::embed::saved(st, &d.raw);
                     crate::sidecars::landed_after_all(st, &d.raw);
                     continue;
                 };
@@ -1295,6 +1297,7 @@ fn land(st: &mut State, id: u64) {
                             indexer.file(d.raw.clone());
                         }
                         crate::sync::after_disk_save(st, &d.raw);
+                        crate::embed::saved(st, &d.raw);
                         crate::sidecars::landed_after_all(st, &d.raw);
                     }
                     continue;

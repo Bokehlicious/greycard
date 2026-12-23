@@ -670,6 +670,7 @@ pub(crate) fn answered(st: &mut State, app: &App, answer: i32) {
     // A batch of sidecars still out lands first: renamed after the
     // delete, a sidecar would be put back beside a frame that is gone.
     crate::panel::saves::finish(st, None);
+    crate::embed::finish(st, None);
     // The sheet's companions, but for a JPEG listed as a frame of its
     // own since or changed since and now ours; all asked again if the
     // JPEGs' setting moved.
@@ -751,6 +752,7 @@ pub(crate) fn land(st: &mut State, app: &App, worker: &Worker, done: Done) {
     let gone = &done.deleted.frames;
     for frame in gone {
         crate::panel::saves::forget_path(st, frame);
+        crate::embed::forget(st, frame);
     }
     // The camera's JPEGs that went with their raws are forgotten with
     // them: a row left standing would be a frame of every listing of

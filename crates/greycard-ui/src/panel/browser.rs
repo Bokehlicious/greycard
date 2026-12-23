@@ -2691,6 +2691,7 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
                 settings_file: _,
                 write_sidecars: _,
                 xmp_sidecars: _,
+                embed_ratings: _,
                 placement: _,
                 lens_on_new: _,
                 author: _,
@@ -2788,7 +2789,8 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
                 export_presets: _,
                 edit_in: _,
                 saves: _,
-                // By the frame's path, followed below.
+                // By the frame's path, both followed below.
+                embeds,
                 unsaved,
             },
         culling:
@@ -3096,6 +3098,7 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
     follow_member(monochromes, was, to);
     follow_member(reframed, was, to);
     follow_frames(asked_again, was, to);
+    embeds.file_moved(was, to);
     unsaved.file_moved(was, to);
     for (p, _) in opened_sizes.iter_mut() {
         follow(p, was, to);

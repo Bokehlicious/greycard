@@ -1729,20 +1729,24 @@ pub fn write_dated(
     turn: Option<Turn>,
     taken: impl FnOnce() -> Option<String>,
 ) -> Result<String> {
-    write_had(xml, meta, turn, taken, None)
+    write_had(xml, meta, turn, taken, None, None)
 }
 
 /// [`write_dated`] knowing the mark the frame holds of the file (`had`):
 /// while it is one a build before the paths took ([`Adopted::paths`]
 /// false), keywords that are the file's flat words alone are what that
-/// build read, and the file's keywords are left as they are.
+/// build read, and the file's keywords are left as they are. With
+/// `only`, those properties alone are written, and every other is left
+/// as the file has it.
 fn write_had(
     xml: &str,
     meta: &Meta,
     turn: Option<Turn>,
     taken: impl FnOnce() -> Option<String>,
     had: Option<&Adopted>,
+    only: Option<&[Prop]>,
 ) -> Result<String> {
+    let writes = |prop: Prop| only.is_none_or(|o| o.contains(&prop));
     let doc = roxmltree::Document::parse(xml).map_err(|e| Error::Xmp(e.to_string()))?;
     let descs: Vec<_> = descriptions(&doc).collect();
     let carries = |prop: Prop| {
@@ -1786,7 +1790,7 @@ fn write_had(
     // Nor, with no time to write, about when it was taken; nor, with
     // no position of ours, about where.
     for prop in Prop::ALL {
-        if (prop.is_date() && when.is_none()) || (prop.is_gps() && !gps) {
+        if (prop.is_date() && when.is_none()) || (prop.is_gps() && !gps) || !writes(prop) {
             done[prop.index()] = true;
         }
     }
@@ -1864,6 +1868,7 @@ fn write_had(
     // longer holds it is a contradiction, and the one Lightroom
     // believes.
     let mine = |ns: Option<&str>, name: &str| match prop_of(ns, name) {
+        Some(p) if !writes(p) => false,
         Some(Prop::Orientation) => turn.is_some(),
         Some(p) if p.is_date() => when.is_some(),
         Some(p) if p.is_gps() => gps,
@@ -2016,6 +2021,53 @@ pub fn fresh_dated(
          </x:xmpmeta>\n\
          <?xpacket end=\"w\"?>\n"
     )
+}
+
+/// `meta`'s stars and label put into the packet a picture holds
+/// (`packet`, or none), and nothing else of it: the new packet, or None
+/// when the file says both already. `tag` is the file's EXIF `Rating`,
+/// which stands where the packet gives no rating, as [`camera_stars`]
+/// reads it. The new packet itself is None when only the tag is to
+/// change.
+///
+/// A pick or a reject is not written: a picture's own rating says its
+/// stars. For the same reason a -1 another tool put there stands while
+/// the frame has none, as does a label that is not one of the five.
+pub(crate) fn marks_into(
+    packet: Option<&str>,
+    tag: Option<u16>,
+    meta: &Meta,
+) -> Result<Option<Option<String>>> {
+    let marks = Meta {
+        rating: meta.rating,
+        label: meta.label,
+        ..Meta::default()
+    };
+    let packet = packet.map(|p| p.trim_end_matches(['\0', ' ', '\t', '\r', '\n']));
+    let packet = packet.filter(|p| !p.is_empty());
+    let said = packet.map(read).transpose()?;
+    let stars = said
+        .as_ref()
+        .and_then(Packet::camera_stars)
+        .unwrap_or_else(|| tag.and_then(|t| stars_of(i64::from(t))));
+    let label = said.as_ref().map(|p| p.meta.label).unwrap_or_default();
+    let mut only = Vec::new();
+    if stars.unwrap_or(0) != marks.rating {
+        only.push(Prop::Rating);
+    }
+    if label != marks.label {
+        only.push(Prop::Label);
+    }
+    if only.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(match packet {
+        Some(xml) => {
+            let new = write_had(xml, &marks, None, || None, None, Some(&only))?;
+            (new != xml).then_some(new)
+        }
+        None => (!marks.is_empty()).then(|| fresh(&marks, None)),
+    }))
 }
 
 /// Whether a description carries any property of this module's.
@@ -3215,7 +3267,14 @@ pub fn stage_dated(
         Err(e) => return Err(e.into()),
     };
     let text = match &existing {
-        Some(bytes) => write_had(&String::from_utf8_lossy(bytes), meta, turn, taken, had)?,
+        Some(bytes) => write_had(
+            &String::from_utf8_lossy(bytes),
+            meta,
+            turn,
+            taken,
+            had,
+            None,
+        )?,
         None => fresh_dated(meta, turn, taken),
     };
     let mark = Adopted::of(&path, text.as_bytes());
@@ -6190,7 +6249,7 @@ mod tests {
             paths: false,
             ..Adopted::of(Path::new("IMG.xmp"), xml.as_bytes())
         };
-        let out = write_had(&xml, &meta, None, || None, Some(&old)).unwrap();
+        let out = write_had(&xml, &meta, None, || None, Some(&old), None).unwrap();
         assert_eq!(out, xml.replace(r#"xmp:Rating="2""#, r#"xmp:Rating="5""#));
     }
 
@@ -6205,7 +6264,7 @@ mod tests {
         meta.set_keywords(vec!["Skye".into()]);
         let ours = Adopted::of(Path::new("IMG.xmp"), xml.as_bytes());
         for had in [Some(&ours), None] {
-            let out = write_had(&xml, &meta, None, || None, had).unwrap();
+            let out = write_had(&xml, &meta, None, || None, had, None).unwrap();
             assert_eq!(meta_of(&out).keywords, ["Skye"], "{had:?}\n{out}");
             assert!(!out.contains("hierarchicalSubject"), "{out}");
         }
@@ -6593,7 +6652,15 @@ mod tests {
         assert_eq!(sidecar.meta.keywords, [r"AC\/DC", "Sea"]);
         assert!(sidecar.xmp.as_ref().is_some_and(|m| m.paths));
         sidecar.meta.set_rating(3);
-        let out = write_had(&text, &sidecar.meta, None, || None, sidecar.xmp.as_ref()).unwrap();
+        let out = write_had(
+            &text,
+            &sidecar.meta,
+            None,
+            || None,
+            sidecar.xmp.as_ref(),
+            None,
+        )
+        .unwrap();
         assert_eq!(subjects(&out), ["AC/DC", "Sea"]);
         assert!(!out.contains("hierarchicalSubject"), "{out}");
         greycard_core::testing::remove_dir_retry(&dir);

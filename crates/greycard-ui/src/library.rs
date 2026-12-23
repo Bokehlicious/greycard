@@ -3584,6 +3584,9 @@ pub(crate) fn sidecar_written(st: &mut State, file: usize) {
         crate::edited::saved(st, c);
     }
     crate::sync::after_save(st, file);
+    if let Some(path) = st.files.get(file).cloned() {
+        crate::embed::saved(st, &path);
+    }
 }
 
 /// The window's read-only connection, opened once the indexer has

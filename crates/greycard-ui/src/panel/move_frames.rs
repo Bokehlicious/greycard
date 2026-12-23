@@ -514,6 +514,7 @@ pub(crate) fn start_move(
         save_edit(st, edit);
     }
     crate::panel::saves::finish(st, None);
+    crate::embed::finish(st, None);
 
     let n = frames.len();
     let cancel = Arc::new(AtomicBool::new(false));

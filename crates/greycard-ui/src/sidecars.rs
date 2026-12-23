@@ -191,6 +191,7 @@ fn save_file_checked(st: &mut State, file: usize) -> Option<Checked> {
     if st.window.xmp_sidecars && crate::panel::saves::xmp_owed(st, file) && write_xmp(st, file) {
         crate::panel::saves::xmp_paid(st, file);
     }
+    crate::embed::note(st, file);
     let (path, placement) = (st.files[file].clone(), st.window.placement);
     let stamp = greycard_edit::sync::Stamp::now();
     match st.sidecars[file].save_checked_said(&path, placement, &stamp) {
