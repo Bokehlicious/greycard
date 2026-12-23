@@ -252,6 +252,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Develop tools and film
 
+- [ ] The presets applied to a frame listed in order, each with a switch
+      that takes it off and leaves the others and the frame's own
+      changes, the last applied winning (issue 893)
 - [ ] Reset in Color grading with one wheel enlarged clears that wheel
       alone, as Lightroom's does (issue 840)
 - [ ] The film data's download says why it failed in English, from the
