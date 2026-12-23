@@ -1839,6 +1839,10 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       filtered out meanwhile, Compare opens afresh, steps to the next
       frame, and leaves the selection at that one frame; the zoom is
       still kept in several forms
+- [ ] An XMP owed to a frame, not written because another program held it, is forgotten at the quit
+- [ ] A folder opened through a link while frames move into it shows a moved frame's old edit until reread; the edit is still written
+- [ ] A new photo imported under a name a deleted frame's sidecar still holds opens with that edit and rating; a fix is built and waits on the rule for a frame the library does not know, and a camera JPEG beside a deleted JPEG's sidecar and the import's backup copy are unchecked
+- [ ] While another program holds a frame's XMP open, the frame's edit is not saved either: chosen, and waits on a decision before it changes
 
 ### Merge: HDR, panorama, and focus stacks
 
