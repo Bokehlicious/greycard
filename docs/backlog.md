@@ -2198,6 +2198,15 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### The interface
 
+- [ ] Translations: the drafts marked `# draft` in every catalog wait
+      for a native speaker each; three German wordings wait as
+      suggestions (the article in the counted panorama and focus stack
+      merges, and the sort's Fokus or Schärfe)
+- [ ] Translations: the export's progress and finished lines
+      (`queue::finished_line`, `progress_line`) and the parts' "on the
+      CPU" message still reach the window in English from the engine
+- [ ] Translations: nothing drafted was seen on screen; long labels may
+      not fit
 - [ ] One section open at a time, turned on (issue 669): after a tab
       switch or a restart the section kept is the last in the panel,
       not the last opened, and a tab shown later can fold the one

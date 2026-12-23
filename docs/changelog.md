@@ -27,6 +27,10 @@ design note behind it.
 
 ## 0.15.1
 
+### Interface
+
+- Every translation now covers the whole window; text no native speaker has read yet is marked as a draft in its catalog for review.
+
 ### Library
 
 - A folder whose drive was not connected at launch comes back within seconds of the drive being connected, without a click (issue 877).
