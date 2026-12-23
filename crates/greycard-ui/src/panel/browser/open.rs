@@ -136,8 +136,10 @@ pub(crate) fn open_loaded(
         ids.push(h.id);
     }
     // An edit not saved is in memory only: the disk's copy just read
-    // would put the older edit back.
-    let carried = crate::sidecars::carried(&st);
+    // would put the older edit back. So is one made while a move holds
+    // its frame, the later of the two when a frame has both.
+    let mut carried = crate::sidecars::carried(&st);
+    carried.extend(crate::panel::move_frames::edits_waiting(&st));
     st.sidecars = sidecars;
     st.from_row = from_row;
     let ids = ids_known.then_some(ids);

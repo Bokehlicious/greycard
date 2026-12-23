@@ -44,6 +44,7 @@ design note behind it.
 - On Windows, opening a folder whose collections name a network path outside the library no longer contacts that server ([§1028](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1028-a-path-in-an-opened-folder.md)).
 - A rating whose XMP could not be written is written to it at the photo's next save, not left stale.
 - Renaming a look no longer throws away the edit of a photo that could not be saved before.
+- An edit made while a photo is moving is kept when you leave its folder and come back.
 
 ### Export
 
