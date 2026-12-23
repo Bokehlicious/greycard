@@ -1843,6 +1843,8 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] A folder opened through a link while frames move into it shows a moved frame's old edit until reread; the edit is still written
 - [ ] A new photo imported under a name a deleted frame's sidecar still holds opens with that edit and rating; a fix is built and waits on the rule for a frame the library does not know, and a camera JPEG beside a deleted JPEG's sidecar and the import's backup copy are unchecked
 - [ ] While another program holds a frame's XMP open, the frame's edit is not saved either: chosen, and waits on a decision before it changes
+- [ ] A quit while another program holds the library's lock leaves a move or delete unwritten; a frame moved out of a folder left empty then keeps its old row, and the next launch adds a second
+- [ ] A saved frame's row that the library's lock keeps out for five seconds is only logged, and waits for the next pass over its folder
 
 ### Merge: HDR, panorama, and focus stacks
 

@@ -1769,11 +1769,18 @@ impl Library {
     /// a `meta` name of its own, so no schema step is needed; how many
     /// were marked, `None` when it was done before.
     pub fn seed_walked_whole(&mut self, roots: &[PathBuf]) -> Result<Option<usize>> {
-        let tx = self.conn_mut().transaction()?;
-        let done = tx
-            .prepare_cached("SELECT 1 FROM meta WHERE name = ?")?
+        const DONE: &str = "SELECT 1 FROM meta WHERE name = ?";
+        // Asked before the lock is taken: every launch but one ends here.
+        let done = self
+            .conn_mut()
+            .prepare_cached(DONE)?
             .exists(params![WALKED_SEEDED])?;
         if done {
+            return Ok(None);
+        }
+        // And again under it: another editor may have seeded meanwhile.
+        let tx = begin(self.conn_mut())?;
+        if tx.prepare_cached(DONE)?.exists(params![WALKED_SEEDED])? {
             return Ok(None);
         }
         let mut marked = 0;
@@ -1832,7 +1839,7 @@ impl Library {
             })
             .collect();
         not_abandoned()?;
-        let tx = self.conn_mut().transaction()?;
+        let tx = begin(self.conn_mut())?;
         let mut gone = 0;
         {
             let mut rows = tx.prepare_cached("DELETE FROM files WHERE folder = ?")?;
@@ -2417,8 +2424,8 @@ impl Row {
 /// rather than waiting, so two passes on two folders, or a pass and
 /// the editor's `index_file`, collided instead of taking turns.
 /// Immediate takes the lock up front, under the connection's busy
-/// timeout.
-fn begin(conn: &mut Connection) -> Result<Transaction<'_>> {
+/// timeout. Every write of more than one statement begins here.
+pub(crate) fn begin(conn: &mut Connection) -> Result<Transaction<'_>> {
     Ok(conn.transaction_with_behavior(TransactionBehavior::Immediate)?)
 }
 
@@ -3883,7 +3890,7 @@ fn follow_missing(conn: &mut Connection, pairs: &[(PathBuf, PathBuf)]) -> Result
     if pairs.is_empty() {
         return Ok(0);
     }
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let tx = begin(conn)?;
     let mut n = 0;
     for (from, to) in pairs {
         let rows = tx
@@ -11673,6 +11680,58 @@ pub(crate) mod tests {
         lib.index_folder(&rejects, &mut quiet()).unwrap();
         assert!(names(&lib, "missing:yes").is_empty());
         assert!(!lib.file_moved(&from, &to).unwrap(), "nothing left at from");
+        greycard_core::testing::remove_dir_retry(&dir);
+    }
+
+    /// What the editor writes after a read of its own waits for another
+    /// connection's write (the focus scorer's) rather than failing. A
+    /// move begun as a read failed at once, its row left at the old path
+    /// and the window never told of it.
+    #[test]
+    fn the_editors_own_writes_wait_for_another_connections() {
+        let dir = scratch("writes-wait");
+        let shots = dir.join("shots");
+        std::fs::create_dir_all(&shots).unwrap();
+        let (from, ..) = shoot(&shots);
+        let path = dir.join("library.sqlite");
+        let mut lib = Library::open(&path).unwrap();
+        lib.index_folder(&shots, &mut quiet()).unwrap();
+        let to = shots.join("moved.tif");
+        std::fs::rename(&from, &to).unwrap();
+        let mut other = Library::open(&path).unwrap();
+        type Write<'a> = (&'a str, &'a dyn Fn(&mut Library) -> bool);
+        let writes: [Write; 3] = [
+            ("move", &|l| l.file_moved(&from, &to).unwrap()),
+            ("keys", &|l| {
+                l.settle_develop_keys_under("a test's").unwrap().is_some()
+            }),
+            ("walked", &|l| {
+                l.seed_walked_whole(std::slice::from_ref(&shots)).unwrap() == Some(1)
+            }),
+        ];
+        for (what, write) in writes {
+            let (held, is_held) = std::sync::mpsc::channel();
+            std::thread::scope(|s| {
+                let other = &mut other;
+                s.spawn(move || {
+                    let tx = begin(other.conn_mut()).unwrap();
+                    tx.execute("UPDATE files SET focus = 0.5", []).unwrap();
+                    held.send(()).unwrap();
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    tx.commit().unwrap();
+                });
+                is_held.recv().unwrap();
+                assert!(write(&mut lib), "{what}");
+            });
+        }
+        assert!(lib.by_path(&to).unwrap().is_some());
+        // Both of a launch's done before: neither asks for the lock.
+        let tx = begin(other.conn_mut()).unwrap();
+        lib.set_busy_timeout(std::time::Duration::ZERO).unwrap();
+        assert_eq!(lib.settle_develop_keys_under("a test's").unwrap(), None);
+        assert_eq!(lib.seed_walked_whole(&[shots]).unwrap(), None);
+        drop(tx);
+        drop((lib, other));
         greycard_core::testing::remove_dir_retry(&dir);
     }
 

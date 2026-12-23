@@ -32,7 +32,7 @@ use greycard_core::decode::Probe;
 use greycard_core::raw::{Shot, camera_name};
 use greycard_edit::baseline::FrameStart;
 use greycard_edit::meta::{Meta, Position};
-use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 
 pub mod bursts;
 pub mod carry;
@@ -113,6 +113,12 @@ impl Error {
             | Error::NewerSchema { path, .. } => Some(path),
             _ => None,
         }
+    }
+
+    /// Whether another connection held the library's lock past the wait
+    /// for it: nothing was written, and the same write may go later.
+    pub fn is_locked(&self) -> bool {
+        matches!(self, Error::Db(e) if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy))
     }
 }
 
@@ -720,6 +726,21 @@ fn first_step(tx: &rusqlite::Transaction<'_>, version: i32) -> rusqlite::Result<
 /// from schema 8.
 const META_SCHEMA: &str =
     "CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, value TEXT NOT NULL);";
+
+/// What the develop keys in the rows were made under; none when the
+/// library does not say, or has no `meta` table yet.
+fn made_under(conn: &Connection) -> Result<Option<String>> {
+    if !conn.table_exists(None, "meta")? {
+        return Ok(None);
+    }
+    Ok(conn
+        .query_row(
+            "SELECT value FROM meta WHERE name = 'develop_keys'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
 
 /// The lens database the editor develops with, named as
 /// `Edit::develop_key` takes it (where it was found and when it was
@@ -2158,7 +2179,7 @@ impl Library {
         // then finds the schema made. The first cut had both make
         // it, and the second got "database is locked".
         {
-            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let tx = index::begin(&mut conn)?;
             // Judged again under the write lock: the other opener may
             // have made it while this one waited.
             let now = State::read(&tx)?;
@@ -3374,19 +3395,17 @@ impl Library {
 
     /// [`Library::settle_develop_keys`] against `under`, given.
     pub fn settle_develop_keys_under(&mut self, under: &str) -> Result<Option<usize>> {
-        let tx = self.conn.transaction()?;
-        // A library made at this schema before the table was part of it.
-        tx.execute_batch(META_SCHEMA)?;
-        let was: Option<String> = tx
-            .query_row(
-                "SELECT value FROM meta WHERE name = 'develop_keys'",
-                [],
-                |r| r.get(0),
-            )
-            .optional()?;
-        if was.as_deref() == Some(under) {
+        // Asked before the lock is taken: most launches end here.
+        if made_under(&self.conn)?.as_deref() == Some(under) {
             return Ok(None);
         }
+        // And again under it: another editor may have settled them.
+        let tx = index::begin(&mut self.conn)?;
+        if made_under(&tx)?.as_deref() == Some(under) {
+            return Ok(None);
+        }
+        // A library made at this schema before the table was part of it.
+        tx.execute_batch(META_SCHEMA)?;
         let cleared = tx.execute(
             "UPDATE files SET develop_key = NULL WHERE develop_key IS NOT NULL",
             [],
@@ -3408,22 +3427,23 @@ impl Library {
     /// path whose file is already gone still finds its row while its
     /// folder is there. The keywords go with the rows.
     pub fn forget(&mut self, paths: &[PathBuf]) -> Result<usize> {
-        let tx = self.conn.transaction()?;
+        // Keyed first: neither the lock nor the map below is held across
+        // a look at the disk.
+        let keys: Vec<PathBuf> = paths.iter().map(|p| canonical_file(p)).collect();
+        let tx = index::begin(&mut self.conn)?;
         let mut gone = 0;
         {
             let mut stmt = tx.prepare_cached("DELETE FROM files WHERE path = ?")?;
             // A frame the editor deleted has no archive write owed any
             // more (§233): its pending rows go with its row.
             let mut pending = tx.prepare_cached("DELETE FROM pending WHERE frame = ?")?;
-            for p in paths {
-                let key = path_bytes(&canonical_file(p));
+            for p in &keys {
+                let key = path_bytes(p);
                 gone += stmt.execute(params![key])?;
                 pending.execute(params![key])?;
             }
         }
         tx.commit()?;
-        // Keyed first: the map is not held across a look at the disk.
-        let keys: Vec<PathBuf> = paths.iter().map(|p| canonical_file(p)).collect();
         let mut given_up = index::given_up_files();
         for p in keys.iter().chain(paths) {
             given_up.remove(p);
@@ -3437,7 +3457,7 @@ impl Library {
     pub fn clear_pending_under(&mut self, root: &Path) -> Result<usize> {
         let root = nearest_canonical(root);
         let rows = self.pending_all()?;
-        let tx = self.conn.transaction()?;
+        let tx = index::begin(&mut self.conn)?;
         let mut gone = 0;
         {
             let mut stmt = tx.prepare_cached(
@@ -3476,7 +3496,7 @@ impl Library {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let tx = self.conn.transaction()?;
+        let tx = index::begin(&mut self.conn)?;
         let moved = {
             let id: Option<i64> = tx
                 .prepare_cached("SELECT id FROM files WHERE path = ?")?

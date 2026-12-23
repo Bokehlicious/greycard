@@ -46,6 +46,7 @@ design note behind it.
 - Renaming a look no longer throws away the edit of a photo that could not be saved before.
 - An edit made while a photo is moving is kept when you leave its folder and come back.
 - A reject moves to the rejects folder together with all its sidecars, or stays where it is.
+- A frame moved or deleted while the library is busy no longer stays listed in the folder it left.
 
 ### Export
 
