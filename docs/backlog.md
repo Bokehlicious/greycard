@@ -165,6 +165,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
 
 ### Masks, fill, and models
 
+- [ ] Brush shapes beside the round one, an oval and a rectangle, for
+      quick redaction (issue 875)
 - [ ] Show mask as the mask itself in black and white, white where it
       acts, chosen beside the red, for judging an edge (issue 734)
 - [ ] Adding to and taking from an AI mask made obvious: a mask holds
