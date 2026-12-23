@@ -48,6 +48,7 @@ design note behind it.
 - A reject moves to the rejects folder together with all its sidecars, or stays where it is.
 - A frame moved or deleted while the library is busy no longer stays listed in the folder it left.
 - A damaged TIFF or DNG that names one list many times is refused at once, not after minutes.
+- A JPEG or PNG with megabytes of padding at its start no longer holds up a folder's thumbnails.
 
 ### Export
 
