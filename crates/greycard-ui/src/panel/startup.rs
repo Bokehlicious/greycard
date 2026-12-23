@@ -2159,6 +2159,7 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
         // thread.
         st.views.library.watcher = None;
         st.views.library.poll = None;
+        st.views.library.back_look = None;
         if let Some(indexer) = st.views.index.take() {
             indexer.stop(worker::LEAVING);
         }

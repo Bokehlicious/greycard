@@ -718,9 +718,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       OR between tests of different kinds (discussion 837)
 - [ ] In the filter's text, a "does not contain" test for words (folder,
       name, keyword), beside != for the exact value (discussion 837)
-- [ ] A root offline at launch looked at every few seconds until its
-      drive is back, whatever the network folders' rescan is set to
-      (issue 877)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -1638,6 +1635,16 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Library, sidecars, culling, and search
 
+- [ ] An offline folder looked for until its drive is back, leftovers
+      (issue 877): a launch look that finds a root online after a read
+      marked it offline walks it but leaves its tiles dimmed until the
+      browser is rebuilt (as before the fix; give `take_launch` what
+      `take_built` has); a watcher build trusts a look made before
+      its watches were set, so a drive gone meanwhile is brought back
+      for a moment; a mount folder that stays, empty, when unmounted
+      reads as online; a look that never returns delays noticing a
+      share; the hand-off to the event loop and real mounts on macOS
+      and Windows are untested
 - [ ] A focus bracket's run (§910) is still split by a picture of
       another name beside a shot, and by a camera HEIF or TIFF of
       the same name: only the same-name JPEG is passed over

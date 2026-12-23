@@ -4964,20 +4964,28 @@ fn back_online(state: &Rc<Shared>, app: &App, path: &Path) {
     if back.is_empty() {
         return;
     }
-    let was = st.views.library.offline.clone();
-    for root in &back {
-        st.views.library.offline.remove(root);
-        tracing::info!("library: {} answered its pass; online", root.display());
-    }
-    let now = st.views.library.offline.clone();
-    if let Some(worker) = crate::WORKER.with(|w| w.borrow().clone()) {
-        crate::rows::roots_changed(&mut st, &worker, &was, &now);
-    }
-    crate::sync::follow_offline(&mut st, app);
-    crate::panel::browser::rebuild_browser(&mut st, app);
-    crate::roots::show(&st, app);
+    roots_online(&mut st, app, &back);
     // Walked just now: watched or on the timer as what it is on now.
     crate::roots::came_back(&mut st, app, &back, false);
+}
+
+/// The roots `back` taken out of those offline, the window following:
+/// tiles, pictures, the frame on screen, and the roots' rows. Watching and
+/// walking them is the caller's.
+pub(crate) fn roots_online(st: &mut State, app: &App, back: &[PathBuf]) {
+    let was = st.views.library.offline.clone();
+    for root in back {
+        st.views.library.offline.remove(root);
+        tracing::info!("library: {} answered; online", root.display());
+    }
+    crate::roots::look_while_offline(st);
+    let now = st.views.library.offline.clone();
+    if let Some(worker) = crate::WORKER.with(|w| w.borrow().clone()) {
+        crate::rows::roots_changed(st, &worker, &was, &now);
+    }
+    crate::sync::follow_offline(st, app);
+    crate::panel::browser::rebuild_browser(st, app);
+    crate::roots::show(st, app);
 }
 
 /// What the window says of a root whose pass was skipped, or left

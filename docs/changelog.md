@@ -27,6 +27,10 @@ design note behind it.
 
 ## 0.15.1
 
+### Library
+
+- A folder whose drive was not connected at launch comes back within seconds of the drive being connected, without a click (issue 877).
+
 ### Export
 
 - Exports from the queue and the command line no longer write over a file greycard did not make, and **Keep both** always adds a new file ([§1024](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1024-an-export-writes-over-only-what-it-made.md)).
