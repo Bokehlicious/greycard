@@ -1599,9 +1599,6 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
             // A Part asking which person it is of here: the picking,
             // with the people outlined; settled, it asks no more. An
             // ask made on a picture no longer open is that picture's.
-            // A part made, though with a word on the status line (a
-            // Whole person that kept SAM's edge): shown as any other.
-            let settled = matches!(shape, Shape::Part { .. }) && part.is_none();
             match part {
                 Some(crate::ai::Unresolved::Ask(ask))
                     if file
@@ -1616,33 +1613,9 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
                 }
             }
             let name = shape.name().to_lowercase();
-            // A subject found is shown, so the find can be judged —
-            // unless its shape was switched off while the model ran,
-            // when showing a mask it is no longer part of would be a
-            // surprise.
-            let live = st
-                .develop
-                .edit
-                .adjustments
-                .iter()
-                .find(|a| a.id == key.0)
-                .and_then(|a| a.mask.components.get(key.1))
-                .is_some_and(|c| c.enabled);
-            if live
-                && asked
-                && matches!(
-                    shape,
-                    Shape::Subject {}
-                        | Shape::Background {}
-                        | Shape::Sky { .. }
-                        | Shape::Landscape { .. }
-                        | Shape::Part { .. }
-                )
-                && provider.is_some()
-                && (note.is_none() || settled)
-            {
-                app.set_show_mask(true);
-            }
+            // The find's red is up already where its mask has no edit
+            // (`mask::shape_landed`, at the ask). Show mask turned off
+            // since, by a slider or by hand, stays off as it lands.
             st.develop.learned.insert(key, (shape, raster));
             // A sky the gate did not find is said every time, cached or
             // not: the empty mask is the answer, not a failure.

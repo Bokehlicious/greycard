@@ -1037,3 +1037,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§1023. The phase refinement's score on the fit's own planes](notes/1023-the-phase-refinements-score-on-the-fits-planes.md) (2026-12-22)
 - [§1024. An export writes over only what it made](notes/1024-an-export-writes-over-only-what-it-made.md) (2026-12-22)
 - [§1025. Bounds on a stroke from a file](notes/1025-bounds-on-a-stroke-from-a-file.md) (2026-12-22)
+- [§1026. Show mask stays off once it is off](notes/1026-show-mask-stays-off.md) (2026-12-22)
