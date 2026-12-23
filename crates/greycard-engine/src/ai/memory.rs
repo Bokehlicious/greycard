@@ -284,6 +284,32 @@ pub fn remove_needs(size: usize, held: bool) -> u64 {
     peak + CARD_MARGIN
 }
 
+/// The card's free memory one graph of a removal asks before it is
+/// loaded, with `taken` of the removal's own left on the card
+/// ([`Ai::taken_since`]), which the graph is assumed to take up again.
+/// By the same peaks as [`remove_needs`], without its margin: the
+/// removal's own check asked for that, and asked again it would refuse
+/// what runs. The UNet sets a cold removal's peak, so it asks that
+/// whole; a VAE graph has no figure of its own, and asks at most what a
+/// removal does over a UNet held, at the graph's own side. The decoder
+/// whole at 1024, near 6 GB, is past that one and asks the cold peak.
+pub(super) fn load_asks(load: greycard_ai::remove::Load, taken: u64) -> u64 {
+    use greycard_ai::remove::Part;
+    let over_unet = match load.part {
+        Part::Unet => false,
+        Part::Encoder => true,
+        Part::Decoder => load.graph <= 512,
+    };
+    running_asks(load.graph, over_unet, taken)
+}
+
+/// What a removal at `size` already running asks of the card, `held`
+/// over a UNet held, with `taken` of its own left there: the peak alone
+/// ([`load_asks`]).
+pub(super) fn running_asks(size: usize, held: bool, taken: u64) -> u64 {
+    (remove_needs(size, held) - CARD_MARGIN).saturating_sub(taken)
+}
+
 /// What an X-Trans tier's run asks of the card over the loaded tier,
 /// in tenths of a GiB, at tiles of 1024, 512, 384, and 256 (cut to
 /// 1200, 720, 576, and 432 a side): measured on an RTX 5070 Ti under

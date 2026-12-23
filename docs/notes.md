@@ -1038,3 +1038,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§1024. An export writes over only what it made](notes/1024-an-export-writes-over-only-what-it-made.md) (2026-12-22)
 - [§1025. Bounds on a stroke from a file](notes/1025-bounds-on-a-stroke-from-a-file.md) (2026-12-22)
 - [§1026. Show mask stays off once it is off](notes/1026-show-mask-stays-off.md) (2026-12-22)
+- [§1027. The card's memory asked before each of a removal's loads](notes/1027-the-cards-memory-asked-before-each-load.md) (2026-12-22)

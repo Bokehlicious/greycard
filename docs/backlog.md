@@ -1464,6 +1464,12 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Masks, fill, and models
 
+- [ ] The card asked before each load (§1027): not run on a real card,
+      Windows, or macOS; the hand tests on the 16 GB card are owed
+      (the note's table says what each load asks); whether the next
+      model reuses the last one's cached buffers is unmeasured; an
+      encoder or UNet short beside a merge is still refused, and a
+      decoder loaded short beside one can still crash as before
 - [ ] A model on the GPU waits while the remove's UNet opens ahead, 9 s
       on an M5, and the wait cannot be canceled when the frame is left;
       a runtime that hangs on a lost device holds the turn for good (§961)
@@ -1539,10 +1545,10 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       out of memory under a generative removal that was let begin: the
       check passed with 7.7 GiB free for a need of 7.1, another program
       took memory before the load, and the failed allocation was not
-      survived (seen 2026-12-22 on Linux, WebGPU). Wants room left
-      beyond the need, a check before each model's load, and a refusal
-      that says so; a runtime kept in a process of its own would
-      survive the rest
+      survived (seen 2026-12-22 on Linux, WebGPU). Each load now asks
+      first (§1027), with no room kept beyond the need by the owner's
+      choice; a runtime kept in a process of its own would survive
+      the rest
 
 ### Develop tools and film
 
