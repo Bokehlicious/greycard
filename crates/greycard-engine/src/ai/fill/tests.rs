@@ -171,7 +171,10 @@ fn the_engine_is_chosen_by_the_store_the_providers_and_the_window() {
             NoFill::Missing(m) => m.id,
             NoFill::NoGpu => "no GPU",
             NoFill::Failed(why) => panic!("{why}"),
-            NoFill::Memory | NoFill::Card { .. } | NoFill::TooLarge { .. } => {
+            NoFill::Memory
+            | NoFill::CutShort(_)
+            | NoFill::Card { .. }
+            | NoFill::TooLarge { .. } => {
                 panic!("engine_for asks for no room")
             }
             NoFill::Later | NoFill::GivenUp => panic!("engine_for never defers"),

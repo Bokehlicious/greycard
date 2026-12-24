@@ -366,6 +366,8 @@ impl Worker {
                 "worker: still busy after {:.1} s; leaving it",
                 limit.as_secs_f64()
             );
+            // A fill left in the making is no crash.
+            crate::ai::let_go_of_fill_marks();
             *self.thread.lock().expect("worker thread") = Some(thread);
             false
         }

@@ -580,6 +580,11 @@ impl WorkerModels<'_> {
                         .failed
                         .push((patch.name(), NoFill::MEMORY.into()));
                 }
+                Some(NoFill::CutShort(_)) => {
+                    self.fills
+                        .failed
+                        .push((patch.name(), NoFill::CUT_SHORT.into()));
+                }
                 Some(NoFill::Later | NoFill::GivenUp) | None => {}
             }
         }
@@ -965,6 +970,12 @@ impl crate::walk::Models for WorkerModels<'_> {
                 self.fills
                     .failed
                     .push((patch.name(), NoFill::MEMORY.into()));
+                None
+            }
+            Err(NoFill::CutShort(_)) => {
+                self.fills
+                    .failed
+                    .push((patch.name(), NoFill::CUT_SHORT.into()));
                 None
             }
             Err(NoFill::Later) => {

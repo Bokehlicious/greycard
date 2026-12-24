@@ -56,6 +56,7 @@ design note behind it.
 - A Fill along a panorama's edge takes about a third of the memory it did, and large ones finish ([§1041](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1041-a-fill-on-a-very-large-picture.md)).
 - Reset to original, an undo, or leaving the editor now stops a Fill being made, rather than waiting for it.
 - A Fill too large for the computer's memory is left unmade, and its export fails, rather than ending greycard.
+- A Fill that crashed greycard now waits for a press on its row, rather than starting at each open.
 
 ### Library
 

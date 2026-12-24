@@ -17,6 +17,10 @@ pub enum NoFill {
     /// Its pictures would not fit in what the system could give
     /// ([`fill_ram`]). Passing: an export asks again.
     Memory,
+    /// The process that was making it ended first, its mark at the path
+    /// ([`fill_mark`]): it waits for its row to be pressed. An export
+    /// makes it all the same.
+    CutShort(PathBuf),
     /// A removal on a card whose whole memory is under the remove's
     /// need ([`FillNotHere::Card`]): the need and the card, bytes.
     Card { need: u64, have: u64 },
@@ -102,6 +106,8 @@ impl NoFill {
     /// Why, for the log and a report, of a refusal for the system's
     /// memory.
     pub(crate) const MEMORY: &str = "not enough memory for a fill this large";
+    /// And of one the process that was making it died in.
+    pub(crate) const CUT_SHORT: &str = "greycard ended while making it";
 }
 
 impl From<FillData> for FillValues {
@@ -695,9 +701,17 @@ impl Ai {
     }
 
     /// The patch `id`'s fill is asked for again, from its row: the
-    /// failure kept for it, and a refusal for the card's memory, let go.
+    /// failure kept for it, with the mark of a making cut short, and a
+    /// refusal for the card's memory, let go.
     pub fn try_fill_again(&mut self, id: u64) {
-        self.failed.retain(|(p, _), _| *p != id);
+        self.failed.retain(|(p, _), (.., why)| {
+            if *p == id
+                && let NoFill::CutShort(mark) = why
+            {
+                fill_mark::let_go(mark);
+            }
+            *p != id
+        });
         self.refused.remove(&id);
     }
 
@@ -722,8 +736,9 @@ impl Ai {
     }
 
     /// Why the patch's fill failed when it was last asked for as it is
-    /// now, if it did. A refusal for the system's memory does not stand
-    /// for an export, patient, which asks the system again.
+    /// now, if it did, or that the process making it ended first
+    /// ([`fill_mark`]). Neither that nor a refusal for the system's memory
+    /// stands for an export, patient, which asks the system again.
     pub(crate) fn failed_before(
         &mut self,
         patch: &Patch,
@@ -731,12 +746,27 @@ impl Ai {
         image: &WorkingImage,
     ) -> Option<NoFill> {
         let (window, _) = self.window_of(patch, region, image);
-        let hidden = self.hidden_key(window, (image.width, image.height));
-        self.failed
+        let size = (image.width, image.height);
+        let hidden = self.hidden_key(window, size);
+        let patient = self.patience.is_some();
+        let failed = self
+            .failed
             .get(&(patch.id, patch.seed))
             .filter(|(p, w, k, _)| same_fill(p, patch) && *w == window && *k == hidden)
-            .map(|(_, _, _, why)| why.clone())
-            .filter(|why| self.patience.is_none() || !matches!(why, NoFill::Memory))
+            .map(|(_, _, _, why)| why.clone());
+        if failed.is_some() {
+            return failed
+                .filter(|why| !patient || !matches!(why, NoFill::Memory | NoFill::CutShort(_)));
+        }
+        if patient {
+            return None;
+        }
+        let mark = self.mark_left(patch, region, size, window)?;
+        tracing::warn!(
+            "fill {}: greycard ended while making it; it waits for its row to be pressed",
+            patch.name()
+        );
+        Some(self.remember_failure(patch, window, size, NoFill::CutShort(mark)))
     }
 
     /// What the system could give now without swapping, none where it
@@ -800,10 +830,20 @@ impl Ai {
         why: NoFill,
     ) -> NoFill {
         let hidden = self.hidden_key(window, size);
-        self.failed.insert(
-            (patch.id, patch.seed),
-            (patch.clone(), window, hidden, why.clone()),
-        );
+        let key = (patch.id, patch.seed);
+        // An export's own does not take the place of a making cut short,
+        // whose mark a press on the row is to remove.
+        let waits = self.patience.is_some()
+            && self.failed.get(&key).is_some_and(|(p, w, k, kept)| {
+                same_fill(p, patch)
+                    && *w == window
+                    && *k == hidden
+                    && matches!(kept, NoFill::CutShort(_))
+            });
+        if !waits {
+            self.failed
+                .insert(key, (patch.clone(), window, hidden, why.clone()));
+        }
         why
     }
 
@@ -916,11 +956,13 @@ impl Ai {
     }
 
     /// Whether the patch's fill was refused for what may pass, and not
-    /// asked for again yet ([`NoFill::Memory`]).
+    /// asked for again yet ([`NoFill::Memory`], [`NoFill::CutShort`]).
     pub(crate) fn refused_for_now(&self, patch: &Patch) -> bool {
         self.failed
             .get(&(patch.id, patch.seed))
-            .is_some_and(|(p, .., why)| same_fill(p, patch) && matches!(why, NoFill::Memory))
+            .is_some_and(|(p, .., why)| {
+                same_fill(p, patch) && matches!(why, NoFill::Memory | NoFill::CutShort(_))
+            })
     }
 
     /// LaMa's fill of the patch, kept from before the remove took its
@@ -1270,6 +1312,14 @@ impl Ai {
             }
             return Err(self.remember_failure(patch, window, size, NoFill::Memory));
         }
+        // An export heeds no mark, but one it finds still holds the fill
+        // in the window whatever comes of it here.
+        if self.patience.is_some()
+            && let Some(mark) = self.mark_left(patch, region, size, window)
+        {
+            self.remember_failure(patch, window, size, NoFill::CutShort(mark));
+        }
+        let _making = self.mark_making(patch, region, size, window, &print);
         // Sure to start, the card is asked: given back on a short, and
         // waited on as an export's [`Patience`] says ([`Ai::room`]). What
         // the window lent for it stays lent across the removals after it

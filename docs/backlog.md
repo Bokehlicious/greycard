@@ -1874,6 +1874,14 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] Sixteen sidecars at once is timed on NVMe only: time a spinning disk, a USB disk, and an SD card; the mount check's macOS and Windows sides are type-checked only (§1040)
 - [ ] A 64 MB write-ahead log for the index pass: about 20% quicker at 50,000 files, with a third less written (§1040)
 - [ ] The indexer test of a share back with a pass stuck for good timed out once at 20 s under a loaded machine (gates run 585), and passed nine times after; its waits may be too tight for a busy runner
+- [ ] Fill: the buffers left, about 90 bytes a pixel of the box, taken by tiles too; and a stroke's box cut into parts along its length, so a border is several small windows (§1041)
+- [ ] Heal and Clone: their buffers follow the stroke's box as a Fill's did (§1041)
+- [ ] A `.gcd` deleted while its frame is loaded is written back whole at the next save (§1041)
+- [ ] Fill: an export short of the system's memory does not wait for it, as one short of the card does (§1041)
+- [ ] Fill: where the card is short, LaMa's older fill made under another crop can be served, and an export of it is not marked as stepped down (§1041)
+- [ ] Fill: the memory check sees no cgroup limit and counts no swap, and a small LaMa fill now needs about 1.2 GB available even on the GPU (§1041)
+- [ ] Fill: a memory refusal and a making cut short both show "the fill model failed"; waits on words (§1041)
+- [ ] Fill: one round the whole edge of a 300 MP picture still needs about 32 GB; the crash mark's tests are unrun on Windows and the Mac; nothing tried in the app or on a real card at landing (§1041)
 
 ### Merge: HDR, panorama, and focus stacks
 

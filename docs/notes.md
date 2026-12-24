@@ -1052,3 +1052,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§1038. A save keeps what another program wrote](notes/1038-a-save-keeps-what-another-program-wrote.md) (2026-12-23)
 - [§1039. A lens-shaped CA fit on Bayer](notes/1039-a-lens-shaped-ca-fit-on-bayer.md) (2026-12-24)
 - [§1040. A catalog's sidecars, sixteen at once](notes/1040-a-catalogs-sidecars-sixteen-at-once.md) (2026-12-24)
+- [§1041. A fill on a very large picture](notes/1041-a-fill-on-a-very-large-picture.md) (2026-12-24)
