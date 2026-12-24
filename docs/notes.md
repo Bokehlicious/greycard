@@ -1049,3 +1049,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§1035. The profiled denoise's loops in AVX2](notes/1035-the-denoise-loops-in-avx2.md) (2026-12-23)
 - [§1036. Finding the raws of a selection](notes/1036-finding-the-raws-of-a-selection.md) (2026-12-23)
 - [§1037. The stack's expansion onto its level](notes/1037-the-stacks-expansion-onto-its-level.md) (2026-12-23)
+- [§1038. A save keeps what another program wrote](notes/1038-a-save-keeps-what-another-program-wrote.md) (2026-12-23)
