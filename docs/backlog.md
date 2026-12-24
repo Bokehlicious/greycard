@@ -712,7 +712,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       (issue 351)
 - [ ] A choice of the name a new XMP sidecar gets, IMG_0001.xmp or
       IMG_0001.ext.xmp as digiKam and darktable write; one already
-      there keeps its name (issue 779)
+      there keeps its name; and forced for a raw-plus-JPEG pair, the
+      short name going to the raw and the long one to the JPEG, for
+      FastRawViewer (issue 779)
 - [ ] A raw's camera JPEG parted into a frame of its own for that pair
       alone, from its +JPEG mark, as unstacking does; and the RAW+JPEG
       switch from the Library, for a folder or all (issue 807)
