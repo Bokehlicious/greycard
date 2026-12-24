@@ -109,6 +109,8 @@ fn options(st: &State, app: &App, write: bool) -> Option<lrcat::Options> {
         library: st.views.index_path.clone()?,
         sidecars_in_folder: st.window.placement == greycard_edit::Placement::Folder,
         no_creations: !app.get_lr_creations(),
+        // Asked on the import's thread, of the folders it finds.
+        on_own_disks: Some(greycard_ui::mounts::on_own_disks),
     })
 }
 
@@ -1607,6 +1609,7 @@ mod tests {
         land_now(&state, &app);
         // The write as Write runs it, landed.
         let opts = write_options(&mut state.borrow_mut(), &app).unwrap();
+        assert!(opts.on_own_disks.is_some(), "the disks are asked");
         let report = lrcat::import_with(&catalog, &opts, &mut |_| {}).map_err(|e| e.to_string());
         let keys = keys_of(&report);
         wrote(&state, &app, report, keys);

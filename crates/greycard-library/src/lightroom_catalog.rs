@@ -143,6 +143,13 @@ pub struct Options {
     /// Leave out the books, prints, slideshows and web pages; without
     /// it, each comes as a collection of its frames.
     pub no_creations: bool,
+    /// Whether a folder, as the index keys it, is on this machine's own
+    /// disks with no share below it: asked, once the catalog's roots are
+    /// found, of each one's folder and of the library's, and where all
+    /// are, more files are written at once ([`Writers`]). To say no when
+    /// it cannot be told. With nobody to ask, all are taken for a
+    /// share's.
+    pub on_own_disks: Option<fn(&Path) -> bool>,
 }
 
 /// How far a long import has come, for a caller that shows it.
@@ -662,10 +669,11 @@ pub fn import_until(
     progress: &mut dyn FnMut(Progress),
     stop: &AtomicBool,
 ) -> Result<Report, ImportError> {
-    import_on(path, options, progress, stop, write_threads())
+    import_looked(path, options, None, progress, stop, None).map(|(report, _)| report)
 }
 
-/// [`import_until`] writing `threads` frames at once.
+/// [`import_until`] writing `threads` files at once.
+#[cfg(test)]
 fn import_on(
     path: &Path,
     options: &Options,
@@ -673,7 +681,7 @@ fn import_on(
     stop: &AtomicBool,
     threads: usize,
 ) -> Result<Report, ImportError> {
-    import_looked(path, options, None, told, stop, threads).map(|(report, _)| report)
+    import_looked(path, options, None, told, stop, Some(threads)).map(|(report, _)| report)
 }
 
 /// [`import_until`] with the [`Look`] of an import of the same catalog
@@ -697,7 +705,7 @@ pub fn import_from(
     progress: &mut dyn FnMut(Progress),
     stop: &AtomicBool,
 ) -> Result<(Report, Look), ImportError> {
-    import_looked(path, options, look, progress, stop, write_threads())
+    import_looked(path, options, look, progress, stop, None)
 }
 
 /// How a catalog's file stood when it was read: its length and when it
@@ -875,15 +883,17 @@ impl Look {
     }
 }
 
-/// [`import_on`], on the look of an import before it where one
-/// fits ([`import_from`]), and the look it used.
+/// [`import_until`], on the look of an import before it where one
+/// fits ([`import_from`]), and the look it used; writing `threads`
+/// files at once, or as many as its folders' disks take well
+/// ([`Writers`]).
 fn import_looked(
     path: &Path,
     options: &Options,
     look: Option<Look>,
     told: &mut dyn FnMut(Progress),
     stop: &AtomicBool,
-    threads: usize,
+    threads: Option<usize>,
 ) -> Result<(Report, Look), ImportError> {
     let stopped = || {
         if stop.load(Ordering::Relaxed) {
@@ -1145,8 +1155,20 @@ fn import_looked(
             })
         })
         .collect();
+    let writers = match threads {
+        Some(n) => Writers {
+            sidecars: n,
+            files: n,
+        },
+        None => Writers::of(options, local_roots),
+    };
+    log::info!(
+        "the catalog's write: {} sidecars at once, {} collections and stacks",
+        writers.sidecars,
+        writers.files
+    );
     let started = std::time::Instant::now();
-    let done = write_frames(&frames, options, threads, progress);
+    let done = write_frames(&frames, options, writers.sidecars, progress);
     // In the catalog's order, as one frame after another would have.
     let mut versions: HashMap<i64, Option<String>> = HashMap::new();
     // Each file's content hash, for the collections and the stacks: from
@@ -1263,7 +1285,7 @@ fn import_looked(
         }
     }
     let to_write: Vec<&Collection> = to_write.iter().map(|&i| &there.list[i]).collect();
-    side_by_side(&to_write, threads, |c| c.write(&dir).map(drop))?;
+    side_by_side(&to_write, writers.files, |c| c.write(&dir).map(drop))?;
     for (name, filter) in smart {
         let (set, bare) = collections::split_name(&name);
         if there.smart.iter().any(|s| s.set == set && s.name == bare) {
@@ -1281,7 +1303,7 @@ fn import_looked(
         at,
         &versions,
         (&mut hashes, &mut keys),
-        (&dir, threads),
+        (&dir, writers.files),
         &mut written,
     )?;
 
@@ -1943,14 +1965,46 @@ fn placement_for_new(raw: &Path, in_folder: bool) -> Placement {
 /// hash when its read had the bytes for it ([`FrameRead::hash`]).
 type FrameWritten = (Option<Placement>, Vec<(i64, String)>, Option<String>);
 
-/// How many frames a write works on at once: [`WRITE_THREADS`], or
+/// How many files a write has in flight at once: the frames, each with
+/// its sidecar, and after them the collections' and the stacks' files,
+/// which are in the library's folder. [`LOCAL_THREADS`] where all of
+/// their folders are on this machine's own disks, by the word of
+/// [`Options::on_own_disks`], and else [`WRITE_THREADS`]; both
 /// `GREYCARD_IMPORT_THREADS` when that is set, for measuring.
-fn write_threads() -> usize {
-    std::env::var("GREYCARD_IMPORT_THREADS")
-        .ok()
-        .and_then(|n| n.parse::<usize>().ok())
-        .filter(|n| *n > 0)
-        .unwrap_or(WRITE_THREADS)
+struct Writers {
+    sidecars: usize,
+    files: usize,
+}
+
+impl Writers {
+    /// For the folders the look found the catalog's roots at, not those
+    /// the import was given: it may have found one more. None found is
+    /// not taken for our own.
+    fn of(options: &Options, local_roots: &HashMap<i64, PathBuf>) -> Writers {
+        let set = std::env::var("GREYCARD_IMPORT_THREADS")
+            .ok()
+            .and_then(|n| n.parse::<usize>().ok())
+            .filter(|n| *n > 0);
+        if let Some(n) = set {
+            return Writers {
+                sidecars: n,
+                files: n,
+            };
+        }
+        let at_once = |folders: &mut dyn Iterator<Item = &Path>| {
+            let mut folders = folders.peekable();
+            let ours = folders.peek().is_some()
+                && options
+                    .on_own_disks
+                    .is_some_and(|ours| folders.all(|f| ours(&crate::key_folder(f))));
+            if ours { LOCAL_THREADS } else { WRITE_THREADS }
+        };
+        let library = collections::dir_beside(&options.library);
+        Writers {
+            sidecars: at_once(&mut local_roots.values().map(PathBuf::as_path)),
+            files: at_once(&mut std::iter::once(library.as_path())),
+        }
+    }
 }
 
 /// Frames written at once. Each frame's reads and its sidecar's write
@@ -1959,6 +2013,14 @@ fn write_threads() -> usize {
 /// spinning disk gains nothing from more, since the reads then wait on
 /// its seeks.
 const WRITE_THREADS: usize = 4;
+
+/// Frames written at once on this machine's own disks. A write is
+/// nearly all the wait for its sidecar's flush, and the filesystem
+/// flushes those that wait together in little more than the time of
+/// one, so the more that wait the less each costs. The raws are still
+/// read one at a time ([`READING`]): sixteen is as many as keep up with
+/// that reader, and each more holds on to memory a raw's pieces took.
+const LOCAL_THREADS: usize = 16;
 
 /// The one permit to read a raw during a write: see [`write_frame`].
 static READING: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -7633,7 +7695,7 @@ pub(crate) mod tests {
                 ..writing(&s)
             };
             let mut runs = Vec::new();
-            for threads in [1, WRITE_THREADS] {
+            for threads in [1, WRITE_THREADS, LOCAL_THREADS] {
                 let mut said = Vec::new();
                 let report = import_on(
                     &s.catalog,
@@ -7670,14 +7732,15 @@ pub(crate) mod tests {
                 ));
                 put_back(&s.dir, &before);
             }
-            let (one, few) = (&runs[0], &runs[1]);
+            let one = &runs[0];
             let w = one.0.written.as_ref().unwrap();
             assert_eq!(w.sidecars, if force { 52 } else { 51 }, "{}", one.0);
             assert_eq!(w.left_alone, usize::from(!force));
             assert!(w.crops > 0 && w.turned > 0, "{}", one.0);
             assert_eq!(one.2, [60 + 15 - 8 - 2], "the collection's frames found");
             assert_eq!(one.3, 1, "the stack");
-            assert_eq!(one, few, "force {force}");
+            assert_eq!(one, &runs[1], "force {force}");
+            assert_eq!(one, &runs[2], "force {force}, on our own disks");
         }
         greycard_core::testing::remove_dir_retry(&s.dir);
     }

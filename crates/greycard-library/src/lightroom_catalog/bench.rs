@@ -439,6 +439,182 @@ fn settings_counted_side_by_side_are_the_counts_one_by_one() {
     greycard_core::testing::remove_dir_retry(&dir);
 }
 
+/// The rows an index of `here` gives, each a line of its columns, with
+/// what differs between two writes of one import taken out: the ids,
+/// the times of the files, and the sidecar's hash and length (its save's
+/// time is in it).
+fn rows_of(library: &Path, here: &Path) -> Vec<String> {
+    let mut lib = crate::Library::open(library).unwrap();
+    lib.index_tree(here, &mut |_| {}).unwrap();
+    let conn = lib.conn_mut();
+    let here = here.to_string_lossy().into_owned();
+    let mut rows = Vec::new();
+    for (sql, leave) in [
+        (
+            "SELECT * FROM files ORDER BY path",
+            &[
+                "id",
+                "mtime",
+                "sidecar_mtime",
+                "sidecar_hash",
+                "sidecar_size",
+            ][..],
+        ),
+        (
+            "SELECT f.path, k.word FROM keywords k JOIN files f ON f.id = k.file \
+             ORDER BY f.path, k.word",
+            &[],
+        ),
+        (
+            "SELECT f.path, v.name FROM versions v JOIN files f ON f.id = v.file \
+             ORDER BY f.path, v.rowid",
+            &[],
+        ),
+    ] {
+        let mut st = conn.prepare(sql).unwrap();
+        let names: Vec<String> = st.column_names().map(|n| n.to_string()).collect();
+        let mut got = st.query([]).unwrap();
+        while let Some(r) = got.next().unwrap() {
+            let mut line = String::new();
+            for (i, name) in names.iter().enumerate() {
+                if !leave.contains(&name.as_str()) {
+                    line += &format!("{name}={} ", text(r, i).unwrap().replace(&here, "<here>"));
+                }
+            }
+            rows.push(line);
+        }
+    }
+    rows
+}
+
+thread_local! {
+    /// The folders a write asked the disks of.
+    static ASKED: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Ours, but for what is below a folder named `NAS`; each folder asked
+/// of is noted.
+fn ours_but_the_nas(folder: &Path) -> bool {
+    ASKED.with(|a| a.borrow_mut().push(folder.to_path_buf()));
+    !folder.components().any(|c| c.as_os_str() == "NAS")
+}
+
+/// How many files a write has in flight is asked of the folders the
+/// catalog's roots were found at and of the library's: many only where
+/// every one is on our own disks. One on a share, none found, or nobody
+/// to ask makes it a share's.
+#[test]
+fn one_folder_on_a_share_makes_the_write_a_share_s() {
+    let library = PathBuf::from("/disk/library/library.sqlite");
+    let asked = |on: Option<fn(&Path) -> bool>, library: &Path, roots: &[&str]| {
+        let options = Options {
+            library: library.to_path_buf(),
+            on_own_disks: on,
+            ..Options::default()
+        };
+        let roots = (1..).zip(roots.iter().map(PathBuf::from)).collect();
+        let w = Writers::of(&options, &roots);
+        (w.sidecars, w.files)
+    };
+    let ours: Option<fn(&Path) -> bool> = Some(ours_but_the_nas);
+    let (few, many) = (WRITE_THREADS, LOCAL_THREADS);
+    assert_eq!(asked(ours, &library, &["/disk/a", "/disk/b"]), (many, many));
+    assert_eq!(asked(ours, &library, &["/disk/a", "/NAS/b"]), (few, many));
+    assert_eq!(asked(ours, &library, &[]), (few, many), "none found");
+    let away = Path::new("/NAS/library/library.sqlite");
+    assert_eq!(asked(ours, away, &["/disk/a"]), (many, few));
+    assert_eq!(asked(None, &library, &["/disk/a"]), (few, few));
+}
+
+/// A root found by the write's own look alone (its folder not there at
+/// the dry run, so not among those given) is asked of the disks as the
+/// others are.
+#[test]
+fn a_root_only_the_write_found_is_asked_of_the_disks() {
+    let dir = scratch("lrcat-late-root").keep();
+    let catalog = dir.join("Archive.lrcat");
+    let (here, away) = (dir.join("NAS"), dir.join("not mounted"));
+    archive(&catalog, &here, &dngs(&dir), 40, Fill::Small);
+    // The catalog's own path for it, where the look goes first.
+    Connection::open(&catalog)
+        .unwrap()
+        .execute(
+            "UPDATE AgLibraryRootFolder SET absolutePath = ?1",
+            [format!("{}/", here.to_string_lossy().replace('\\', "/"))],
+        )
+        .unwrap();
+    std::fs::rename(&here, &away).unwrap();
+    let mut options = Options {
+        library: dir.join("library").join("library.sqlite"),
+        on_own_disks: Some(ours_but_the_nas),
+        ..Options::default()
+    };
+    let never = AtomicBool::new(false);
+    let (dry, look) = import_from(&catalog, &options, None, &mut |_| {}, &never).unwrap();
+    assert!(!dry.roots[0].confirmed && !look.whole(), "{dry}");
+    std::fs::rename(&away, &here).unwrap();
+    options.write = true;
+    ASKED.with(|a| a.borrow_mut().clear());
+    let (report, _) = import_from(&catalog, &options, None, &mut |_| {}, &never).unwrap();
+    assert!(
+        report.roots[0].confirmed && report.written.is_some(),
+        "{report}"
+    );
+    let asked = ASKED.with(|a| a.borrow().clone());
+    assert!(asked.contains(&crate::key_folder(&here)), "{asked:?}");
+    greycard_core::testing::remove_dir_retry(&dir);
+}
+
+/// An import on this machine's own disks, its sidecars, collections,
+/// and stacks written many at once, writes what one written a frame at
+/// a time does: every file, and every row of the index after it. A real
+/// catalog's shapes: long settings, packets, a tree of keywords, large
+/// collections, copies, and stacks.
+#[test]
+fn an_import_on_our_own_disks_writes_what_one_at_a_time_does() {
+    let runs = [1, LOCAL_THREADS].map(|threads| {
+        let dir = scratch(&format!("lrcat-local-{threads}")).keep();
+        let (catalog, here) = (dir.join("Archive.lrcat"), dir.join("photos"));
+        archive(&catalog, &here, &dngs(&dir), 300, Fill::Real);
+        let options = Options {
+            roots: vec![("D:/Archive".into(), here.clone())],
+            library: dir.join("library").join("library.sqlite"),
+            write: true,
+            ..Options::default()
+        };
+        let never = AtomicBool::new(false);
+        let report = import_on(&catalog, &options, &mut |_| {}, &never, threads).unwrap();
+        let written = written_under(&dir);
+        let rows = rows_of(&options.library, &here);
+        greycard_core::testing::remove_dir_retry(&dir);
+        (report, written, rows)
+    });
+    let [(one, files, rows), (many, theirs, their_rows)] = &runs;
+    let (o, m) = (
+        one.written.as_ref().unwrap(),
+        many.written.as_ref().unwrap(),
+    );
+    assert!(
+        o.sidecars > 250 && o.stacks > 1 && o.collections == 300,
+        "{one}"
+    );
+    assert_eq!(
+        (m.sidecars, m.collections, m.smart, m.stacks, m.crops),
+        (o.sidecars, o.collections, o.smart, o.stacks, o.crops)
+    );
+    assert_eq!(m.stacks_not_written, o.stacks_not_written);
+    assert_eq!(many.not_carried, one.not_carried);
+    assert_eq!(
+        files.keys().collect::<Vec<_>>(),
+        theirs.keys().collect::<Vec<_>>()
+    );
+    for (path, text) in files {
+        assert_eq!(Some(text), theirs.get(path), "{path}");
+    }
+    assert!(rows.len() > 300);
+    assert_eq!(rows, their_rows);
+}
+
 /// Which of a catalog's stacks are made, found there already, and
 /// passed over is as a scan of every stack before each one says, for
 /// stacks that share frames, stacks within a stack, and a second import.
@@ -1393,6 +1569,7 @@ fn lrcat_scale() {
         roots: vec![("D:/Archive".into(), here.clone())],
         library: library.clone(),
         write,
+        on_own_disks: Some(|_| true),
         ..Options::default()
     };
     let never = AtomicBool::new(false);
