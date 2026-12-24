@@ -1362,6 +1362,16 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       real brackets, and their hard edge needs training, not tuning; a
       coarse light field and training on real brackets or HDR sources
       are untried (research, 2026-12-23)
+- [ ] Real brackets for the highlight fill: the archive holds 21 sound
+      pairs in 14 scenes, 8 with a clipped core to score, all Bayer,
+      too few to train on or to prove a 10% change, which needs about
+      30 scenes. On the 8, hl-1 scores 0.093, the retune 0.103 to
+      0.105, and no learned fill 0.161. A shot list of 60 scenes is in
+      the report (research, 2026-12-24)
+- [ ] hl-1 climbs too far toward a clipped region's center, 0.10 to
+      0.42 stop in 5 of 7 real scenes where the truth falls or stays
+      level; the dark frame may clip at a sun's disc too, so check
+      before trusting it (research, 2026-12-24)
 - [ ] The highlight fill's validation set held frames that leaked from
       training; score the next round on the cleaned set (research,
       2026-12-23)
