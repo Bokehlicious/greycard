@@ -30,6 +30,7 @@ design note behind it.
 ### Interface
 
 - Every translation now covers the whole window; text no native speaker has read yet is marked as a draft in its catalog for review.
+- On Windows, moving the window between monitors at different scales no longer makes it grow until the editor ends ([§1030](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1030-a-window-moved-between-two-scales.md)).
 
 ### Develop
 

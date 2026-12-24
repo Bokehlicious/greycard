@@ -1515,6 +1515,7 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] An AI mask made again under fills goes stale when a fill is
       remade at another size (512 against 1024), or when a fill that
       does not overlap the shape changes the picture it was found on
+- [ ] Hand test owed on Windows: the window moved between a 200% and a 100% monitor (Win+Shift+Arrow, maximized and not) keeps its size and its maximize; §1030 landed untried there (issue 839)
 - [ ] The command line's learned denoiser asks the card nothing before its load or run, 3.9 to 5.1 GiB: the largest load left unchecked (§1029)
 - [ ] The engine denoiser is loaded and warmed before its room is asked, and Depth asks at its load only, not before later runs (§1029)
 - [ ] A card that does not report its free memory (RADV, Macs, integrated GPUs) is never asked, so a full one can still crash a fill or a mask (§1029)
