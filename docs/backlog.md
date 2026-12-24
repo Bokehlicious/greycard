@@ -269,6 +269,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       truer matte, which alone made the picture no better. It helps
       today's matte when darkening and hurts it when lifting (research,
       2026-12-23)
+- [ ] Whether a fill model chosen on a selected patch also sets the
+      default for the next Fill, as it does now: one Best on a Mac
+      makes every later Fill a minute long (§429)
 
 ### Develop tools and film
 
@@ -322,9 +325,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       between nodes at 33³ on the compression's creases, 0.27 at
       65³ (§886). Before that path is offered, a larger table for
       it, a smoother chroma limit, or no fold there
-- [ ] The perspective in a paste, as a check of its own, for a tripod
-      series of one subject: a paste never carries it today, nor the
-      quarter turns and the flip (issue 553)
 - [ ] A preset that carries metadata fields (caption, a manual
       lens's name) beside the develop settings (issue 343)
 - [ ] The mixer's Luminance sliders read from the wide mean too
@@ -393,11 +393,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] Lens blur's leftovers (§875): the Subject matte for hair; the
       depth made from the filled picture; under a mask; blades; a
       command-line export telling an open window's grid
-- [ ] The LENS BLUR section's words are provisional, and Pick
-      focus's hint gives no instruction as the other droppers do:
-      signed off before 0.15.0 ships (§875)
-- [ ] The EFFECTS section's look and words are provisional: judged
-      in the app before 0.15.0 ships (§874)
+- [ ] Lens blur's Pick focus hint gives no instruction as the other
+      droppers do (§875)
 - [ ] SHARPEN's Radius past 2, to 3 (discussion 194)
 - [ ] A crop held to a longest side in pixels, to judge what
       resolution a tight crop leaves, as RawTherapee has (discussion
@@ -811,12 +808,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       in the Export menu or over the picture (discussion 606)
 - [ ] A resolution field in the export menu, for those who want
       another figure than the 300 every export says (issue 555)
-- [ ] An export into the frame's own folder named without
-      `.greycard` where nothing there would be mistaken for it or
-      written over, or by a setting (issues 343 and 468). Such a
-      JPEG beside its raw is then one frame with it under Raw + JPEG's
-      One frame, which pairs by name alone; the pairing tells an
-      export from the camera's JPEG since §972 (issue 469)
 - [ ] Edit in with a set of frames, for an outside focus stacker
       (Helicon Focus, Shine Stacker), and its result back beside them
       as a merge's DNG is (asked by a tester; a small audience)
@@ -2182,6 +2173,8 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       local one, so sixteen sidecars go to the share at once (§1040)
 - [ ] Two machines with different default presets that each first edit
       their own copy of a frame join as two versions (§1046)
+- [ ] How a range in the filter shows while the text holds a list,
+      `focal:35,85` (§882)
 
 ### Merge: HDR, panorama, and focus stacks
 
