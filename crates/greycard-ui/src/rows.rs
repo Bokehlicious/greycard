@@ -76,7 +76,7 @@ pub(crate) use greycard_library::held::{FromRow, Held, from_row, versions_of_row
 pub(crate) fn from_disk(
     path: &std::path::Path,
     sidecars: Option<greycard_edit::Placement>,
-    fresh: greycard_edit_io::on_disk::Fresh,
+    fresh: &greycard_edit_io::on_disk::Fresh,
 ) -> Held {
     from_disk_knowing(path, sidecars, fresh, Ask::NOTHING)
 }
@@ -106,7 +106,7 @@ pub(crate) fn lift_standing_in(st: &mut State, file: usize) {
 pub(crate) fn from_disk_knowing(
     path: &std::path::Path,
     sidecars: Option<greycard_edit::Placement>,
-    fresh: greycard_edit_io::on_disk::Fresh,
+    fresh: &greycard_edit_io::on_disk::Fresh,
     ask: Ask,
 ) -> Held {
     let mut held = greycard_library::held::from_disk_knowing(
@@ -328,7 +328,7 @@ pub(crate) fn held_start(st: &State, file: usize, sidecar: &mut Sidecar) {
         _ => Lift::Read,
     };
     greycard_edit_io::on_disk::lift_unrecorded(path, sidecar, lift);
-    greycard_edit_io::on_disk::follow_fresh(path, sidecar, st.window.fresh());
+    greycard_edit_io::on_disk::follow_fresh(path, sidecar, &st.window.fresh());
 }
 
 use crate::panel::browser::file_name;
@@ -390,7 +390,7 @@ pub(crate) fn bring(
     files: &[PathBuf],
     rows: &[Option<RowMeta>],
     sidecars: Option<greycard_edit::Placement>,
-    fresh: greycard_edit_io::on_disk::Fresh,
+    fresh: &greycard_edit_io::on_disk::Fresh,
     read: Option<&AtomicUsize>,
     shape: greycard_edit_io::on_disk::FrameShape,
     xmp: bool,
@@ -439,7 +439,7 @@ pub(crate) fn bring_knowing(
     paths: &[PathBuf],
     knows: &[Ask],
     sidecars: Option<greycard_edit::Placement>,
-    fresh: greycard_edit_io::on_disk::Fresh,
+    fresh: &greycard_edit_io::on_disk::Fresh,
     read: Option<&AtomicUsize>,
     shape: greycard_edit_io::on_disk::FrameShape,
 ) -> Vec<Held> {
@@ -1442,7 +1442,7 @@ fn read(st: &mut State, app: &App, id: u64, to_read: Vec<PathBuf>) {
                     &to_read,
                     &lifts,
                     write,
-                    fresh,
+                    &fresh,
                     progress.as_deref().map(|p| &p.read),
                     greycard_edit_io::on_disk::frame_shape,
                 );
@@ -1473,7 +1473,7 @@ fn read(st: &mut State, app: &App, id: u64, to_read: Vec<PathBuf>) {
                 &paths,
                 &lifts,
                 write,
-                fresh,
+                &st.window.fresh(),
                 None,
                 crate::panel::browser::header_shape,
             );
@@ -1526,7 +1526,7 @@ pub(crate) fn land_pending(state: &Rc<Shared>, app: &App, worker: &Rc<Worker>) -
                 &to_read,
                 &lifts,
                 write,
-                fresh,
+                &fresh,
                 None,
                 greycard_edit_io::on_disk::frame_shape,
             );
@@ -1845,7 +1845,7 @@ pub(crate) fn load_file(st: &mut State, app: &App, file: usize) -> bool {
     let held = from_disk_knowing(
         &st.files[file],
         st.window.sidecars(),
-        st.window.fresh(),
+        &st.window.fresh(),
         ask,
     );
     take(st, app, file, held)
@@ -1857,7 +1857,7 @@ pub(crate) fn load_file(st: &mut State, app: &App, file: usize) -> bool {
 pub(crate) fn reread_file(st: &mut State, app: &App, file: usize) -> bool {
     let path = st.files[file].clone();
     let ask = Ask::of(&st.from_row[file], st.window.xmp_sidecars);
-    let held = from_disk_knowing(&path, st.window.sidecars(), st.window.fresh(), ask);
+    let held = from_disk_knowing(&path, st.window.sidecars(), &st.window.fresh(), ask);
     retake_file(st, app, file, held)
 }
 
@@ -1938,7 +1938,7 @@ pub(crate) fn load_frames(st: &mut State, app: &App, cells: &[usize]) -> Vec<usi
             let held = from_disk_knowing(
                 &st.files[file],
                 st.window.sidecars(),
-                st.window.fresh(),
+                &st.window.fresh(),
                 ask,
             );
             if !take(st, app, file, held) {
@@ -1960,7 +1960,7 @@ pub(crate) fn load_frames(st: &mut State, app: &App, cells: &[usize]) -> Vec<usi
                 &paths,
                 &lifts,
                 st.window.sidecars(),
-                st.window.fresh(),
+                &st.window.fresh(),
                 None,
                 crate::panel::browser::header_shape,
             );
@@ -1998,7 +1998,7 @@ pub(crate) fn load_frames(st: &mut State, app: &App, cells: &[usize]) -> Vec<usi
 pub(crate) fn land_read(st: &mut State, app: &App, file: usize, sidecar: Sidecar) -> bool {
     let held = Held {
         sidecar,
-        ..from_nothing(&st.files[file], st.window.fresh(), Lift::Left)
+        ..from_nothing(&st.files[file], &st.window.fresh(), Lift::Left)
     };
     take(st, app, file, held)
 }
@@ -2129,7 +2129,7 @@ fn follow_fresh_file(st: &mut State, file: usize) -> bool {
     let fresh = st.window.fresh();
     match (st.files.get(file), st.sidecars.get_mut(file)) {
         (Some(path), Some(sidecar)) => {
-            greycard_edit_io::on_disk::follow_fresh(path, sidecar, fresh)
+            greycard_edit_io::on_disk::follow_fresh(path, sidecar, &fresh)
         }
         _ => false,
     }
@@ -2413,7 +2413,7 @@ mod unreadable {
                 std::slice::from_ref(&raw),
                 &[None],
                 Some(greycard_edit::Placement::Beside),
-                Default::default(),
+                &Default::default(),
                 None,
                 greycard_edit_io::on_disk::frame_shape,
                 false,
@@ -2536,7 +2536,7 @@ mod unreadable {
         let mut other = greycard_edit_io::on_disk::load_sidecar_said(
             &raws[0],
             Some(greycard_edit::Placement::Beside),
-            Default::default(),
+            &Default::default(),
             greycard_edit_io::on_disk::frame_shape,
             greycard_edit_io::on_disk::Lift::Read,
         )
@@ -2603,7 +2603,7 @@ mod unreadable {
             for (i, (raw, row)) in raws.iter().zip(rows).enumerate() {
                 let row = row.unwrap();
                 assert_eq!((row.camera_stars, row.meta.rating), (Some(3), 3));
-                let held = from_row(raw, &row, true, Default::default());
+                let held = from_row(raw, &row, true, &Default::default());
                 st.sidecars[i] = held.sidecar;
                 st.from_row[i] = held.from_row;
             }
@@ -3060,7 +3060,7 @@ mod unreadable {
             for (i, (raw, row)) in raws.iter().zip(rows).enumerate() {
                 let row = row.unwrap();
                 assert_eq!((row.camera_stars, row.meta.rating), (Some(3), 3));
-                let held = from_row(raw, &row, sidecars, Default::default());
+                let held = from_row(raw, &row, sidecars, &Default::default());
                 st.sidecars[i] = held.sidecar;
                 st.from_row[i] = held.from_row;
             }
@@ -3097,12 +3097,12 @@ mod unreadable {
             .unwrap();
         assert_eq!((row.meta.rating, row.camera_stars), (5, Some(3)));
         std::fs::remove_file(Sidecar::find(&raws[0]).unwrap()).unwrap();
-        let off = from_row(&raws[0], &row, false, Default::default())
+        let off = from_row(&raws[0], &row, false, &Default::default())
             .sidecar
             .meta
             .rating;
         let mut st = state.borrow_mut();
-        let held = from_row(&raws[0], &row, true, Default::default());
+        let held = from_row(&raws[0], &row, true, &Default::default());
         st.sidecars[0] = held.sidecar;
         st.from_row[0] = held.from_row;
         assert!(load_file(&mut st, &app, 0));
@@ -3227,7 +3227,7 @@ mod unreadable {
         let mut other = greycard_edit_io::on_disk::load_sidecar_said(
             &raws[1],
             Some(greycard_edit::Placement::Beside),
-            Default::default(),
+            &Default::default(),
             greycard_edit_io::on_disk::frame_shape,
             Lift::Read,
         )
@@ -3281,7 +3281,7 @@ mod unreadable {
         let (state, _worker) = state_for(&app, raws.clone());
         let heads = greycard_core::decode::lift_heads_read_under(&dir);
         watch_reads_under(&dir, Duration::ZERO);
-        let fresh = Default::default();
+        let fresh = &Default::default();
         let shape = greycard_edit_io::on_disk::frame_shape;
         let off = bring(&raws, &rows, None, fresh, None, shape, false);
         let beside = Some(greycard_edit::Placement::Beside);

@@ -136,6 +136,9 @@ pub struct Plan {
     /// The frames left out of the set by `--filter`. Not a failure
     /// either: leaving frames out is what the filter is for.
     pub filtered: Vec<PathBuf>,
+    /// What a raw with no edit started from by the settings, for the
+    /// record of one exported so.
+    pub fresh: greycard_edit_io::on_disk::Fresh,
 }
 
 /// What came of a run.
@@ -363,6 +366,8 @@ pub fn plan(
                 .inspect_err(|e| tracing::warn!("the library not asked for moved edits: {e}"))
                 .ok()
         });
+    // Once a run: it reads the default preset's file.
+    let fresh = remembered.fresh(presets);
     for &i in &rows {
         let source = files[i].clone();
         // Looked for first: the read takes a look that failed (the hidden
@@ -392,7 +397,7 @@ pub fn plan(
                 let held = greycard_library::held::from_disk(
                     &source,
                     write_sidecars.then_some(placement),
-                    remembered.fresh(),
+                    &fresh,
                     greycard_edit_io::on_disk::frame_shape,
                     greycard_edit_io::on_disk::Lift::Read,
                 );
@@ -649,6 +654,7 @@ pub fn plan(
         unready,
         no_version,
         filtered,
+        fresh,
     })
 }
 
@@ -778,6 +784,7 @@ fn run_on(plan: Plan, lent: Lent) -> Finished {
         unready,
         no_version,
         filtered,
+        fresh,
     } = plan;
     tracing::info!("{}", lent_line(&lent));
     // The version every frame of the set goes out under, for the last
@@ -893,6 +900,7 @@ fn run_on(plan: Plan, lent: Lent) -> Finished {
                                 placement,
                                 xmp,
                                 greycard_edit_io::on_disk::frame_shape,
+                                std::slice::from_ref(&fresh),
                             ) && let Some((index, roots)) = archive_roots.as_ref()
                             {
                                 // The copy on the archive is not
@@ -3356,6 +3364,98 @@ mod tests {
         let line = back.line(Some(&id)).unwrap();
         assert_eq!(line.current().light.exposure, 1.1);
         assert_eq!(line.current_label(), Some("Preset: Bright"));
+    }
+
+    /// The start of a raw with no edit is the settings', the default
+    /// preset in it, as the window opens it: with sidecars or without,
+    /// under a `--preset`'s step, and not over a recorded edit or a
+    /// picture. The export of one leaves it unedited.
+    #[test]
+    fn an_unedited_raw_exports_from_the_default_preset() {
+        use greycard_edit_io::on_disk::{Lift, fresh_sidecar_lifted};
+        let scratch = Scratch::new("default-preset");
+        let source = scratch.0.join("frame.dng");
+        dng(&source, 96, 64);
+        let store = greycard_edit::preset::Store::at(scratch.0.join("presets"));
+        let mut soft = Edit {
+            display_curve: DisplayCurve::Agx,
+            ..Edit::default()
+        };
+        soft.light.tone.contrast = 1.3;
+        let sections = [
+            greycard_edit::Section::Light,
+            greycard_edit::Section::DisplayCurve,
+        ];
+        let path = store
+            .save(&Preset::from_edit("Soft", &soft, &sections))
+            .unwrap();
+        let mut warm = Edit::default();
+        warm.grain.amount = 0.4;
+        store
+            .save(&Preset::from_edit(
+                "Warm",
+                &warm,
+                &[greycard_edit::Section::Grain],
+            ))
+            .unwrap();
+        let remembered = Shared {
+            default_preset: store.key_of(&path).unwrap(),
+            ..Shared::default()
+        };
+        // What the window's open holds for the frame.
+        let fresh = remembered.fresh(Some(&store));
+        let mut opens = fresh_sidecar_lifted(&source, &fresh, Lift::Read)
+            .current()
+            .clone();
+        assert_eq!(opens.display_curve, DisplayCurve::Agx);
+        let out = scratch.0.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        for no_sidecars in [true, false] {
+            let req = Request {
+                no_sidecars,
+                ..to(&[&source], &out)
+            };
+            let planned = plan(&req, &remembered, Some(&store), None).unwrap();
+            let mut edit = planned.frames[0].edit.clone();
+            edit.noise.learned_strength = opens.noise.learned_strength;
+            assert_eq!(edit, opens, "no sidecars: {no_sidecars}");
+            let finished = run(planned, lent());
+            assert!(finished.succeeded(), "{}", finished.line);
+            assert_eq!(Sidecar::find(&source).is_some(), !no_sidecars);
+        }
+        // The export is noted, and nothing of the start is recorded.
+        let kept = Sidecar::load_as_file(&source).unwrap().unwrap();
+        assert!(kept.line.last_export.is_some() && !kept.line.recorded());
+        assert!(!greycard_library::develop_marks(&kept, &source, None).0);
+        greycard_core::testing::remove_dir_retry(&out);
+        std::fs::remove_file(Sidecar::find(&source).unwrap()).unwrap();
+
+        // `--preset` is a step over it.
+        std::fs::create_dir_all(&out).unwrap();
+        let req = Request {
+            preset: Some("Warm".into()),
+            ..to(&[&source], &out)
+        };
+        let planned = plan(&req, &remembered, Some(&store), None).unwrap();
+        opens.grain = warm.grain;
+        let mut edit = planned.frames[0].edit.clone();
+        edit.noise.learned_strength = opens.noise.learned_strength;
+        assert_eq!(edit, opens);
+
+        // Edited, it is the frame's own whatever the settings say.
+        let mut own = Sidecar::default();
+        let mut brighter = Edit::default();
+        brighter.light.exposure = 0.5;
+        own.record(brighter.clone());
+        own.save_unchecked(&source, greycard_edit::Placement::Beside)
+            .unwrap();
+        let planned = plan(&to(&[&source], &out), &remembered, Some(&store), None).unwrap();
+        assert_eq!(planned.frames[0].edit, brighter);
+        // And a picture starts from its own.
+        let picture = scratch.0.join("scan.png");
+        image::RgbImage::new(16, 16).save(&picture).unwrap();
+        let planned = plan(&to(&[&picture], &out), &remembered, Some(&store), None).unwrap();
+        assert_eq!(planned.frames[0].edit, Edit::for_picture());
     }
 
     /// A Bayer frame on disk, `width` by `height`, with a lateral

@@ -166,6 +166,8 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
             subfolder: cli.subfolder.clone().unwrap_or_default(),
             name: cli.name.clone().unwrap_or_else(|| "{name}".into()),
             preset: None,
+            // As the settings say, read by the import itself.
+            fresh: Default::default(),
             backup: cli.backup.clone(),
             library: cli
                 .library
@@ -875,6 +877,8 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
         st.window.xmp_sidecars = xmp_sidecars;
         st.window.placement = placement;
         st.window.lens_on_new = remembered.shared.lens_on_new;
+        st.window.default_preset = remembered.shared.default_preset.clone();
+        st.window.read_starts(preset_store.as_ref());
         st.window.author = remembered.shared.author.clone();
         st.window.copyright = remembered.shared.copyright.clone();
         // The fields as the file has them, so a close of the sheet
@@ -2831,6 +2835,7 @@ fn merged(
                 sidecars_in_folder,
                 jpegs_apart,
                 lens_on_new,
+                default_preset,
                 author,
                 copyright,
                 models_folder,
@@ -2954,6 +2959,7 @@ fn merged(
     settings.shared.sidecars_in_folder = sidecars_in_folder;
     settings.shared.jpegs_apart = jpegs_apart;
     settings.shared.lens_on_new = lens_on_new;
+    settings.shared.default_preset = default_preset;
     settings.shared.author = author;
     settings.shared.copyright = copyright;
     settings.shared.models_folder = models_folder;
@@ -3248,6 +3254,8 @@ pub(crate) fn remember(app: &App) -> settings::Settings {
             jpegs_apart: false,
             // As the Settings sheet's switch is flipped.
             lens_on_new: true,
+            // As its row is chosen.
+            default_preset: String::new(),
             last_file: String::new(),
             // Kept as the sheet's fields take them: the caller keeps
             // the file's.

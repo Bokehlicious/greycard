@@ -1055,7 +1055,7 @@ pub(crate) mod tests {
         let held = |files: &[PathBuf]| -> Vec<crate::rows::Held> {
             files
                 .iter()
-                .map(|f| crate::rows::from_disk(f, Some(Placement::Beside), Default::default()))
+                .map(|f| crate::rows::from_disk(f, Some(Placement::Beside), &Default::default()))
                 .collect()
         };
         crate::panel::browser::open_loaded(

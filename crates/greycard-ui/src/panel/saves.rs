@@ -3376,11 +3376,11 @@ pub(crate) mod tests {
                 ..crate::rows::Ask::NOTHING
             };
             let one =
-                crate::rows::from_disk_knowing(&raw[0], beside, Default::default(), ask.clone());
+                crate::rows::from_disk_knowing(&raw[0], beside, &Default::default(), ask.clone());
             let many =
-                crate::rows::bring_knowing(raw, &[ask], beside, Default::default(), None, shape);
+                crate::rows::bring_knowing(raw, &[ask], beside, &Default::default(), None, shape);
             let listed =
-                crate::rows::bring(raw, &[None], beside, Default::default(), None, shape, xmp);
+                crate::rows::bring(raw, &[None], beside, &Default::default(), None, shape, xmp);
             for held in [&one, &many[0], &listed[0]] {
                 let mark = held.sidecar.xmp.as_ref().expect("the mark");
                 let said = xmp.then_some(&st.sidecars[0].meta);

@@ -1931,7 +1931,7 @@ mod tests {
             crate::sidecars::write_file(&mut st, 0);
         }
         for f in [&c, &a] {
-            let held = crate::rows::from_disk(f, Some(Placement::Beside), Default::default());
+            let held = crate::rows::from_disk(f, Some(Placement::Beside), &Default::default());
             let files = vec![f.clone()];
             crate::panel::browser::open_loaded(&state, &app, &worker, files, vec![held], true, 0);
         }
@@ -1989,7 +1989,7 @@ mod tests {
             let files = vec![moved_a.clone(), theirs.clone()];
             let held = files
                 .iter()
-                .map(|f| crate::rows::from_disk(f, Some(Placement::Beside), Default::default()))
+                .map(|f| crate::rows::from_disk(f, Some(Placement::Beside), &Default::default()))
                 .collect();
             crate::panel::browser::open_loaded(&state, &app, &worker, files, held, true, 0);
             if !heard_first {

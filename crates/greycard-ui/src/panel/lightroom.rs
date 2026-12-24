@@ -824,7 +824,7 @@ pub(crate) fn reread_written(state: &Rc<Shared>, app: &App, keys: Vec<PathBuf>, 
         let spawned = std::thread::Builder::new()
             .name("greycard written sidecars read".into())
             .spawn(move || {
-                let results = read_written(paths, write, fresh, xmp);
+                let results = read_written(paths, write, &fresh, xmp);
                 let _ = weak.upgrade_in_event_loop(move |app| {
                     let Some(state) = STATE.with(|s| s.borrow().clone()) else {
                         return;
@@ -864,7 +864,7 @@ pub(crate) struct Reread {
 fn read_written(
     paths: Vec<PathBuf>,
     write: Option<greycard_edit::Placement>,
-    fresh: greycard_edit_io::on_disk::Fresh,
+    fresh: &greycard_edit_io::on_disk::Fresh,
     xmp: bool,
 ) -> Vec<(PathBuf, crate::rows::Held)> {
     let started = Instant::now();
@@ -975,7 +975,7 @@ pub(crate) fn land_rereads(state: &Rc<Shared>, app: &App) -> usize {
     let queued: Vec<QueuedReread> = REREADS.with(|q| q.borrow_mut().drain(..).collect());
     let n = queued.len();
     for (reread, paths, write, fresh, xmp) in queued {
-        let results = read_written(paths, write, fresh, xmp);
+        let results = read_written(paths, write, &fresh, xmp);
         reread_landed(state, app, reread, results);
     }
     n

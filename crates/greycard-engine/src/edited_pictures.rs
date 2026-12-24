@@ -1127,7 +1127,7 @@ impl Edited {
             .lock()
             .expect("developed tiles")
             .get(frame)
-            .copied()
+            .cloned()
     }
 
     /// What `frame` shows where it is shown developed whether or not it
@@ -1140,7 +1140,7 @@ impl Edited {
     pub fn shows_tile(&self, frame: &Key) -> Shows {
         let shows = self.shows(frame);
         match (shows, self.tile_fresh(frame)) {
-            (Shows::Camera, Some(fresh)) => opening_edit(frame, fresh)
+            (Shows::Camera, Some(fresh)) => opening_edit(frame, &fresh)
                 .map_or(Shows::Camera, |(edit, _)| {
                     Shows::Edit(self.key_of(&frame.path, &edit))
                 }),
@@ -1655,7 +1655,7 @@ fn read_key(frame: &Key, iso: Iso, key_of: impl Fn(&Edit) -> u64) -> Read {
 /// sidecar starting as `fresh` says, the window's settings. Nothing is
 /// written: a frame only shown keeps no sidecar. None when there is a
 /// sidecar and it cannot be read, or it holds no such version.
-pub fn opening_edit(frame: &Key, fresh: greycard_edit_io::on_disk::Fresh) -> Option<(Edit, u8)> {
+pub fn opening_edit(frame: &Key, fresh: &greycard_edit_io::on_disk::Fresh) -> Option<(Edit, u8)> {
     let (sidecar, trouble) = read_line(frame, fresh);
     if let Some(greycard_edit_io::on_disk::Trouble::Unreadable(_)) = trouble {
         return None;
@@ -1668,7 +1668,7 @@ pub fn opening_edit(frame: &Key, fresh: greycard_edit_io::on_disk::Fresh) -> Opt
 /// `fresh` says: what the reduced develop and [`opening_edit`] read.
 pub fn read_line(
     frame: &Key,
-    fresh: greycard_edit_io::on_disk::Fresh,
+    fresh: &greycard_edit_io::on_disk::Fresh,
 ) -> (
     greycard_edit::Sidecar,
     Option<greycard_edit_io::on_disk::Trouble>,

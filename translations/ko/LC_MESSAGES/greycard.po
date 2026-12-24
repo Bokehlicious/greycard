@@ -4085,6 +4085,10 @@ msgid "NEW EDITS"
 msgstr "새 편집"
 
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
+msgid "Unedited raws start from this preset."
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/settings-sheet.slint
 msgid "Lens corrections on new edits"
 msgstr "새 편집에 렌즈 교정 적용"
 
@@ -10022,6 +10026,20 @@ msgstr "이동을 시작할 수 없습니다. 아무것도 이동하지 않았�
 
 # draft
 #: crates/greycard-ui/src/panel/move_frames.rs
+msgid "; {n} sidecar stayed behind ({name}: {why})"
+msgid_plural "; {n} sidecars stayed behind ({name}: {why})"
+msgstr[0] "; 사이드카 {n}개가 함께 이동하지 않았습니다({name}: {why})"
+
+# draft
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid ""
+"; {n} file stayed at the destination after rollback failed ({name}: {why})"
+msgid_plural ""
+"; {n} files stayed at the destination after rollback failed ({name}: {why})"
+msgstr[0] "; 되돌리기에 실패하여 파일 {n}개가 대상에 남았습니다({name}: {why})"
+
+# draft
+#: crates/greycard-ui/src/panel/move_frames.rs
 msgid "the move stopped on an error"
 msgstr "오류로 이동이 중지되었습니다"
 
@@ -10032,23 +10050,9 @@ msgstr "이동한 항목이 없습니다"
 
 # draft
 #: crates/greycard-ui/src/panel/move_frames.rs
-msgid "; {n} sidecar stayed behind ({name}: {why})"
-msgid_plural "; {n} sidecars stayed behind ({name}: {why})"
-msgstr[0] "; 사이드카 {n}개가 함께 이동하지 않았습니다({name}: {why})"
-
-# draft
-#: crates/greycard-ui/src/panel/move_frames.rs
 msgid "; {n} source file stayed behind ({name}: {why})"
 msgid_plural "; {n} source files stayed behind ({name}: {why})"
 msgstr[0] "; 원본 파일 {n}개가 원래 위치에 남았습니다({name}: {why})"
-
-# draft
-#: crates/greycard-ui/src/panel/move_frames.rs
-msgid ""
-"; {n} file stayed at the destination after rollback failed ({name}: {why})"
-msgid_plural ""
-"; {n} files stayed at the destination after rollback failed ({name}: {why})"
-msgstr[0] "; 되돌리기에 실패하여 파일 {n}개가 대상에 남았습니다({name}: {why})"
 
 # draft
 #: crates/greycard-ui/src/panel/move_frames.rs

@@ -4124,6 +4124,10 @@ msgid "NEW EDITS"
 msgstr "NOVAS EDIÇÕES"
 
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
+msgid "Unedited raws start from this preset."
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/settings-sheet.slint
 msgid "Lens corrections on new edits"
 msgstr "Correções de lente em novas edições"
 
@@ -10290,27 +10294,10 @@ msgstr "a movimentação não pôde ser iniciada; nada foi movido"
 
 # draft
 #: crates/greycard-ui/src/panel/move_frames.rs
-msgid "the move stopped on an error"
-msgstr "a movimentação parou por causa de um erro"
-
-# draft
-#: crates/greycard-ui/src/panel/move_frames.rs
-msgid "nothing moved"
-msgstr "nada foi movido"
-
-# draft
-#: crates/greycard-ui/src/panel/move_frames.rs
 msgid "; {n} sidecar stayed behind ({name}: {why})"
 msgid_plural "; {n} sidecars stayed behind ({name}: {why})"
 msgstr[0] "; {n} arquivo auxiliar ficou para trás ({name}: {why})"
 msgstr[1] "; {n} arquivos auxiliares ficaram para trás ({name}: {why})"
-
-# draft
-#: crates/greycard-ui/src/panel/move_frames.rs
-msgid "; {n} source file stayed behind ({name}: {why})"
-msgid_plural "; {n} source files stayed behind ({name}: {why})"
-msgstr[0] "; {n} arquivo de origem ficou para trás ({name}: {why})"
-msgstr[1] "; {n} arquivos de origem ficaram para trás ({name}: {why})"
 
 # draft
 #: crates/greycard-ui/src/panel/move_frames.rs
@@ -10322,6 +10309,23 @@ msgstr[0] ""
 "; {n} arquivo ficou no destino porque a reversão falhou ({name}: {why})"
 msgstr[1] ""
 "; {n} arquivos ficaram no destino porque a reversão falhou ({name}: {why})"
+
+# draft
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid "the move stopped on an error"
+msgstr "a movimentação parou por causa de um erro"
+
+# draft
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid "nothing moved"
+msgstr "nada foi movido"
+
+# draft
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid "; {n} source file stayed behind ({name}: {why})"
+msgid_plural "; {n} source files stayed behind ({name}: {why})"
+msgstr[0] "; {n} arquivo de origem ficou para trás ({name}: {why})"
+msgstr[1] "; {n} arquivos de origem ficaram para trás ({name}: {why})"
 
 # draft
 #: crates/greycard-ui/src/panel/move_frames.rs

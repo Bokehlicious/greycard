@@ -1454,7 +1454,7 @@ fn a_neighbor_made_a_tile_while_its_file_is_read_comes_developed() {
     let frame = crate::version_key::Key::file(&path);
     let fresh = greycard_edit_io::on_disk::Fresh::default();
     edited.note_all([(frame.clone(), false, None, None)]);
-    edited.set_tiles([(frame.clone(), fresh)]);
+    edited.set_tiles([(frame.clone(), fresh.clone())]);
     let made = greycard_engine::reduced::Reducer::new().make(&edited, &frame);
     assert!(matches!(made, Ok(true)), "its developed picture kept");
     let read = || {

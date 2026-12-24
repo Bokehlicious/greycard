@@ -598,7 +598,8 @@ pub struct Line {
     /// The id of the state that is the frame's start, where that start
     /// is not one a frame has with no setting behind it (a default
     /// preset): what a frame's edited mark and its Reset go by
-    /// ([`Self::noted_start`]). Made with the root ([`Self::record_root`]).
+    /// ([`Self::noted_start`]). Made with the root ([`Self::record_root`]),
+    /// or at a state brought back to the start ([`Self::note_start`]).
     /// Written as `start`, left out when none, and read loosely. An id
     /// and not a switch, so a join that puts another copy's first state
     /// in its place does not take that one for the start.
@@ -1826,6 +1827,15 @@ impl Line {
         Some(line)
     }
 
+    /// [`Self::of`] with `edit` the frame's start, noted as such where
+    /// no frame has it of itself: a file made from a frame that was at
+    /// its own start, a default preset in it.
+    pub fn of_start(edit: Edit, turn: u8) -> Option<Self> {
+        let mut line = Self::start(edit, turn)?;
+        line.record_root();
+        Some(line)
+    }
+
     /// A line nobody developed (§724), starting at `edit`, as shown
     /// under the frame's turn `turn`: no state recorded, nothing of it
     /// written, until something needs one. None for a copy marked as
@@ -1900,15 +1910,17 @@ impl Line {
     /// The start of a line nobody developed (§724), as its reader makes
     /// it from the settings and the frame; one with a recorded state is
     /// left as it is, unless a build before version 10 wrote it untouched
-    /// at this very start ([`Self::untouched_at`]): then it holds no
-    /// state from here on, its learned blend kept, so the picture is
-    /// the one it was.
-    pub(crate) fn set_start(&mut self, start: &Edit) {
+    /// at the start it has with no default preset, `plain`
+    /// ([`Self::untouched_at`]): then it holds no state from here on, its
+    /// learned blend kept, and is at `start` as any frame nobody
+    /// developed is. Never judged by a default preset's start: a state
+    /// that comes to it was made, whatever the setting says since.
+    pub(crate) fn set_start(&mut self, start: &Edit, plain: &Edit) {
         let mut start = start.clone();
         start.placed_under = 0;
         start.unturned = false;
         if self.recorded {
-            if !self.untouched_at(&start) {
+            if !self.untouched_at(plain) {
                 return;
             }
             start.noise.learned_strength = self.current.noise.learned_strength;
@@ -2018,9 +2030,20 @@ impl Line {
             .filter(|_| !self.current.is_plain_start());
     }
 
+    /// The current state noted as the frame's start, for a line that
+    /// knows none ([`Self::noted_start`]): a reset to a start made
+    /// afresh, or a copy of a state at its own line's start. Nothing for
+    /// a start a frame has with no default preset, which needs no note.
+    pub fn note_start(&mut self) {
+        if self.recorded && self.noted_start().is_none() && !self.current.is_plain_start() {
+            self.fill_ids();
+            self.start_id.clone_from(&self.current_id);
+        }
+    }
+
     /// The frame's start, where this line knows it: the start itself of
-    /// a line nobody developed, or the first state of one recorded over
-    /// a start noted as such ([`Self::start_id`]). None for a line begun
+    /// a line nobody developed, or the state noted as such, the root of
+    /// one recorded over it ([`Self::start_id`]). None for a line begun
     /// at what a frame starts from with no default preset
     /// ([`Edit::raw_defaults`], [`Edit::picture_defaults`]), and for one
     /// whose first state is no start (a version's copy, a join's). A raw
@@ -2031,25 +2054,37 @@ impl Line {
         if !self.recorded {
             return Some(&self.current);
         }
-        let (first, id) = match self.history.first() {
-            Some(s) => (&s.edit, s.id.as_deref()),
-            None => (&self.current, self.current_id.as_deref()),
-        };
-        let noted = self.start_id.is_some() && self.start_id.as_deref() == id;
-        (noted || first.develops_but_blend(&Edit::for_picture())).then_some(first)
+        if let Some(id) = self.start_id.as_deref()
+            && let Some((start, _)) = self.states_by_id().find(|(_, i)| *i == Some(id))
+        {
+            return Some(start);
+        }
+        let first = self.state(0)?;
+        first
+            .develops_but_blend(&Edit::for_picture())
+            .then_some(first)
+    }
+
+    /// Each state with its id, as [`Self::states`] orders them but for
+    /// the redo's.
+    fn states_by_id(&self) -> impl Iterator<Item = (&Edit, Option<&str>)> {
+        fn one(s: &Step) -> (&Edit, Option<&str>) {
+            (&s.edit, s.id.as_deref())
+        }
+        self.history
+            .iter()
+            .map(one)
+            .chain(std::iter::once((&self.current, self.current_id.as_deref())))
+            .chain(self.redo.iter().map(one))
     }
 
     /// `start_id` as a join of `a` and `b` leaves it: the one either
-    /// noted, when it is the first state of this line, the join.
+    /// noted, when this line, the join, has that state.
     pub(crate) fn join_start(&mut self, a: &Line, b: &Line) {
-        let first = match self.history.first() {
-            Some(s) => s.id.as_deref(),
-            None => self.current_id.as_deref(),
-        };
         self.start_id = [a, b]
             .into_iter()
             .filter_map(|l| l.start_id.as_deref())
-            .find(|id| Some(*id) == first)
+            .find(|id| self.states_by_id().any(|(_, i)| i == Some(*id)))
             .map(str::to_string);
     }
 

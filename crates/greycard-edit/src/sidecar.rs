@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::VERSION;
 use crate::migration::{migrate_line, refused};
 use crate::{
-    Edit, Exported, HandedOver, Line, Measured, Meta, Result, Version, mask, meta, retouch, sync,
-    versions, xmp,
+    Edit, Exported, HandedOver, Line, Measured, Meta, Result, Start, Starting, Version, mask, meta,
+    retouch, sync, versions, xmp,
 };
 
 /// What sits beside a file: the current edit, the ones before it,
@@ -119,7 +119,7 @@ pub struct Sidecar {
     /// seed on its own ([`Self::keep_starts_of`]). Not written, not part
     /// of equality, public as [`Self::baseline`] is.
     #[serde(skip)]
-    pub start: Edit,
+    pub start: Start,
     /// Quarter turns clockwise on top of the camera's orientation
     /// tag, 0 to 3: the frames a camera got wrong (shot straight
     /// down, a body with no sensor for it, a scan).
@@ -884,7 +884,7 @@ impl Sidecar {
     /// The sidecar `raw` has, if there is one, wherever it is, a line
     /// nobody developed started at `start` (§724): the reader's, which
     /// holds the frame and the settings ([`Self::set_start`]).
-    pub fn load(raw: &Path, start: &Edit) -> Result<Option<Self>> {
+    pub fn load(raw: &Path, start: &dyn Starting) -> Result<Option<Self>> {
         let Some(path) = Self::find(raw) else {
             return Ok(None);
         };
@@ -931,7 +931,7 @@ impl Sidecar {
     /// turn as read are kept to stamp their times against at the next
     /// save. A line nobody developed is started at `start` (§724).
     /// Read as [`Self::bytes_at`] reads it.
-    pub fn read(path: &Path, start: &Edit) -> Result<Self> {
+    pub fn read(path: &Path, start: &dyn Starting) -> Result<Self> {
         // Before the read: a write landing between the two leaves a stat
         // older than the bytes, which the next checked save takes for a
         // change and compares, at the cost of a read.
@@ -971,7 +971,7 @@ impl Sidecar {
     /// A line nobody developed holds no state (§724): it is started at
     /// `start`, the reader's ([`Self::set_start`]). Every reader says it,
     /// so none hands on a start it made up.
-    pub fn from_json(json: &str, start: &Edit) -> Result<Self> {
+    pub fn from_json(json: &str, start: &dyn Starting) -> Result<Self> {
         Self::from_value(serde_json::from_str(json)?, start)
     }
 
@@ -986,7 +986,7 @@ impl Sidecar {
     /// build does not know as its default ([`crate::meta::newer_loose`]),
     /// and is never written ([`Self::read_only`]). A file with no floors
     /// is refused when any state is past this schema, as before them.
-    pub fn from_value(mut value: serde_json::Value, start: &Edit) -> Result<Self> {
+    pub fn from_value(mut value: serde_json::Value, start: &dyn Starting) -> Result<Self> {
         let floors = value.get("floors").map(Floors::read).unwrap_or_default();
         if floors.read > Floors::KNOWN {
             return Err(crate::Error::Newer(floors.read));
@@ -1189,17 +1189,17 @@ impl Sidecar {
     /// left as it is. What a reader does as it reads, and only then: a
     /// line read holds no start yet, and one started may have been
     /// seeded since, which a start given again would undo.
-    pub(crate) fn set_start(&mut self, start: &Edit) {
-        self.start = start.clone();
+    pub(crate) fn set_start(&mut self, start: &dyn Starting) {
+        self.start = Start::over(start.plain().clone(), start.start().clone());
         for line in self.each_line_mut() {
-            line.set_start(start);
+            line.set_start(start.start(), start.plain());
         }
     }
 
     /// A sidecar nothing has been written for, started at `start`
     /// (§724): no state recorded, and nothing of the line written until
     /// something records one.
-    pub fn starting_at(start: &Edit) -> Self {
+    pub fn starting_at(start: &dyn Starting) -> Self {
         let mut sidecar = Self::default();
         sidecar.set_start(start);
         sidecar

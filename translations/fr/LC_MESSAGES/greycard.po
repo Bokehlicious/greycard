@@ -4131,6 +4131,10 @@ msgid "NEW EDITS"
 msgstr "NOUVELLES MODIFICATIONS"
 
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
+msgid "Unedited raws start from this preset."
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/settings-sheet.slint
 msgid "Lens corrections on new edits"
 msgstr "Corrections de l'objectif sur les nouveaux développements"
 
@@ -10416,27 +10420,10 @@ msgstr "impossible de démarrer le déplacement ; rien n'a été déplacé"
 
 # draft
 #: crates/greycard-ui/src/panel/move_frames.rs
-msgid "the move stopped on an error"
-msgstr "une erreur a arrêté le déplacement"
-
-# draft
-#: crates/greycard-ui/src/panel/move_frames.rs
-msgid "nothing moved"
-msgstr "rien n'a été déplacé"
-
-# draft
-#: crates/greycard-ui/src/panel/move_frames.rs
 msgid "; {n} sidecar stayed behind ({name}: {why})"
 msgid_plural "; {n} sidecars stayed behind ({name}: {why})"
 msgstr[0] "; {n} fichier annexe est resté sur place ({name} : {why})"
 msgstr[1] "; {n} fichiers annexes sont restés sur place ({name} : {why})"
-
-# draft
-#: crates/greycard-ui/src/panel/move_frames.rs
-msgid "; {n} source file stayed behind ({name}: {why})"
-msgid_plural "; {n} source files stayed behind ({name}: {why})"
-msgstr[0] "; {n} fichier source est resté sur place ({name} : {why})"
-msgstr[1] "; {n} fichiers source sont restés sur place ({name} : {why})"
 
 # draft
 #: crates/greycard-ui/src/panel/move_frames.rs
@@ -10450,6 +10437,23 @@ msgstr[0] ""
 msgstr[1] ""
 "; {n} fichiers sont restés dans la destination après l'échec de l'annulation "
 "({name} : {why})"
+
+# draft
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid "the move stopped on an error"
+msgstr "une erreur a arrêté le déplacement"
+
+# draft
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid "nothing moved"
+msgstr "rien n'a été déplacé"
+
+# draft
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid "; {n} source file stayed behind ({name}: {why})"
+msgid_plural "; {n} source files stayed behind ({name}: {why})"
+msgstr[0] "; {n} fichier source est resté sur place ({name} : {why})"
+msgstr[1] "; {n} fichiers source sont restés sur place ({name} : {why})"
 
 # draft
 #: crates/greycard-ui/src/panel/move_frames.rs

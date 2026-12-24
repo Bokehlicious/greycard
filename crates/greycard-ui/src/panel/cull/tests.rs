@@ -410,7 +410,7 @@ fn a_frame_left_for_another_folder_before_the_tick_is_not_written() {
         .collect();
     let held: Vec<crate::rows::Held> = files
         .iter()
-        .map(|f| crate::rows::from_disk(f, None, Default::default()))
+        .map(|f| crate::rows::from_disk(f, None, &Default::default()))
         .collect();
     kept.app.set_grid_open(true);
     crate::panel::browser::open_loaded(&kept.state, &kept.app, &kept.worker, files, held, true, 0);
@@ -664,7 +664,7 @@ fn a_restored_frame_developing_under_the_grid_keeps_its_open_note() {
     let held = |files: &[PathBuf]| -> Vec<crate::rows::Held> {
         files
             .iter()
-            .map(|f| crate::rows::from_disk(f, None, Default::default()))
+            .map(|f| crate::rows::from_disk(f, None, &Default::default()))
             .collect()
     };
     let launch = |notes: &std::path::Path, cull: bool| {
@@ -1470,7 +1470,7 @@ fn a_never_edited_tile_is_made_at_the_one_frame_view_s_edit() {
             st.sidecars[i] = crate::rows::from_disk_knowing(
                 &files[i],
                 st.window.sidecars(),
-                st.window.fresh(),
+                &st.window.fresh(),
                 crate::rows::Ask::NOTHING,
             )
             .sidecar;
@@ -1686,7 +1686,7 @@ fn a_new_list_forgets_the_full_asks_of_the_last() {
         .collect();
     let held = files
         .iter()
-        .map(|f| crate::rows::from_disk(f, None, Default::default()))
+        .map(|f| crate::rows::from_disk(f, None, &Default::default()))
         .collect();
     crate::panel::browser::open_loaded(&state, &app, &worker, files, held, true, 0);
     let mut st = state.borrow_mut();
@@ -9392,7 +9392,7 @@ fn an_unreject_from_a_row_keeps_what_another_program_wrote_in_the_xmp() {
     let mut st = state.borrow_mut();
     st.window.write_sidecars = true;
     st.window.xmp_sidecars = true;
-    let held = crate::rows::from_row(&raw, &row, true, Default::default());
+    let held = crate::rows::from_row(&raw, &row, true, &Default::default());
     st.sidecars[0] = held.sidecar;
     st.from_row[0] = held.from_row;
     assert!(!crate::sidecars::file_writable(&st, 0), "standing in");
@@ -9500,7 +9500,7 @@ fn an_unreject_from_a_row_takes_off_a_reject_only_the_xmp_says() {
     let mut st = state.borrow_mut();
     st.window.write_sidecars = true;
     st.window.xmp_sidecars = true;
-    let held = crate::rows::from_row(&raw, &row, true, Default::default());
+    let held = crate::rows::from_row(&raw, &row, true, &Default::default());
     st.sidecars[0] = held.sidecar;
     st.from_row[0] = held.from_row;
     assert!(!crate::sidecars::file_writable(&st, 0), "standing in");

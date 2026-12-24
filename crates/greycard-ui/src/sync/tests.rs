@@ -2007,7 +2007,7 @@ fn an_archive_write_from_memory_carries_the_laid_stars() {
             st.sidecars[i] = greycard_edit_io::on_disk::load_sidecar_stars(
                 f,
                 Some(Placement::Beside),
-                Default::default(),
+                &Default::default(),
                 greycard_edit_io::on_disk::frame_shape,
                 greycard_edit_io::on_disk::Lift::Read,
                 greycard_edit_io::on_disk::CameraStars::Read,

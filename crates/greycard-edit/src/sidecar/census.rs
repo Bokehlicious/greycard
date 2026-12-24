@@ -464,7 +464,7 @@ const LATER: &[(&str, &str, Since)] = &[
              is undone, nothing typed is lost",
         ),
     ),
-    // 0.15.0: the state a default preset started the line at: what the
+    // 0.16.0: the state a default preset started the line at: what the
     // edited mark and Reset go by, and in no other file.
     ("Line", "start", Since::Level(START_LEVEL)),
     // 0.14.0: an export's proofs.

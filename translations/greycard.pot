@@ -3847,6 +3847,10 @@ msgid "NEW EDITS"
 msgstr ""
 
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
+msgid "Unedited raws start from this preset."
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/settings-sheet.slint
 msgid "Lens corrections on new edits"
 msgstr ""
 
@@ -9360,22 +9364,8 @@ msgid "the move could not be started; nothing was moved"
 msgstr ""
 
 #: crates/greycard-ui/src/panel/move_frames.rs
-msgid "the move stopped on an error"
-msgstr ""
-
-#: crates/greycard-ui/src/panel/move_frames.rs
-msgid "nothing moved"
-msgstr ""
-
-#: crates/greycard-ui/src/panel/move_frames.rs
 msgid "; {n} sidecar stayed behind ({name}: {why})"
 msgid_plural "; {n} sidecars stayed behind ({name}: {why})"
-msgstr[0] ""
-msgstr[1] ""
-
-#: crates/greycard-ui/src/panel/move_frames.rs
-msgid "; {n} source file stayed behind ({name}: {why})"
-msgid_plural "; {n} source files stayed behind ({name}: {why})"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -9384,6 +9374,20 @@ msgid ""
 "; {n} file stayed at the destination after rollback failed ({name}: {why})"
 msgid_plural ""
 "; {n} files stayed at the destination after rollback failed ({name}: {why})"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid "the move stopped on an error"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid "nothing moved"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid "; {n} source file stayed behind ({name}: {why})"
+msgid_plural "; {n} source files stayed behind ({name}: {why})"
 msgstr[0] ""
 msgstr[1] ""
 

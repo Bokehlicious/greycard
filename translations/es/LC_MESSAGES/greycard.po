@@ -4130,6 +4130,10 @@ msgid "NEW EDITS"
 msgstr "EDICIONES NUEVAS"
 
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
+msgid "Unedited raws start from this preset."
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/settings-sheet.slint
 msgid "Lens corrections on new edits"
 msgstr "Correcciones de lente en ediciones nuevas"
 
@@ -10346,27 +10350,10 @@ msgstr "no se pudo iniciar el movimiento; no se movió nada"
 
 # draft
 #: crates/greycard-ui/src/panel/move_frames.rs
-msgid "the move stopped on an error"
-msgstr "el movimiento se detuvo por un error"
-
-# draft
-#: crates/greycard-ui/src/panel/move_frames.rs
-msgid "nothing moved"
-msgstr "no se movió nada"
-
-# draft
-#: crates/greycard-ui/src/panel/move_frames.rs
 msgid "; {n} sidecar stayed behind ({name}: {why})"
 msgid_plural "; {n} sidecars stayed behind ({name}: {why})"
 msgstr[0] "; {n} archivo auxiliar se quedó atrás ({name}: {why})"
 msgstr[1] "; {n} archivos auxiliares se quedaron atrás ({name}: {why})"
-
-# draft
-#: crates/greycard-ui/src/panel/move_frames.rs
-msgid "; {n} source file stayed behind ({name}: {why})"
-msgid_plural "; {n} source files stayed behind ({name}: {why})"
-msgstr[0] "; {n} archivo de origen se quedó atrás ({name}: {why})"
-msgstr[1] "; {n} archivos de origen se quedaron atrás ({name}: {why})"
 
 # draft
 #: crates/greycard-ui/src/panel/move_frames.rs
@@ -10380,6 +10367,23 @@ msgstr[0] ""
 msgstr[1] ""
 "; {n} archivos se quedaron en el destino porque falló la reversión ({name}: "
 "{why})"
+
+# draft
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid "the move stopped on an error"
+msgstr "el movimiento se detuvo por un error"
+
+# draft
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid "nothing moved"
+msgstr "no se movió nada"
+
+# draft
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid "; {n} source file stayed behind ({name}: {why})"
+msgid_plural "; {n} source files stayed behind ({name}: {why})"
+msgstr[0] "; {n} archivo de origen se quedó atrás ({name}: {why})"
+msgstr[1] "; {n} archivos de origen se quedaron atrás ({name}: {why})"
 
 # draft
 #: crates/greycard-ui/src/panel/move_frames.rs

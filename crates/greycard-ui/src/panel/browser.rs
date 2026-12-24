@@ -2054,7 +2054,7 @@ pub(crate) fn send_near(st: &State, worker: &Worker) {
     worker.edited().set_tiles(
         crate::panel::cull::developed_tiles(st)
             .into_iter()
-            .filter_map(|c| Some((st.key_of(c)?, fresh))),
+            .filter_map(|c| Some((st.key_of(c)?, fresh.clone()))),
     );
     if let Some(cells) = near_cells(st) {
         worker.near_thumbnails(cells);
@@ -2323,7 +2323,7 @@ pub(crate) fn load_sidecar(f: &Path, write_sidecars: bool) -> (Sidecar, bool) {
     let (sidecar, _) = load_sidecar_said(
         f,
         write_sidecars.then_some(greycard_edit::Placement::Beside),
-        Default::default(),
+        &Default::default(),
         header_shape,
         greycard_edit_io::on_disk::Lift::Read,
     );
@@ -2700,6 +2700,8 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
                 xmp_sidecars: _,
                 placement: _,
                 lens_on_new: _,
+                default_preset: _,
+                starts: _,
                 author: _,
                 copyright: _,
                 deletes_allowed: _,

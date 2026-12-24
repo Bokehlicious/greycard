@@ -259,7 +259,7 @@ pub static DISK_READS: std::sync::Mutex<Vec<std::path::PathBuf>> =
 /// pass has not filled the row. `fresh` is
 /// what a raw's new edit starts with, as the sidecar read will start it
 /// when there is none.
-pub fn from_row(path: &Path, row: &RowMeta, write_sidecars: bool, fresh: Fresh) -> Held {
+pub fn from_row(path: &Path, row: &RowMeta, write_sidecars: bool, fresh: &Fresh) -> Held {
     if !write_sidecars {
         // Nothing to stand in for, but the camera's stars, as the
         // row has them, or the raw's head when it has none yet: never
@@ -302,7 +302,7 @@ pub fn from_row(path: &Path, row: &RowMeta, write_sidecars: bool, fresh: Fresh) 
 pub fn from_disk(
     path: &Path,
     sidecars: Option<greycard_edit::Placement>,
-    fresh: Fresh,
+    fresh: &Fresh,
     shape: FrameShape,
     lift: Lift,
 ) -> Held {
@@ -337,7 +337,7 @@ pub fn stars_of(
 pub fn from_disk_knowing(
     path: &Path,
     sidecars: Option<greycard_edit::Placement>,
-    fresh: Fresh,
+    fresh: &Fresh,
     shape: FrameShape,
     knows: Knows,
 ) -> Held {
@@ -382,7 +382,7 @@ pub fn from_disk_knowing(
 /// A frame with sidecars off: its default (a picture's own, as a
 /// sidecar read would start it), a raw's lens section as `fresh`
 /// says, and its lift as `lift` knows it.
-pub fn from_nothing(path: &Path, fresh: Fresh, lift: Lift) -> Held {
+pub fn from_nothing(path: &Path, fresh: &Fresh, lift: Lift) -> Held {
     Held {
         sidecar: greycard_edit_io::on_disk::fresh_sidecar_lifted(path, fresh, lift),
         from_row: FromRow::read(),
@@ -424,7 +424,7 @@ mod tests {
             load_sidecar_stars(
                 &raw,
                 beside,
-                Default::default(),
+                &Default::default(),
                 frame_shape,
                 Lift::Read,
                 stars,

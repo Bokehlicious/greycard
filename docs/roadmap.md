@@ -496,12 +496,6 @@ What we mean to build, in no order within a theme.
       than the mixer's eight bands: one skin tone or one sky without
       its neighbors. A color-range mask does the picking already
       (the owner, 2026-11-29)
-- [ ] A default preset: one chosen in Settings is laid on every frame
-      on its first open, the display curve with it, so AgX or a
-      sharpening of one's own can be the start; a preset can be tied to
-      a camera model. An edit then writes its curve from the first
-      change, and a frame is given no sidecar until it is edited
-      (pixls, 2026-10-24; discussions 59 and 89)
 - [ ] White balance presets from the camera's own, where a maker
       note carries them (Canon, Nikon), under the fixed six (§636)
 - [ ] The `.gcp` preset format written down in the guide: it is

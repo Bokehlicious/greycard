@@ -60,6 +60,7 @@ mod noreplace;
 mod sections;
 mod sidecar;
 mod sparse;
+mod start;
 #[cfg(test)]
 mod testing;
 
@@ -110,6 +111,7 @@ pub use sidecar::{
 };
 #[cfg(feature = "testing")]
 pub use sidecar::{changed_reads, synced_writes};
+pub use start::{Start, Starting};
 
 /// The schema version this build writes.
 pub const VERSION: u32 = 10;

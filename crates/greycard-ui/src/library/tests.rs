@@ -6180,7 +6180,7 @@ fn another_folders_counts_are_never_shown() {
     state.borrow_mut().views.filter.text = "camera:R6".into();
     show_filter_now(&state, &app);
     assert_eq!(narrowed_sent(), 1);
-    let held = vec![crate::rows::from_disk(&frame, None, Default::default())];
+    let held = vec![crate::rows::from_disk(&frame, None, &Default::default())];
     crate::panel::browser::open_loaded(&state, &app, &worker, vec![frame], held, false, 0);
     state.borrow_mut().views.filter.text = String::new();
     show_filter_now(&state, &app);

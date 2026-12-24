@@ -2357,7 +2357,7 @@ fn sidecars_for_the_numbers() {
             &files,
             &none,
             Some(greycard_edit::Placement::Beside),
-            Default::default(),
+            &Default::default(),
             None,
             greycard_edit_io::on_disk::frame_shape,
             false,
@@ -3469,7 +3469,7 @@ fn an_xmp_turn_on_a_frame_with_a_mask_is_made_in_the_window() {
     let held = crate::rows::from_disk(
         &raw,
         Some(greycard_edit::Placement::Beside),
-        Default::default(),
+        &Default::default(),
     );
     let shown =
         |s: &Sidecar| greycard_library::pack_turns(s.current().geometry.shown_turns(s.turn));
@@ -3481,7 +3481,7 @@ fn an_xmp_turn_on_a_frame_with_a_mask_is_made_in_the_window() {
     let owed = greycard_library::held::from_disk(
         &raw,
         Some(greycard_edit::Placement::Beside),
-        Default::default(),
+        &Default::default(),
         |_, _| None,
         greycard_edit_io::on_disk::Lift::Read,
     )

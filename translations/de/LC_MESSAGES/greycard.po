@@ -4011,6 +4011,10 @@ msgid "NEW EDITS"
 msgstr "NEUE BEARBEITUNGEN"
 
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
+msgid "Unedited raws start from this preset."
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/settings-sheet.slint
 msgid "Lens corrections on new edits"
 msgstr "Objektivkorrekturen bei neuen Bearbeitungen"
 
@@ -10036,24 +10040,10 @@ msgid "the move could not be started; nothing was moved"
 msgstr "Verschieben konnte nicht gestartet werden; nichts verschoben"
 
 #: crates/greycard-ui/src/panel/move_frames.rs
-msgid "the move stopped on an error"
-msgstr "Verschieben wegen Fehler abgebrochen"
-
-#: crates/greycard-ui/src/panel/move_frames.rs
-msgid "nothing moved"
-msgstr "Nichts verschoben"
-
-#: crates/greycard-ui/src/panel/move_frames.rs
 msgid "; {n} sidecar stayed behind ({name}: {why})"
 msgid_plural "; {n} sidecars stayed behind ({name}: {why})"
 msgstr[0] "; {n} Filialdatei verblieben ({name}: {why})"
 msgstr[1] "; {n} Filialdateien verblieben ({name}: {why})"
-
-#: crates/greycard-ui/src/panel/move_frames.rs
-msgid "; {n} source file stayed behind ({name}: {why})"
-msgid_plural "; {n} source files stayed behind ({name}: {why})"
-msgstr[0] "; {n} Quelldatei verblieben ({name}: {why})"
-msgstr[1] "; {n} Quelldateien verblieben ({name}: {why})"
 
 #: crates/greycard-ui/src/panel/move_frames.rs
 msgid ""
@@ -10064,6 +10054,20 @@ msgstr[0] ""
 "; {n} Datei blieb nach fehlgeschlagener Rücknahme im Ziel ({name}: {why})"
 msgstr[1] ""
 "; {n} Dateien blieben nach fehlgeschlagener Rücknahme im Ziel ({name}: {why})"
+
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid "the move stopped on an error"
+msgstr "Verschieben wegen Fehler abgebrochen"
+
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid "nothing moved"
+msgstr "Nichts verschoben"
+
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid "; {n} source file stayed behind ({name}: {why})"
+msgid_plural "; {n} source files stayed behind ({name}: {why})"
+msgstr[0] "; {n} Quelldatei verblieben ({name}: {why})"
+msgstr[1] "; {n} Quelldateien verblieben ({name}: {why})"
 
 #: crates/greycard-ui/src/panel/move_frames.rs
 msgid "; stopped early"

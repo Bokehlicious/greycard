@@ -1019,7 +1019,7 @@ pub enum Read {
 /// from a newer build is not ours to write over: both are the error, as
 /// is a read that fails. A line nobody developed is started at `start`,
 /// the copy's it is weighed against (§724).
-pub fn read_changed(path: &Path, start: &crate::Edit) -> Result<Read> {
+pub fn read_changed(path: &Path, start: &dyn crate::Starting) -> Result<Read> {
     #[cfg(any(test, feature = "testing"))]
     READS.with(|n| n.set(n.get() + 1));
     let len = path.metadata()?.len();

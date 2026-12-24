@@ -1934,6 +1934,10 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] Highlights and Shadows leave 0.05 stops at a hard edge under Dehaze, which runs after their guide's cells are made (§1043)
 - [ ] A smooth sky on the steepest part of Highlights' ramp darkens by about 0.2 stops toward a dark ridge, over some hundreds of pixels (§1043)
 - [ ] Automatic CA leaves red about 0.2 pixels over-corrected along one ridge, from one lens shape for the whole frame (§1043)
+- [ ] A default preset per camera (stage 2 of the default preset) (§1046)
+- [ ] A section's switch carried by a preset without its sliders (stage 3) (§1046)
+- [ ] A window export records an unedited raw's start, so it no longer follows the default preset or the lens switch, though it counts as unedited (§1046)
+- [ ] A preset renamed by hand on the disk, or on another machine, is no longer the default one: the setting names its file (§1046)
 
 ### Merge: HDR, panorama, and focus stacks
 

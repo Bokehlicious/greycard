@@ -369,7 +369,7 @@ impl Look {
             &fresh,
             &fresh_rows,
             self.sidecars,
-            self.fresh,
+            &self.fresh,
             self.progress.as_deref().map(|p| &p.read),
             greycard_edit_io::on_disk::frame_shape,
             self.xmp,

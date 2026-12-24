@@ -3181,7 +3181,7 @@ fn index_paths(
                 greycard_edit_io::on_disk::load_sidecar_said(
                     p,
                     Some(placement),
-                    greycard_edit_io::on_disk::Fresh::default(),
+                    &greycard_edit_io::on_disk::Fresh::default(),
                     greycard_edit_io::on_disk::frame_shape,
                     greycard_edit_io::on_disk::Lift::Left,
                 );
@@ -9403,7 +9403,7 @@ pub(crate) mod tests {
         let held: Vec<_> = paths
             .iter()
             .zip(&rows)
-            .map(|(p, r)| crate::held::from_row(p, r.as_ref().unwrap(), true, Default::default()))
+            .map(|(p, r)| crate::held::from_row(p, r.as_ref().unwrap(), true, &Default::default()))
             .collect();
         assert_eq!(held[0].sidecar.line.current().lift, Some(2.0));
         assert_eq!(held[1].sidecar.line.current().lift, None);
@@ -9481,7 +9481,7 @@ pub(crate) mod tests {
         let held: Vec<_> = paths
             .iter()
             .zip(&rows)
-            .map(|(p, r)| crate::held::from_row(p, r.as_ref().unwrap(), true, Default::default()))
+            .map(|(p, r)| crate::held::from_row(p, r.as_ref().unwrap(), true, &Default::default()))
             .collect();
         assert!(held[0].sidecar.line.current().wants_own_render());
         assert_eq!(held[1].sidecar.line.current().own_render, None);
@@ -9959,8 +9959,12 @@ pub(crate) mod tests {
         let rows = lib
             .rows_of_with(std::slice::from_ref(&galaxy), &mut |p| p.to_path_buf())
             .unwrap();
-        let held =
-            crate::held::from_row(&galaxy, rows[0].as_ref().unwrap(), true, Default::default());
+        let held = crate::held::from_row(
+            &galaxy,
+            rows[0].as_ref().unwrap(),
+            true,
+            &Default::default(),
+        );
         assert!(held.sidecar.line.current().wants_own_render());
         drop(lib);
         greycard_core::testing::remove_dir_retry(&dir);
@@ -15071,6 +15075,47 @@ pub(crate) mod tests {
         greycard_core::testing::remove_dir_retry(&dir);
     }
 
+    /// A raw at a default preset's start, recorded (an export's root, or
+    /// a reset), is no edit in its row or its version's, whatever the
+    /// setting is when the pass runs, and has no date edited; away from
+    /// it, it is one.
+    #[test]
+    fn a_row_at_a_default_preset_s_start_is_not_edited() {
+        use greycard_edit::{DisplayCurve, Edit};
+        let dir = scratch("default-start");
+        let start = Edit {
+            display_curve: DisplayCurve::Agx,
+            ..Edit::default()
+        };
+        let mut brighter = start.clone();
+        brighter.light.exposure = 0.5;
+        let mut s = Sidecar::starting_at(&start);
+        s.record(brighter);
+        let edited = dir.join("edited.CR3");
+        std::fs::write(&edited, b"not a raw").unwrap();
+        s.save(&edited).unwrap();
+        s.record(start.clone());
+        let copy = s.new_version(None, Some("Copy")).unwrap();
+        let reset = dir.join("reset.CR3");
+        std::fs::write(&reset, b"not a raw").unwrap();
+        s.save(&reset).unwrap();
+        let mut lib = Library::open_in_memory().unwrap();
+        lib.index_folder(&dir, &mut quiet()).unwrap();
+        let e = lib.by_path(&edited).unwrap().unwrap();
+        assert!(e.edited);
+        let e = lib.by_path(&reset).unwrap().unwrap();
+        assert!(!e.edited);
+        let edited: bool = lib
+            .conn_mut()
+            .query_row(
+                "SELECT edited FROM versions WHERE version = ?",
+                [&copy],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(!edited, "nor its version");
+    }
+
     /// A raw with a Lightroom develop in the XMP beside it and nothing
     /// of ours is taken by the pass as an open takes it: a `.gcd` with
     /// one state, "Imported from Lightroom", which the row reads as an
@@ -15576,7 +15621,7 @@ pub(crate) mod tests {
                 greycard_edit_io::on_disk::load_sidecar_said(
                     &raw,
                     Some(Placement::Beside),
-                    greycard_edit_io::on_disk::Fresh::default(),
+                    &greycard_edit_io::on_disk::Fresh::default(),
                     greycard_edit_io::on_disk::frame_shape,
                     greycard_edit_io::on_disk::Lift::Read,
                 )
@@ -15627,7 +15672,7 @@ pub(crate) mod tests {
             greycard_edit_io::on_disk::load_sidecar_said(
                 raw,
                 Some(Placement::Beside),
-                greycard_edit_io::on_disk::Fresh::default(),
+                &greycard_edit_io::on_disk::Fresh::default(),
                 greycard_edit_io::on_disk::frame_shape,
                 greycard_edit_io::on_disk::Lift::Read,
             )
@@ -15715,7 +15760,7 @@ pub(crate) mod tests {
             let (s, _) = greycard_edit_io::on_disk::load_sidecar_said(
                 raw,
                 Some(Placement::Beside),
-                greycard_edit_io::on_disk::Fresh::default(),
+                &greycard_edit_io::on_disk::Fresh::default(),
                 greycard_edit_io::on_disk::frame_shape,
                 greycard_edit_io::on_disk::Lift::Read,
             );
@@ -15777,7 +15822,7 @@ pub(crate) mod tests {
             let (s, _) = greycard_edit_io::on_disk::load_sidecar_said(
                 &raw,
                 Some(Placement::Beside),
-                greycard_edit_io::on_disk::Fresh::default(),
+                &greycard_edit_io::on_disk::Fresh::default(),
                 greycard_edit_io::on_disk::frame_shape,
                 greycard_edit_io::on_disk::Lift::Read,
             );
@@ -15815,7 +15860,7 @@ pub(crate) mod tests {
             let (mut s, _) = greycard_edit_io::on_disk::load_sidecar_said(
                 raw,
                 Some(Placement::Beside),
-                greycard_edit_io::on_disk::Fresh::default(),
+                &greycard_edit_io::on_disk::Fresh::default(),
                 greycard_edit_io::on_disk::frame_shape,
                 greycard_edit_io::on_disk::Lift::Read,
             );
@@ -17015,7 +17060,7 @@ pub(crate) mod tests {
         assert_eq!(row_of(&lib, &jpeg).meta.keywords, ["sea", "rocks"]);
         let load = || {
             let beside = Some(greycard_edit::Placement::Beside);
-            load_sidecar_said(&jpeg, beside, Default::default(), frame_shape, Lift::Read).0
+            load_sidecar_said(&jpeg, beside, &Default::default(), frame_shape, Lift::Read).0
         };
         let opened = load();
         assert_eq!(opened.meta.title, "Dusk", "the open shows the title");
@@ -17142,7 +17187,7 @@ pub(crate) mod tests {
         let row = row_of(&lib, &jpeg);
         let beside = Some(greycard_edit::Placement::Beside);
         let (opened, _) =
-            load_sidecar_said(&jpeg, beside, Default::default(), frame_shape, Lift::Read);
+            load_sidecar_said(&jpeg, beside, &Default::default(), frame_shape, Lift::Read);
         let after = gcd_on_disk(&jpeg);
         greycard_core::testing::remove_dir_retry(&dir);
         assert_eq!(row.meta.keywords, ["sea", "rocks"]);
@@ -17166,7 +17211,7 @@ pub(crate) mod tests {
         crate::fixture::write_jpeg_with_packet(&jpeg, Some(&their_words()));
         let load = || {
             let beside = Some(greycard_edit::Placement::Beside);
-            load_sidecar_said(&jpeg, beside, Default::default(), frame_shape, Lift::Read).0
+            load_sidecar_said(&jpeg, beside, &Default::default(), frame_shape, Lift::Read).0
         };
         let mut all = [load()];
         for word in ["sea", "rocks"] {
@@ -17223,7 +17268,7 @@ pub(crate) mod tests {
         let again = (reads_of(&gcd), reads_of(&rated));
         let rows = (row_of(&lib, &gcd), row_of(&lib, &rated));
         for (p, row) in [(&gcd, &rows.0), (&rated, &rows.1)] {
-            crate::held::from_row(p, row, false, Default::default());
+            crate::held::from_row(p, row, false, &Default::default());
         }
         let listed = (reads_of(&gcd), reads_of(&rated));
         unwatch_reads_under(&shoot);
@@ -17267,7 +17312,7 @@ pub(crate) mod tests {
         watch_reads_under(&dir, Duration::ZERO);
         let load = |p: &Path| {
             let beside = Some(greycard_edit::Placement::Beside);
-            crate::held::from_disk(p, beside, Default::default(), |_, _| None, Lift::Left)
+            crate::held::from_disk(p, beside, &Default::default(), |_, _| None, Lift::Left)
         };
         let (raw, made) = (load(&cr3), load(&dng));
         let reads = (reads_of(&cr3), reads_of(&dng));

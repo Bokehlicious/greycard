@@ -1057,3 +1057,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§1043. The Light sliders' guide at an edge](notes/1043-the-light-sliders-guide-at-an-edge.md) (2026-12-24)
 - [§1044. The wait for a locked library, by the clock](notes/1044-the-wait-for-a-locked-library-by-the-clock.md) (2026-12-24)
 - [§1045. A title naming token](notes/1045-a-title-naming-token.md) (2026-12-24)
+- [§1046. The default preset](notes/1046-the-default-preset.md) (2026-12-24)

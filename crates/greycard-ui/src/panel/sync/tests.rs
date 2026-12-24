@@ -4679,7 +4679,7 @@ fn a_version_with_no_state_a_save_takes_carries_the_lift() {
         load_sidecar_said(
             &raf,
             Some(greycard_edit::Placement::Beside),
-            Fresh::default(),
+            &Fresh::default(),
             frame_shape,
             Lift::Read,
         )

@@ -4130,6 +4130,10 @@ msgid "NEW EDITS"
 msgstr "NUOVE MODIFICHE"
 
 #: crates/greycard-slint/ui/panel/settings-sheet.slint
+msgid "Unedited raws start from this preset."
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/settings-sheet.slint
 msgid "Lens corrections on new edits"
 msgstr "Correzioni obiettivo sulle nuove modifiche"
 
@@ -10357,27 +10361,10 @@ msgstr ""
 
 # draft
 #: crates/greycard-ui/src/panel/move_frames.rs
-msgid "the move stopped on an error"
-msgstr "lo spostamento si è interrotto per un errore"
-
-# draft
-#: crates/greycard-ui/src/panel/move_frames.rs
-msgid "nothing moved"
-msgstr "non è stato spostato nulla"
-
-# draft
-#: crates/greycard-ui/src/panel/move_frames.rs
 msgid "; {n} sidecar stayed behind ({name}: {why})"
 msgid_plural "; {n} sidecars stayed behind ({name}: {why})"
 msgstr[0] "; {n} sidecar è rimasto indietro ({name}: {why})"
 msgstr[1] "; {n} sidecar sono rimasti indietro ({name}: {why})"
-
-# draft
-#: crates/greycard-ui/src/panel/move_frames.rs
-msgid "; {n} source file stayed behind ({name}: {why})"
-msgid_plural "; {n} source files stayed behind ({name}: {why})"
-msgstr[0] "; {n} file di origine è rimasto indietro ({name}: {why})"
-msgstr[1] "; {n} file di origine sono rimasti indietro ({name}: {why})"
 
 # draft
 #: crates/greycard-ui/src/panel/move_frames.rs
@@ -10391,6 +10378,23 @@ msgstr[0] ""
 msgstr[1] ""
 "; {n} file sono rimasti nella destinazione perché il ripristino non è "
 "riuscito ({name}: {why})"
+
+# draft
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid "the move stopped on an error"
+msgstr "lo spostamento si è interrotto per un errore"
+
+# draft
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid "nothing moved"
+msgstr "non è stato spostato nulla"
+
+# draft
+#: crates/greycard-ui/src/panel/move_frames.rs
+msgid "; {n} source file stayed behind ({name}: {why})"
+msgid_plural "; {n} source files stayed behind ({name}: {why})"
+msgstr[0] "; {n} file di origine è rimasto indietro ({name}: {why})"
+msgstr[1] "; {n} file di origine sono rimasti indietro ({name}: {why})"
 
 # draft
 #: crates/greycard-ui/src/panel/move_frames.rs

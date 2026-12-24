@@ -700,7 +700,7 @@ fn an_open_takes_no_develop_while_the_edit_is_owed() {
     assert!(meta.owed && meta.id == row.id);
     let open = |path: &Path, knows: Knows| {
         let beside = Some(Placement::Beside);
-        from_disk_knowing(path, beside, Default::default(), |_, _| None, knows)
+        from_disk_knowing(path, beside, &Default::default(), |_, _| None, knows)
     };
     let held = open(&new, FromRow::of(meta).knows());
     assert!(held.from_row.owed && held.trouble.is_some());
