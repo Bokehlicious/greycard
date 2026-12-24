@@ -87,6 +87,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       desktop render such as X RAW Studio, Digital Photo Professional,
       or NX Studio) as well as the embedded one, checked against an
       embedded JPEG first (pixls 61420, 2026-12-20)
+- [ ] A soft shoulder when Exposure is raised on a JPEG, PNG, or TIFF,
+      which clips at white today (§152); an unedited file stays as it is
+      (discussion 926)
 
 ### Raw development: cameras, lenses, and image quality
 
@@ -729,6 +732,12 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] The window takes a `.greycard` folder it cannot read for no sidecar
 - [ ] `develop` does not see a hard link to its source; our check waits to go on top of PR 907
 - [ ] Once a damaged list of the library's folders is replaced by a saved one with only some folders put back, a prune protects only those
+- [ ] Video clips shown in the grid by name on a plain tile, opened in
+      the system's player, so none is missed in a shoot; no playback and
+      no thumbnail command (discussion 924)
+- [ ] A file's size and its pixel dimensions in the tip over a grid
+      picture, and as an optional line on the thumbnail; the index holds
+      the size and not the dimensions (issue 928)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -887,6 +896,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] Developing from a local reduced copy, as Lightroom's Smart
       Previews, so a frame on a slow share is read in full only to
       export (issue 725)
+- [ ] FlashRaw's decode timed against rawler's on our sample raws, for
+      speed, memory, and the same pixels; rawler stays for the rest
+      (issue 927)
 
 ### Platforms, packaging, and code health
 
@@ -983,6 +995,12 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] The four package workflows are about three quarters copied
       from `release.yml`: one reusable workflow (an outside review,
       2026-12-21)
+- [ ] On a Qualcomm Adreno, Clarity and Structure draw a checkered
+      pattern while held at fit, from the reduced picture (§934), gone
+      at 1:1: skip the reduced picture there (issue 739)
+- [ ] On a Mac, the folder chooser's button named for what it does: Move
+      to folder shows the system's Open, and rfd has no way to set it
+      (issue 932)
 
 ### The interface
 
@@ -1238,6 +1256,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       (issue 375, 2026-12-21)
 - [ ] Shift and a left drag on the picture zooms about the point
       pressed, right in and left out, with no tool in hand (issue 874)
+- [ ] An icon's tip placed clear of the pointer, which covers its first
+      letters today: it sits 2 px under the icon, at its left edge
+      (issue 923)
 
 ## Leftovers
 
