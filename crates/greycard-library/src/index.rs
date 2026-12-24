@@ -3656,9 +3656,9 @@ fn write_looked(
                          make, model, camera, lens, iso, focal, aperture, shutter, taken, \
                          maker, style, style_fixed, peripheral, style_read, mosaic, \
                          camera_frame, lift, own_render, exif_unread, style_recipe, bracket, shot, \
-                         gps_lat, gps_lon, gps_alt) \
+                         gps_lat, gps_lon, gps_alt, artist, copyright) \
                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, \
-                         ?, ?, ?, ?, ?, ?)",
+                         ?, ?, ?, ?, ?, ?, ?, ?)",
                     )?
                     .execute(params![
                         key,
@@ -3692,6 +3692,8 @@ fn write_looked(
                         crate::gps_columns(exif.gps).0,
                         crate::gps_columns(exif.gps).1,
                         crate::gps_columns(exif.gps).2,
+                        exif.artist,
+                        exif.copyright,
                     ])?;
                     let id = tx.last_insert_rowid();
                     write_meta(tx, id, seen)?;
@@ -3782,7 +3784,7 @@ fn update_file(
          taken = ?, maker = ?, style = ?, style_fixed = ?, peripheral = ?, style_read = 1, \
          style_failed = NULL, camera_frame = ?, style_recipe = ?, mosaic = ?, lift = ?, \
          own_render = ?, focus = NULL, missing_since = NULL, bracket = ?, shot = ?, \
-         gps_lat = ?, gps_lon = ?, gps_alt = ?, \
+         gps_lat = ?, gps_lon = ?, gps_alt = ?, artist = ?, copyright = ?, \
          whole_hash = NULL, exif_unread = NULL WHERE id = ?",
     )?
     .execute(params![
@@ -3812,6 +3814,8 @@ fn update_file(
         crate::gps_columns(exif.gps).0,
         crate::gps_columns(exif.gps).1,
         crate::gps_columns(exif.gps).2,
+        exif.artist,
+        exif.copyright,
         id
     ])?;
     Ok(())
@@ -3845,7 +3849,8 @@ fn write_exif(tx: &Transaction<'_>, id: i64, exif: &Exif) -> Result<()> {
          aperture = ?, shutter = ?, taken = ?, maker = ?, style = ?, style_fixed = ?, \
          peripheral = ?, style_read = 1, style_failed = NULL, camera_frame = ?, \
          style_recipe = ?, mosaic = ?, lift = ?, own_render = ?, bracket = ?, shot = ?, \
-         gps_lat = ?, gps_lon = ?, gps_alt = ?, exif_unread = NULL WHERE id = ?",
+         gps_lat = ?, gps_lon = ?, gps_alt = ?, artist = ?, copyright = ?, \
+         exif_unread = NULL WHERE id = ?",
     )?
     .execute(params![
         exif.make,
@@ -3871,6 +3876,8 @@ fn write_exif(tx: &Transaction<'_>, id: i64, exif: &Exif) -> Result<()> {
         crate::gps_columns(exif.gps).0,
         crate::gps_columns(exif.gps).1,
         crate::gps_columns(exif.gps).2,
+        exif.artist,
+        exif.copyright,
         id
     ])?;
     Ok(())
@@ -9227,6 +9234,7 @@ pub(crate) mod tests {
                      ALTER TABLE files DROP COLUMN sidecar_size; ALTER TABLE files DROP COLUMN sidecar_unsure; \
                      ALTER TABLE files DROP COLUMN edit_marks; \
                      ALTER TABLE versions DROP COLUMN edit_marks; \
+                     ALTER TABLE files DROP COLUMN artist; ALTER TABLE files DROP COLUMN copyright; \
                      PRAGMA user_version = 21;",
                 )
                 .unwrap();
@@ -9905,6 +9913,83 @@ pub(crate) mod tests {
                 ("d.tif".to_string(), None),
             ]
         );
+        drop(lib);
+        greycard_core::testing::remove_dir_retry(&dir);
+    }
+
+    /// The artist and the copyright a file's EXIF holds are in its row
+    /// and its entry, a blank one none. A schema 40 library, from before
+    /// the columns, reads every row's head again on the next pass, once,
+    /// and learns them.
+    #[test]
+    fn the_files_rights_are_kept_in_the_row_and_learned_by_a_schema_40_library() {
+        use crate::fixture::write_frame_by;
+        let dir = scratch("migrate-40-rights");
+        let db = dir.join("library.sqlite");
+        let shoot_dir = dir.join("shoot");
+        std::fs::create_dir_all(&shoot_dir).unwrap();
+        let by = |name: &str, artist: &str, copyright: &str| {
+            let path = shoot_dir.join(name);
+            write_frame_by(&path, &R5, 1, artist, copyright);
+            path
+        };
+        let named = by("a.tif", "Zoë Ångström", "© 2026 Zoë");
+        by("b.tif", "   ", "Jo Doe");
+        let long = "x".repeat(crate::RIGHTS_MAX + 9);
+        by("c.tif", "", &long);
+        // A row's name, artist, and copyright.
+        type Rights = (String, Option<String>, Option<String>);
+        let rights = |lib: &Library| -> Vec<Rights> {
+            lib.conn
+                .prepare("SELECT name, artist, copyright FROM files ORDER BY name")
+                .unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        let some = |s: &str| Some(s.to_string());
+        let read = [
+            ("a.tif".into(), some("Zoë Ångström"), some("© 2026 Zoë")),
+            ("b.tif".into(), None, some("Jo Doe")),
+            ("c.tif".into(), None, some(&long[..crate::RIGHTS_MAX])),
+        ];
+        {
+            let mut lib = Library::open(&db).unwrap();
+            lib.index_folder(&shoot_dir, &mut quiet()).unwrap();
+            assert_eq!(rights(&lib), read, "a new row reads them with the EXIF");
+            let exif = lib.by_path(&named).unwrap().unwrap().exif;
+            assert_eq!(exif.artist, some("Zoë Ångström"));
+            assert_eq!(exif.copyright, some("© 2026 Zoë"));
+            lib.conn
+                .execute_batch(&format!(
+                    "ALTER TABLE files DROP COLUMN artist; \
+                     ALTER TABLE files DROP COLUMN copyright; PRAGMA user_version = {};",
+                    crate::RIGHTS_FROM
+                ))
+                .unwrap();
+        }
+        let mut lib = Library::open(&db).unwrap();
+        assert!(
+            rights(&lib)
+                .iter()
+                .all(|(_, a, c)| a.is_none() && c.is_none())
+        );
+        lib.index_folder(&shoot_dir, &mut quiet()).unwrap();
+        assert_eq!(rights(&lib), read, "read again");
+        let unread: i64 = lib
+            .conn
+            .query_row(
+                "SELECT count(*) FROM files WHERE exif_unread IS NOT NULL",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(unread, 0, "and once");
+        // A file written over with none loses them.
+        write_frame(&named, &A7, 2);
+        lib.index_folder(&shoot_dir, &mut quiet()).unwrap();
+        assert_eq!(rights(&lib)[0], ("a.tif".into(), None, None));
         drop(lib);
         greycard_core::testing::remove_dir_retry(&dir);
     }

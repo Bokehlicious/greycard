@@ -59,6 +59,17 @@ pub fn write_frame_at(path: &Path, frame: &Frame<'_>, seed: u16, gps: Position) 
     write_frame_with(path, frame, 4, 3, &data, camera);
 }
 
+/// [`write_frame`] whose EXIF names `artist` and `copyright`.
+pub fn write_frame_by(path: &Path, frame: &Frame<'_>, seed: u16, artist: &str, copyright: &str) {
+    let data: Vec<u16> = (0..36).map(|i| (i as u16).wrapping_add(seed)).collect();
+    let camera = Camera {
+        artist: Some(artist),
+        copyright: Some(copyright),
+        ..Camera::default()
+    };
+    write_frame_with(path, frame, 4, 3, &data, camera);
+}
+
 fn write_frame_of_with_subseconds(
     path: &Path,
     frame: &Frame<'_>,
@@ -81,6 +92,9 @@ struct Camera<'a> {
     subseconds: Option<&'a str>,
     /// Where its GPS put it.
     gps: Option<rawler::exif::ExifGPS>,
+    /// The name and the notice set in it.
+    artist: Option<&'a str>,
+    copyright: Option<&'a str>,
 }
 
 fn write_frame_with(
@@ -91,7 +105,12 @@ fn write_frame_with(
     data: &[u16],
     camera: Camera<'_>,
 ) {
-    let Camera { subseconds, gps } = camera;
+    let Camera {
+        subseconds,
+        gps,
+        artist,
+        copyright,
+    } = camera;
     let metadata = RawMetadata {
         exif: RawExif {
             exposure_time: Some(Rational::new(frame.shutter.0, frame.shutter.1)),
@@ -102,6 +121,8 @@ fn write_frame_with(
             focal_length: Some(Rational::new(frame.focal.0, frame.focal.1)),
             lens_model: Some(frame.lens.into()),
             gps,
+            artist: artist.map(str::to_string),
+            copyright: copyright.map(str::to_string),
             ..RawExif::default()
         },
         model: frame.model.into(),

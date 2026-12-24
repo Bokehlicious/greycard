@@ -1350,6 +1350,10 @@ export component App inherits Window {
     /// read-only line: the one every frame chosen shows, empty for
     /// none, Mixed where two differ (`panel::position`).
     in property <string> frame-position: "";
+    /// The artist and the copyright the selection's own files hold, for
+    /// the section's read-only lines, as the position is.
+    in property <string> frame-author: "";
+    in property <string> frame-copyright: "";
     in property <[KeywordChip]> frame-keywords: [];
     /// The text fields' texts and which were typed in since Rust last
     /// put them out (`panel/words.rs` owns both, and which frames the
@@ -7047,6 +7051,8 @@ export component App inherits Window {
                                     frame-texts: root.frame-texts;
                                     frame-texts-mixed: root.frame-texts-mixed;
                                     frame-position: root.frame-position;
+                                    frame-author: root.frame-author;
+                                    frame-copyright: root.frame-copyright;
                                     texts-typed <=> root.texts-typed;
                                     texts-dirty <=> root.texts-dirty;
                                     frame-keywords: root.frame-keywords;
@@ -8210,6 +8216,8 @@ export component App inherits Window {
                                 frame-texts: root.frame-texts;
                                 frame-texts-mixed: root.frame-texts-mixed;
                                 frame-position: root.frame-position;
+                                frame-author: root.frame-author;
+                                frame-copyright: root.frame-copyright;
                                 texts-typed <=> root.texts-typed;
                                 texts-dirty <=> root.texts-dirty;
                                 frame-keywords: root.frame-keywords;
@@ -8573,6 +8581,8 @@ export component App inherits Window {
                     frame-texts: root.frame-texts;
                     frame-texts-mixed: root.frame-texts-mixed;
                     frame-position: root.frame-position;
+                    frame-author: root.frame-author;
+                    frame-copyright: root.frame-copyright;
                     texts-typed <=> root.texts-typed;
                     texts-dirty <=> root.texts-dirty;
                     frame-keywords: root.frame-keywords;

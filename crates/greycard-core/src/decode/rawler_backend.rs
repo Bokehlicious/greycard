@@ -8499,6 +8499,10 @@ pub struct Probe {
     /// Where the camera's GPS put the frame, when it had a fix
     /// ([`crate::exif::gps_of`]).
     pub gps: Option<crate::exif::Position>,
+    /// EXIF `Artist` and `Copyright` as the file has them, trimmed;
+    /// none where one is blank.
+    pub artist: Option<String>,
+    pub copyright: Option<String>,
     /// A DNG's `BaselineExposure` as its maker's word
     /// ([`crate::raw::makers_baseline`]), as its IFD 0 says
     /// (`style::dng_start_stream`); none for any other file.
@@ -8567,6 +8571,8 @@ impl Probe {
             exposure_lift: None,
             own_render: false,
             gps: exif.gps.as_ref().and_then(crate::exif::gps_of),
+            artist: text(&exif.artist),
+            copyright: text(&exif.copyright),
             makers_baseline: None,
         }
     }
