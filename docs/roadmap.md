@@ -180,16 +180,6 @@ What we mean to build, in no order within a theme.
 - [ ] rawler's DNG decoder reads the image data on a dummy read, so a
       DNG's `Stance` costs a decode; report and fix upstream, then
       drop the tag reader in `dng_mosaic` (§322)
-- [ ] rawler's TIFF reader follows the next-IFD pointer with no cycle
-      check when given no chain limit, so a file whose IFD0 points at
-      itself grows memory until killed; its CR3 path parses the CMT
-      boxes that way (§180). Report upstream with the 26-byte
-      reproducer in `decode/style.rs`'s test; a visited set and a
-      default chain limit is the fix
-- [ ] rawler on a CR3 whose box carries a 64-bit size that wraps the
-      offset past it asks for 6 GiB and aborts, on the whole file as on
-      the ends (§324). #855 rejects a zero or undersized box but not a
-      size that overflows the offset; report upstream as its follow-up
 - [ ] lensfun calibrates the Sigma 50mm f/1.4 DG HSM Art with a
       distortion k1 of exactly zero (made on a Canon 6D), so it gets no
       distortion correction where Adobe's profile straightens it; measure
@@ -199,11 +189,6 @@ What we mean to build, in no order within a theme.
       two definitions for one Canon ID; each decode of such a file
       warns and asks for an upstream issue. Contribute the entries
       to rawler; until then those warnings are kept out of the log
-- [ ] rawler's TIFF reader sizes a value by its count before reading
-      it: one flipped count in a CR3's maker note asked for 28 GB, so a
-      corrupt or crafted raw can take the decode down. Wants raising
-      upstream with a bound against the file's length (found fuzzing
-      the Canon mode reader, 2026-11-17)
 - [ ] AMaZE's direction weights summed stably: where all four sit
       near 0 or 1 the sum cancels and a fast-math driver may differ
       from the reference; it changes renders, so with a process bump
@@ -791,8 +776,6 @@ What we mean to build, in no order within a theme.
 - [ ] A fuzz target that reaches the decode, and the sparse readers of
       formats other than a DNG's preview, which `dng_preview_pieces`
       covers (a review, 2026-11-28)
-- [ ] The lens database's tarball held to a pinned hash (reviews,
-      2026-11-28 and 2026-12-22)
 - [ ] The three durable-write variants made one (an outside review,
       2026-11-28); at least eight by a second review's count
       (2026-12-21), some without the disk sync or the Windows retry:

@@ -1370,9 +1370,6 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       curve, which darkens below about 0.116 where Adobe's default
       does not: a Galaxy frame's shadows sit deep, unmeasured against
       the phone's preview (§839, issue 457)
-- [ ] `greycard info` follows a DNG's SubIFDs with no cap on depth or
-      count but the offsets seen: slow on a crafted file, never a panic
-      (§839's review)
 - [ ] A DNG whose gain table is present and will not parse starts a new
       edit with its own render on, falling back to the display curve;
       the probe counts presence, the decoder a parse (§839's review)
@@ -1926,7 +1923,6 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       camera JPEG until the next step; and stepping through
       thousands of them can push edited frames' kept pictures out of
       the cache
-- [ ] Keywords read from a sidecar (the 2026-12-20 fuzz failure): `flat_words` and `lightroom_paths` still compare every pair of words on a save; a Lightroom-style packet with a `|` inside a part and parts left out of dc:subject still reads back differently after a write, so the weekly fuzz may report it again; a test for the leaf check in `Said::held` on an Adobe packet.
 - [ ] The keys' string (`keys_made_under`) is a list kept by hand: a
       new highlight fill version changes keys without changing it, the
       clear passes over a version's own key, and the index keys a film
@@ -2407,8 +2403,6 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Platforms, packaging, and code health
 
-- [ ] Strokes from a file (§1025): a repair's measure costs segments
-      times the picture's area with no budget
 - [ ] Tests leave their scratch folders in the temp folder: the
       import tests one each a run, and the fill's past-the-cap tests
       28 MB each, which on a tmpfs is memory until the next boot.
