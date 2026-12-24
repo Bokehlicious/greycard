@@ -991,3 +991,104 @@ fn a_frames_corner_over_paper_comes_back_as_the_paper() {
         "grain {inside} in the hole against {frame} round it"
     );
 }
+
+/// A store whose LaMa is a file of its size and nothing in it, for a
+/// test whose fills load no model ([`greycard_ai::fill::load_by_test`]).
+fn lama_store(dir: &std::path::Path) -> Store {
+    let store = Store::at(dir);
+    for f in greycard_ai::FILL.files {
+        let path = store.path(&greycard_ai::FILL, f);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(f.bytes).unwrap();
+    }
+    store
+}
+
+/// The process's peak memory over a fill, by the picture's size, the
+/// stroke, and what answers for LaMa: `FILL_W`, `FILL_H`, `FILL_STROKE`
+/// (`round`: the merge's ragged border; `across`: a wire; `blob`), and
+/// `FILL_MODEL` for the store's own model on the CPU.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "a measurement, run with --ignored --nocapture"]
+fn a_fills_peak_memory_measured() {
+    let of = |name: &str| std::env::var(name).ok();
+    let side = |name: &str, or: usize| of(name).and_then(|v| v.parse().ok()).unwrap_or(or);
+    let (w, h) = (side("FILL_W", 6000), side("FILL_H", 2000));
+    let status = |key: &str| -> f64 {
+        std::fs::read_to_string("/proc/self/status")
+            .unwrap()
+            .lines()
+            .find(|l| l.starts_with(key))
+            .and_then(|l| l.split_whitespace().nth(1)?.parse::<f64>().ok())
+            .unwrap()
+            / 1024.0
+    };
+    // A sky falling off to the horizon, with grain.
+    let mut data = Vec::with_capacity(w * h * 3);
+    for i in 0..w * h {
+        let g = ((i as u32).wrapping_mul(2654435761) >> 24) as f32 / 255.0 - 0.5;
+        let v = 0.2 + 0.3 * (i / w) as f32 / h as f32 + 0.004 * g;
+        data.extend([v * 0.7, v * 0.9, v]);
+    }
+    let image = WorkingImage {
+        width: w,
+        height: h,
+        data,
+    };
+    let aspect = h as f32 / w as f32;
+    let (points, radius) = match of("FILL_STROKE").as_deref() {
+        Some("across") => (vec![[0.02, 0.1 * aspect], [0.98, 0.9 * aspect]], 0.002),
+        Some("blob") => (vec![[0.3, 0.5 * aspect], [0.7, 0.5 * aspect]], 0.3 * aspect),
+        _ => (
+            vec![
+                [0.0, 0.0],
+                [1.0, 0.0],
+                [1.0, aspect],
+                [0.0, aspect],
+                [0.0, 0.0],
+            ],
+            0.02,
+        ),
+    };
+    let patch = Patch {
+        id: 1,
+        method: greycard_edit::retouch::Method::Fill,
+        points,
+        radius,
+        feather: 0.3,
+        ..Default::default()
+    };
+    let dir = crate::testing::scratch_dir("fill-peak");
+    let mut ai = match of("FILL_MODEL") {
+        Some(dir) => Ai::for_test(Store::at(dir), vec![Provider::Cpu]),
+        None => {
+            greycard_ai::fill::load_by_test();
+            Ai::for_test(lama_store(&dir), vec![Provider::Cpu])
+        }
+    };
+    let before = status("VmRSS:");
+    std::fs::write("/proc/self/clear_refs", "5").unwrap();
+    let region = patch.region(w, h).unwrap();
+    let (window, depth) = window_for(&region, w, h);
+    let with_region = status("VmHWM:");
+    let t = std::time::Instant::now();
+    let made = ai.fill(&patch, &region, &image);
+    eprintln!(
+        "FILLPEAK {w}x{h} {:.1} MP, stroke {}, window {}x{} depth {depth:.0}: before {before:.0} MB, region {with_region:.0} MB, peak {:.0} MB over the picture {:.0} MB, {:.0} B a window pixel, {:.0} s, {}",
+        (w * h) as f64 / 1e6,
+        of("FILL_STROKE").unwrap_or("round".into()),
+        window.width,
+        window.height,
+        status("VmHWM:"),
+        status("VmHWM:") - before,
+        (status("VmHWM:") - before) * 1048576.0 / (window.width * window.height) as f64,
+        t.elapsed().as_secs_f64(),
+        made.map(|_| "made".to_string())
+            .unwrap_or_else(|e| match e {
+                NoFill::Failed(why) => why,
+                _ => "not made".into(),
+            }),
+    );
+}

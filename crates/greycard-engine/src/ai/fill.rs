@@ -1239,7 +1239,8 @@ impl Ai {
         // the engine is not shown it either ([`crate::shown`]).
         let hidden = self.hidden(window, (image.width, image.height));
         let hole = engine_hole(region, window, hidden.as_deref());
-        // The picture's values over the window.
+        // The picture's values over the window, encoded in place below: a
+        // panorama's window is a gigabyte.
         let mut values = Vec::with_capacity(ww * wh * 3);
         let (mut luma_sum, mut luma_n) = (0.0f32, 0usize);
         for y in 0..wh {
@@ -1261,8 +1262,10 @@ impl Ai {
             0.18
         };
         let gain = (0.18 / mean.max(1e-4)).clamp(0.25, 16.0);
-        let encoded: Vec<f32> = values.iter().map(|v| encode(v * gain)).collect();
-        let input = Rgbf::new(ww, wh, encoded);
+        for v in &mut values {
+            *v = encode(*v * gain);
+        }
+        let input = Rgbf::new(ww, wh, values);
         // The hidden pixels made the hole deeper: LaMa's scale follows,
         // so near a crop's edge LaMa may take the window down further
         // and fill softer, the regrain making up the grain.
@@ -1317,13 +1320,18 @@ impl Ai {
                 let fill = self.fill.as_ref().expect("LaMa, loaded above");
                 // A deep hole in one smooth surface is that surface,
                 // whatever LaMa drew there, as the remove's is.
-                let (image, surface) = greycard_ai::remove::surfaced(&input, &hole, &made.image);
+                // Each answer takes the place of the one before, so only
+                // two are ever held.
+                let mut made = made;
+                let surface;
+                (made.image, surface) = greycard_ai::remove::surfaced(&input, &hole, &made.image);
                 // LaMa's answer sits a little off the picture's level
                 // too, across a wide hole; matched across the edge as
                 // the remove's is.
-                let (image, under) = greycard_ai::remove::matched(&input, &hole, &image);
-                let (image, evened) = greycard_ai::remove::evened(&input, &hole, &image);
-                let made = greycard_ai::fill::Filled { image, ..made };
+                let under;
+                (made.image, under) = greycard_ai::remove::matched(&input, &hole, &made.image);
+                let evened;
+                (made.image, evened) = greycard_ai::remove::evened(&input, &hole, &made.image);
                 tracing::info!(
                     "fill {}: LaMa, a window of {ww}x{wh} at {:.2} ({}x{}), {} tile(s) of up to {} on {}, {:.2}s",
                     patch.name(),

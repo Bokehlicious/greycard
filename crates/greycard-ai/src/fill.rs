@@ -394,17 +394,13 @@ pub fn tiled(
             }
         }
     }
-    let data = acc
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .zip(&weight)
-        .flat_map(|(v, &wt)| {
-            let s = if wt > 0.0 { 1.0 / wt } else { 0.0 };
-            [v[0] * s, v[1] * s, v[2] * s]
-        })
-        .collect();
-    Ok((Rgbf::new(w, h, data), ran))
+    // In place: a second picture of the window beside this one would be
+    // a gigabyte on a panorama's.
+    for (v, &wt) in acc.as_chunks_mut::<3>().0.iter_mut().zip(&weight) {
+        let s = if wt > 0.0 { 1.0 / wt } else { 0.0 };
+        *v = v.map(|v| v * s);
+    }
+    Ok((Rgbf::new(w, h, acc), ran))
 }
 
 /// Why an answer `out` to `input` with `hole` cannot be right, if it
