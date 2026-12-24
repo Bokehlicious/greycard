@@ -10,111 +10,11 @@ are in `docs/backlog.md`: an item moves here when we say yes to it.
 
 ## Next
 
-0.15.0: light spreads and a lens blurs in Develop: Bloom, Halation,
-and Diffusion, and a Lens blur by the picture's depth.
-
-- [ ] GPU work that runs past a driver's timeout: an Intel UHD hangs
-      seconds after the start, an AMD card resets during a generative
-      fill (issue 434, pixls 61420)
-- [ ] A GTX 1060 on NVIDIA's 535 driver freezes the whole machine,
-      twice, each time at the first frame after the viewport's
-      `[OKLAB GAMUT]` shader variant was built (§806, new in 0.14.0;
-      issues 343 and 472). Not reproduced here. The switch is in
-      (`GREYCARD_SHADER_VARIANTS=off`, or `at-once` to build them in
-      the frame): the tester's word on it, then the default
-- [ ] Edit levels 23 and 24 are promised to PRs 619 and 690: before
-      the cut each is merged or its level given up, since a release
-      that knows 27 reads a file at 23 or 24 as its own
-- [ ] The Effects tab's name and key, and its sections' look and
-      words, judged in the app and signed off (§874, §875, §894)
-- [ ] The Library filter's words signed off (§893): about 45 strings,
-      among them "Your photos will not be affected.", where the
-      rest of the window says frames, "Name is already in use by a
-      saved filter.", "Save current filter...", and "Picked"
-- [ ] "Keep the zoom between frames", the setting's name, signed
-      off (§902)
-- [ ] The Film tab's words and key signed off (§911, §917): "FILM",
-      "Film stock" (chosen 2026-12-14, in place of "Negative"), "Paper", "Film" on the tool strip and in a
-      preset's and the history's lines, Shift+F, and the Keys
-      line "Film: the negative and the paper it is printed on, and
-      back"
-- [ ] The film data's words in Settings signed off (§915): "Film and
-      paper stocks for the Film section, from {host}", "Profiles
-      {profiles}; the rest under the repository's {rest}", and the
-      Jobs row's "Downloading film data"
-- [ ] The Navigator's zoom words signed off (§913): "FIT", "FILL",
-      and "Fill" in the level's menu
-- [ ] The `{total}` token's words signed off (§914): "checking the
-      destination for existing frames", "checking {} of {total}:
-      {name}", "The total is checked when import starts.", and the
-      three stops, "an existing file changed after checking; start
-      the import again", "the source changed after checking; start
-      the import again", and "the duplicate check changed; start the
-      import again"
-- [ ] The Library toolbar's and VIEW section's words signed off (§921):
-      "VIEW", "Picture", "Side by side" (used twice), "Pinned", "Tile
-      size", "Double-click opens", "Back to Library", "Last view",
-      and "Pin this photo on the left" and "swap the pinned photo",
-      where the rest of the window says frames
-- [ ] The Import sheet's choices' words signed off (§923): "All
-      files", "Raws only", "Days", "{day}, {n} frames", "no raws
-      here", "reading the capture days; the counts are checked when
-      import starts", and the report's ", {n} frames left out by
-      their days"
-- [ ] The hot pixel repair's words signed off (§924): "Hot pixels",
-      "Off", "Normal", "Aggressive", and the four tooltips, the first "Leave
-      hot and dead photosites as shot"
-- [ ] The vectorscope's target letters signed off (PR 651): "R", "Mg",
-      "B", "Cy", "G", "Yl"
-- [ ] The filmstrip bar's words signed off (§926): "Source: {}", "No
-      folder open", "All frames", "Clear recent folders", "{} of {}
-      frames", "{n} frame", "{n} selected", "{n} criterion in use",
-      "Hide filmstrip", and "Marks"
-- [ ] A failed develop's status line with the sidecar's reason signed
-      off (PR 691): "failed: {message}; {why}"
-- [ ] The demosaic menu's "mimizan" signed off (§927)
-- [ ] The Negative section's words signed off (§937): "NEGATIVE",
-      "Film type", "Black and white negative", "Color negative",
-      "Slide", "A slide is shown as it is.", "Base: sampled", "Base:
-      manual", "Base: fallback", the two "Film base not sampled" lines,
-      "Sample film base", "Base red/green/blue", "Balance
-      red/green/blue", "Plus brightens that channel in the positive.",
-      "Auto black and white points", "Use this base for the roll",
-      "Raw scans and 16-bit TIFFs only.", "Film base", "Black and
-      white points", and the dropper's hint
-- [ ] The Look switch's history words signed off (§938): "Look on",
-      "Look off"
-- [ ] The side panels' words signed off (§939): "LIBRARY", "DEVELOP",
-      "Add, import or save", "Add this folder", "Add a root...", "Take
-      snapshot", "Import preset...", "Save current settings as
-      preset...", and "Add to {}" (read aloud only)
-- [ ] The top bar's Export menu words signed off (§945): "Choose format,
-      size and more" (wants its Oxford comma), "QUICK EXPORT", "More
-      presets", "Small JPEG", "Full-size JPEG", "Full size", "{format},
-      quality {quality}", "{n} px", and "{}, next to each original"
-- [ ] The four-line guide's words signed off (§944): "Four lines" and
-      the status line for lines that need more turn or shear
-- [ ] The LOOK section's line under a running fit signed off (PR 708):
-      "Fitting look..."
-- [ ] Alt's frame step's words signed off (§1007, §1012): "In the
-      Loupe, Compare, and Develop, previous or next frame (with Shift,
-      added)" (0.15.0 ships it without "and Develop"), "wheel", and
-      "side buttons"
-- [ ] Shortcuts under the Korean input: a table from the 2-set letters
-      to the keys under them (issue 720)
-- [ ] Mimizan stays on the processor where the GPU is the slower of the
-      two: an integrated Radeon took about 20 s against the processor's 7
-      (§935)
-- [ ] The lost-GPU banner's words signed off: the two messages, the
-      button, its tooltip, and Dismiss (§887)
-- [ ] The filter's reasons for a bad value signed off: "iso wants a
-      number, not "high" (value 2 of 3)" and "a rating is 0 to 5
-      stars, not "9"", which the status bar shows after "filter:"
-- [ ] Hierarchical keywords from the slash paths: a tree view of
-      keywords, a place to rename and move them, and a filter on a
-      parent keyword that finds its children (issue 505)
-
 0.15.1: what a review of 0.15.0 found, fixed.
+
+- [ ] A keyboard layout with no key for a shortcut's letter, Thai among
+      them, closes greycard at its start on Windows (issue 930, PR 936;
+      issue 942 may be the same)
 
 
 ## Planned
@@ -690,6 +590,10 @@ What we mean to build, in no order within a theme.
 - [ ] A Lightroom catalog import adds as roots only the folders that
       hold the catalog's photos, not Lightroom's top folders whole
       (issue 642)
+- [ ] Hierarchical keywords, what is left after 0.15.0's slash paths:
+      a tree view of keywords, a place to rename and move them, and a
+      filter on a parent keyword that finds its children; check which
+      of these shipped (issue 505, §973)
 
 ### Export and interop with other apps
 
@@ -813,6 +717,9 @@ What we mean to build, in no order within a theme.
       OpenVINO provider, its libraries fetched only on machines with an
       NPU, used where the race finds it quicker (issue 696, offered as a
       pull request)
+- [ ] Mimizan stays on the processor where the GPU is the slower of the
+      two: an integrated Radeon took about 20 s against the processor's 7
+      (§935)
 
 ### Platforms, packaging, and code health
 
@@ -936,6 +843,15 @@ What we mean to build, in no order within a theme.
       pinned; after 0.15.0, and only if the batches leave translators
       behind (master's template may run behind meanwhile; a release
       branch or a tag fails on one)
+- [ ] GPU work that runs past a driver's timeout: an Intel UHD hangs
+      seconds after the start, an AMD card resets during a generative
+      fill (issue 434, pixls 61420)
+- [ ] A GTX 1060 on NVIDIA's 535 driver freezes the whole machine,
+      twice, each time at the first frame after the viewport's
+      `[OKLAB GAMUT]` shader variant was built (§806, new in 0.14.0;
+      issues 343 and 472). Not reproduced here. The switch is in
+      (`GREYCARD_SHADER_VARIANTS=off`, or `at-once` to build them in
+      the frame): the tester's word on it, then the default
 
 ### The interface
 
@@ -1002,6 +918,88 @@ What we mean to build, in no order within a theme.
       2026-12-21)
 - [ ] Perspective's Auto moved into the section's header, as Light's
       is, so the section is a row shorter
+- [ ] The Effects tab's name and key, and its sections' look and
+      words, judged in the app and signed off (§874, §875, §894)
+- [ ] The Library filter's words signed off (§893): about 45 strings,
+      among them "Your photos will not be affected.", where the
+      rest of the window says frames, "Name is already in use by a
+      saved filter.", "Save current filter...", and "Picked"
+- [ ] "Keep the zoom between frames", the setting's name, signed
+      off (§902)
+- [ ] The Film tab's words and key signed off (§911, §917): "FILM",
+      "Film stock" (chosen 2026-12-14, in place of "Negative"), "Paper", "Film" on the tool strip and in a
+      preset's and the history's lines, Shift+F, and the Keys
+      line "Film: the negative and the paper it is printed on, and
+      back"
+- [ ] The film data's words in Settings signed off (§915): "Film and
+      paper stocks for the Film section, from {host}", "Profiles
+      {profiles}; the rest under the repository's {rest}", and the
+      Jobs row's "Downloading film data"
+- [ ] The Navigator's zoom words signed off (§913): "FIT", "FILL",
+      and "Fill" in the level's menu
+- [ ] The `{total}` token's words signed off (§914): "checking the
+      destination for existing frames", "checking {} of {total}:
+      {name}", "The total is checked when import starts.", and the
+      three stops, "an existing file changed after checking; start
+      the import again", "the source changed after checking; start
+      the import again", and "the duplicate check changed; start the
+      import again"
+- [ ] The Library toolbar's and VIEW section's words signed off (§921):
+      "VIEW", "Picture", "Side by side" (used twice), "Pinned", "Tile
+      size", "Double-click opens", "Back to Library", "Last view",
+      and "Pin this photo on the left" and "swap the pinned photo",
+      where the rest of the window says frames
+- [ ] The Import sheet's choices' words signed off (§923): "All
+      files", "Raws only", "Days", "{day}, {n} frames", "no raws
+      here", "reading the capture days; the counts are checked when
+      import starts", and the report's ", {n} frames left out by
+      their days"
+- [ ] The hot pixel repair's words signed off (§924): "Hot pixels",
+      "Off", "Normal", "Aggressive", and the four tooltips, the first "Leave
+      hot and dead photosites as shot"
+- [ ] The vectorscope's target letters signed off (PR 651): "R", "Mg",
+      "B", "Cy", "G", "Yl"
+- [ ] The filmstrip bar's words signed off (§926): "Source: {}", "No
+      folder open", "All frames", "Clear recent folders", "{} of {}
+      frames", "{n} frame", "{n} selected", "{n} criterion in use",
+      "Hide filmstrip", and "Marks"
+- [ ] A failed develop's status line with the sidecar's reason signed
+      off (PR 691): "failed: {message}; {why}"
+- [ ] The demosaic menu's "mimizan" signed off (§927)
+- [ ] The Negative section's words signed off (§937): "NEGATIVE",
+      "Film type", "Black and white negative", "Color negative",
+      "Slide", "A slide is shown as it is.", "Base: sampled", "Base:
+      manual", "Base: fallback", the two "Film base not sampled" lines,
+      "Sample film base", "Base red/green/blue", "Balance
+      red/green/blue", "Plus brightens that channel in the positive.",
+      "Auto black and white points", "Use this base for the roll",
+      "Raw scans and 16-bit TIFFs only.", "Film base", "Black and
+      white points", and the dropper's hint
+- [ ] The Look switch's history words signed off (§938): "Look on",
+      "Look off"
+- [ ] The side panels' words signed off (§939): "LIBRARY", "DEVELOP",
+      "Add, import or save", "Add this folder", "Add a root...", "Take
+      snapshot", "Import preset...", "Save current settings as
+      preset...", and "Add to {}" (read aloud only)
+- [ ] The top bar's Export menu words signed off (§945): "Choose format,
+      size and more" (wants its Oxford comma), "QUICK EXPORT", "More
+      presets", "Small JPEG", "Full-size JPEG", "Full size", "{format},
+      quality {quality}", "{n} px", and "{}, next to each original"
+- [ ] The four-line guide's words signed off (§944): "Four lines" and
+      the status line for lines that need more turn or shear
+- [ ] The LOOK section's line under a running fit signed off (PR 708):
+      "Fitting look..."
+- [ ] Alt's frame step's words signed off (§1007, §1012): "In the
+      Loupe, Compare, and Develop, previous or next frame (with Shift,
+      added)" (0.15.0 ships it without "and Develop"), "wheel", and
+      "side buttons"
+- [ ] Shortcuts under the Korean input: a table from the 2-set letters
+      to the keys under them (issue 720)
+- [ ] The lost-GPU banner's words signed off: the two messages, the
+      button, its tooltip, and Dismiss (§887)
+- [ ] The filter's reasons for a bad value signed off: "iso wants a
+      number, not "high" (value 2 of 3)" and "a rating is 0 to 5
+      stars, not "9"", which the status bar shows after "filter:"
 
 ## Waiting
 

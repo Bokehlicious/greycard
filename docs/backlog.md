@@ -1975,6 +1975,7 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] A section's switch carried by a preset without its sliders (stage 3) (§1046)
 - [ ] A window export records an unedited raw's start, so it no longer follows the default preset or the lens switch, though it counts as unedited (§1046)
 - [ ] A preset renamed by hand on the disk, or on another machine, is no longer the default one: the setting names its file (§1046)
+- [ ] The engine's `the_fill_round_holds_less_than_a_walk_from_the_decode` failed once in a full gates run by 5 KB in 27.9 MB, the round against one walk, and passed three times alone; its margin is too thin under load (gates 588)
 
 ### Merge: HDR, panorama, and focus stacks
 
