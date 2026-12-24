@@ -1,8 +1,8 @@
 //! The files the index last found gone, listed and forgotten by name:
 //! what the editor's "Forget missing frames" is made of. Neither asks
-//! anything of the disk. [`Library::prune_missing`] takes every such row
-//! at once, those on a drive that is away among them; here the caller
-//! has looked first, and only the rows it names go.
+//! anything of the disk, as [`Library::prune_missing_but`] does; here the
+//! caller has looked first, on a thread of its own, and only the rows it
+//! names go.
 
 use std::collections::HashSet;
 use std::path::PathBuf;

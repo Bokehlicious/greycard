@@ -5,11 +5,11 @@
 //! missing keeps it (`collections::forget_missing`).
 
 use std::collections::{HashMap, HashSet};
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use greycard_edit::looked_not_there;
 use greycard_library::Roots;
 use greycard_library::missing::{Missing, frames};
 use slint::ComponentHandle;
@@ -98,13 +98,13 @@ impl Look {
                     .entry(dir.to_path_buf())
                     .or_insert_with(|| match std::fs::read_dir(dir) {
                         Ok(_) => Some(true),
-                        Err(e) if e.kind() == ErrorKind::NotFound => Some(false),
+                        Err(e) if looked_not_there(&e) => Some(false),
                         Err(_) => None,
                     });
             match there {
                 Some(true) => match std::fs::symlink_metadata(&m.path) {
                     Ok(_) => found.back += 1,
-                    Err(e) if e.kind() == ErrorKind::NotFound => found.gone.push(m),
+                    Err(e) if looked_not_there(&e) => found.gone.push(m),
                     Err(_) => found.away.push(m),
                 },
                 Some(false) if root.is_some() => found.gone.push(m),

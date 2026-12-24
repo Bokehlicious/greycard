@@ -9,8 +9,9 @@ sidecars' move does (issue 871).
 
 ## Not `--prune`
 
-`Library::prune_missing` deletes every missing row, those on a drive that
-is away among them. The window uses two calls of its own
+`Library::prune_missing_but` looks at the disk as it goes, a folder at a
+time, and the command line waits for it. The window must not wait, and
+says how many there are before it asks, so it uses two calls of its own
 (`greycard_library::missing`): `missing_files` lists the rows, and
 `forget_missing` deletes the ones named, each only while its
 `missing_since` is what was listed. A row found again between the look and
@@ -28,7 +29,8 @@ runs on a thread of its own, when Settings opens and again at the press:
 - Under no root, its folder not there: kept. Nothing says whether the
   folder was deleted or its drive pulled.
 - Its folder read and the file not found, or its folder gone from under
-  a root that answers: gone, and offered.
+  a root that answers: gone, and offered. What says "not there" is
+  `looked_not_there`, the pass's own rule and `--prune`'s.
 - Any other error: kept. There again: neither offered nor counted.
 
 The kept are said on a line of their own. A missing raw and its JPEG count
@@ -47,7 +49,8 @@ indexer's, as every other write is.
   headless, with an indexer: the count, the refusal during a pass, the
   question, and the forget, with frames on a pulled root, an empty root,
   and a folder gone from under no root all kept.
-- `panel::missing::tests::the_look_believes_the_disk_over_the_index`.
+- `panel::missing::tests::the_look_believes_the_disk_over_the_index` and
+  `a_folder_that_is_a_file_now_has_lost_its_frames`.
 
 ## Left open
 

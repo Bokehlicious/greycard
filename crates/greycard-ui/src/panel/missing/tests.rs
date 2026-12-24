@@ -197,3 +197,30 @@ fn the_look_believes_the_disk_over_the_index() {
     let found = look(vec![dir.to_path_buf()]).run();
     assert_eq!((found.gone.len(), found.away.len(), found.back), (0, 2, 0));
 }
+
+/// A file in a folder's place is "not there" for what was in it, as a
+/// pass and a prune have it: gone under a root that answers, and kept
+/// under none, as any folder that is gone.
+#[test]
+fn a_folder_that_is_a_file_now_has_lost_its_frames() {
+    let dir = crate::testing::scratch_dir("missing-folder-file");
+    std::fs::write(dir.join("shoot"), b"x").unwrap();
+    let lost = Missing {
+        path: dir.join("shoot").join("a.tif"),
+        since: 7,
+    };
+    let look = |roots: Roots| Look {
+        rows: vec![lost.clone()],
+        roots,
+        away: Vec::new(),
+        far: Vec::new(),
+        apart: false,
+    };
+    let mut under = Roots::default();
+    under.add(&dir).unwrap();
+    assert_eq!(look(under).run().gone, std::slice::from_ref(&lost));
+    assert_eq!(
+        look(Roots::default()).run().away,
+        std::slice::from_ref(&lost)
+    );
+}
