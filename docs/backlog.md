@@ -1860,6 +1860,13 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] A sidecar past 256 MB is written whole with a log warning but is not read back; the largest seen is 5.4 MB
 - [ ] On Windows a link to a named pipe in a sidecar's place is not caught, and a pipe swapped in between the check and the open still holds the read
 
+- [ ] A refused CA fit, or too few tiles, also leaves the lens profile's CA off; stand the profile down only when a correction was made (§1039)
+- [ ] One color's refused CA fit drops both; judge red and blue apart (§1039)
+- [ ] Nothing measures how near a CA fit is to refusal, where the GPU and the CPU could part; report that margin beside the gate's (§1039)
+- [ ] Strong lateral CA that is not a cubic can lose the extreme corners on Bayer, whose tiles the reweighting drops (§1039)
+- [ ] X-Trans still skips the CA's color guard when its second pass is refused, and still falls back to the polynomial where no lens fits, which can run to the limit (§1039)
+- [ ] The Bayer lens fit holds a one-pixel-sharp synthetic frame to 0.3 px where the polynomial held 0.15; 3x3 medians on the votes fixed it and hurt real raws (§1039)
+
 ### Merge: HDR, panorama, and focus stacks
 
 - [ ] A panorama's cylinder axis is chosen from two span measures 5 degrees apart: a hand-held portrait

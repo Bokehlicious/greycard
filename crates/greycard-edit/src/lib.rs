@@ -230,7 +230,14 @@ pub const VERSION: u32 = 10;
 /// shadows match its reference frame and recovered HDR highlights keep
 /// local contrast, 2026-12-21. A file with no headroom, or an edit with
 /// local contrast at zero globally and in every mask, renders as at 16.
-pub const PROCESS: u32 = 17;
+///
+/// 18: a Bayer raw's measured chromatic aberration is a lens's shift
+/// fitted to the tiles' votes, as X-Trans's is since 9, where a free
+/// polynomial followed a smooth sky's votes and drew fringes; and votes
+/// that fit no lens correct nothing, 2026-12-24. An X-Trans raw, a file
+/// with no mosaic, or an edit whose aberration is manual renders as at
+/// 17.
+pub const PROCESS: u32 = 18;
 
 /// The process a state the user makes now takes: [`PROCESS`], or in a
 /// test the one it sets for its thread.

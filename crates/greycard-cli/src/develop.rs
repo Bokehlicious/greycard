@@ -1439,10 +1439,9 @@ fn run_develop(
     if let Some(ca) = &developed.chromatic_aberration {
         if ca.corrected {
             tracing::info!(
-                "chromatic aberration up to {:.2} px red, {:.2} px blue; order-{} fit from {} tiles",
+                "chromatic aberration up to {:.2} px red, {:.2} px blue; fitted to {} tiles",
                 ca.max_shift[0],
                 ca.max_shift[1],
-                ca.order,
                 ca.blocks
             );
         } else {

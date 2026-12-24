@@ -1050,3 +1050,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§1036. Finding the raws of a selection](notes/1036-finding-the-raws-of-a-selection.md) (2026-12-23)
 - [§1037. The stack's expansion onto its level](notes/1037-the-stacks-expansion-onto-its-level.md) (2026-12-23)
 - [§1038. A save keeps what another program wrote](notes/1038-a-save-keeps-what-another-program-wrote.md) (2026-12-23)
+- [§1039. A lens-shaped CA fit on Bayer](notes/1039-a-lens-shaped-ca-fit-on-bayer.md) (2026-12-24)
