@@ -725,6 +725,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
       OR between tests of different kinds (discussion 837)
 - [ ] In the filter's text, a "does not contain" test for words (folder,
       name, keyword), beside != for the exact value (discussion 837)
+- [ ] The focus scores read the photo drive on three threads while a frame is being opened; on a slow drive they should wait for the open (a tester's log: opens up to 12.5 s; that the scores cause it is inferred, issue 889)
+- [ ] A frame in a delete still under way can be opened, and ends in a file-not-found error in the log (issue 889)
 
 ### Merge: HDR, panorama, and focus stacks
 
