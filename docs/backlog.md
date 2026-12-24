@@ -81,6 +81,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A soft shoulder when Exposure is raised on a JPEG, PNG, or TIFF,
       which clips at white today (§152); an unedited file stays as it is
       (discussion 926)
+- [ ] A recipe group for a Fujifilm recipe at a set DR200 or DR400, the
+      DR first in its name, DR Auto left out for now; read in the same
+      library step as the white balance shift of issue 944 (issue 947)
 
 ### Raw development: cameras, lenses, and image quality
 
@@ -892,6 +895,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       asked about the refusals since 2026-12-22 (CI report, 2026-12-24)
 - [ ] Mac tests on pull requests only when asked for, always on master,
       if reruns are not enough (CI report, 2026-12-24)
+- [ ] A GPU lost again under --cpu-ops starts greycard once more drawing
+      in software, the rung a refused device already has (§781), rather
+      than saving and quitting (issue 951)
 
 ### The interface
 
@@ -1095,6 +1101,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A history step under the pointer that changes film, denoise, or
       Detail shown as it would be, by a develop that gives way; today
       the old develop stays up with a note (research, 2026-12-23)
+- [ ] The menu bar shows a shortcut on a single key without taking the
+      key from the window, and one the user gave to an entry that has
+      none wired, such as Grid or Side by side (§993, discussion 902)
 
 ## Leftovers
 

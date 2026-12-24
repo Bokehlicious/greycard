@@ -29,8 +29,8 @@ are in `docs/backlog.md`: an item moves here when we say yes to it.
 - [ ] The Highlights and Shadows guide at an edge (§1043) and the
       lens-shaped CA fit (§1039), both process 18, and the XMP kept at
       a save (§1038), tried by hand
-- [ ] A Fujifilm white balance shift counted in the camera match
-      (issue 944)
+- [ ] A Fujifilm white balance shift counted in the camera match, but
+      for bodies measured to bake it in, the X-H2 first (issue 944)
 - [ ] The curve's dropper put down on leaving Curves (issue 938)
 - [ ] `.greycard` off the name of an export beside its raw (issue 116)
 - [ ] Pull requests 918, 921, 939, and 940
@@ -126,9 +126,6 @@ What we mean to build, in no order within a theme.
       check compares names by case, so every fit is refused with
       "permission denied" (found reviewing §793). The check should
       compare as the file system does
-- [ ] A Fujifilm white balance shift counts in the camera match on
-      every body but those on a short list measured to bake it into
-      the raw's gains, the X-H2 first (issue 944)
 - [ ] Calibration as Lightroom's: a hue and a saturation for each of
       the camera's primaries and a shadow tint, before the develop's
       color work, beside the camera profile (issue 131, 2026-11-11)
