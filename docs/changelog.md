@@ -59,6 +59,7 @@ design note behind it.
 
 - Exports from the queue and the command line no longer write over a file greycard did not make, and **Keep both** always adds a new file ([§1024](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1024-an-export-writes-over-only-what-it-made.md)).
 - An export no longer writes through a link found at its name: the link counts as a file greycard did not make, and **Overwrite** replaces the link itself ([§1028](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1028-a-path-in-an-opened-folder.md)).
+- - A command-line export now reports a frame whose sidecar can't be read as failed, instead of exporting it undeveloped.
 
 ## 0.15.0, 2026-12-22
 
