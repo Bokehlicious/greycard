@@ -1,4 +1,6 @@
-# A develop is never written over its source (2026-12-23)
+# §1031. A develop is never written over its source (2026-12-23)
+
+*2026-12-23*
 
 `greycard develop photo.dng --dng photo.dng --on-exists overwrite` wrote
 the linear DNG over the raw it was made from, warned only that a file was

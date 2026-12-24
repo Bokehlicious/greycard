@@ -1,4 +1,6 @@
-# The camera's style on the Info card (2026-12-23)
+# §1034. The camera's style on the Info card (2026-12-23)
+
+*2026-12-23*
 
 Info's card said the camera, the lens, and the exposure, but not the
 picture style or film simulation the camera was set to, though the

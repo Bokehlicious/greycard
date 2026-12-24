@@ -1042,3 +1042,7 @@ in its section; the roadmap and the changelog only point at it.
 - [§1028. A path in an opened folder is somebody else's word](notes/1028-a-path-in-an-opened-folder.md) (2026-12-22)
 - [§1029. LaMa asks the card too](notes/1029-lama-asks-the-card-too.md) (2026-12-23)
 - [§1030. A window moved between two scales](notes/1030-a-window-moved-between-two-scales.md) (2026-12-22)
+- [§1031. A develop is never written over its source](notes/1031-a-develop-is-never-written-over-its-source.md) (2026-12-23)
+- [§1032. Edits made while a delete fails](notes/1032-edits-made-while-a-delete-fails.md) (2026-12-23)
+- [§1033. Last used keeps the Portrait switch](notes/1033-last-used-keeps-portrait.md) (2026-12-23)
+- [§1034. The camera's style on the Info card](notes/1034-the-cameras-style-on-the-info-card.md) (2026-12-23)

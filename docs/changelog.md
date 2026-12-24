@@ -31,6 +31,8 @@ design note behind it.
 
 - Every translation now covers the whole window; text no native speaker has read yet is marked as a draft in its catalog for review.
 - On Windows, moving the window between monitors at different scales no longer makes it grow until the editor ends ([§1030](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1030-a-window-moved-between-two-scales.md)).
+- - Under Last used, a crop turned to Portrait against the frame now opens that way on the next frames. Thanks to @christianheussy (PR 900, [§1033](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1033-last-used-keeps-portrait.md))!
+- - The Info card shows the camera's picture style or film simulation under the camera and lens. Thanks to @aviyn (PR 915, [§1034](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1034-the-cameras-style-on-the-info-card.md))!
 
 ### Develop
 
@@ -56,12 +58,14 @@ design note behind it.
 - A Lightroom catalog whose keywords or collection sets loop back on themselves no longer hangs the import.
 - - A frame no longer disappears from the library when its disk fails to answer for it once during a scan.
 - - `greycard library index --prune` now keeps the frames of a folder that isn't there, such as an unplugged drive's.
+- - A rating or an edit made while a delete runs is saved if the delete fails and the frame stays. Thanks to @Bokehlicious (PR 894, [§1032](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1032-edits-made-while-a-delete-fails.md))!
 
 ### Export
 
 - Exports from the queue and the command line no longer write over a file greycard did not make, and **Keep both** always adds a new file ([§1024](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1024-an-export-writes-over-only-what-it-made.md)).
 - An export no longer writes through a link found at its name: the link counts as a file greycard did not make, and **Overwrite** replaces the link itself ([§1028](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1028-a-path-in-an-opened-folder.md)).
 - - A command-line export now reports a frame whose sidecar can't be read as failed, instead of exporting it undeveloped.
+- - `greycard develop --on-exists overwrite` no longer writes over the file it is developing. Thanks to @Bokehlicious (PR 907, [§1031](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1031-a-develop-is-never-written-over-its-source.md))!
 
 ## 0.15.0, 2026-12-22
 

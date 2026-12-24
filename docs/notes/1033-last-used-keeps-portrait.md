@@ -1,4 +1,6 @@
-# Last used keeps the Portrait switch
+# §1033. Last used keeps the Portrait switch (2026-12-23)
+
+*2026-12-23*
 
 Issue 899. Under Last used, a 5:4 picked on a wide frame and stood up
 with the Portrait switch opened wide again on the next wide frame: the

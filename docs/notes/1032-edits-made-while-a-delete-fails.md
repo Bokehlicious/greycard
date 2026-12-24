@@ -1,4 +1,6 @@
-# Edits made while a delete fails (2026-12-23)
+# §1032. Edits made while a delete fails (2026-12-23)
+
+*2026-12-23*
 
 While a delete runs on its thread (§190), the frames it was handed take
 no sidecar: one written then would land beside a frame just trashed. The
