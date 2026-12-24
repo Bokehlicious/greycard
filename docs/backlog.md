@@ -727,6 +727,17 @@ Requests nobody has agreed to yet. A line here is not a promise.
       name, keyword), beside != for the exact value (discussion 837)
 - [ ] The focus scores read the photo drive on three threads while a frame is being opened; on a slow drive they should wait for the open (a tester's log: opens up to 12.5 s; that the scores cause it is inferred, issue 889)
 - [ ] A frame in a delete still under way can be opened, and ends in a file-not-found error in the log (issue 889)
+- [ ] An index pass without `--prune` over an unplugged drive marks its frames missing
+- [ ] The rows of a folder that is truly empty are never marked missing, so no prune forgets them
+- [ ] `--prune` with no folder forgets the marked frames of an unplugged drive that is not one of the library's folders
+- [ ] A command-line export with `--filter` stops the whole run on one damaged sidecar
+- [ ] A frame with an unreadable `.xmp` holding a Lightroom develop not yet taken exports undeveloped (as before this work)
+- [ ] No prune forgets the missing files of a server or share gone for good, since its paths answer with an error and not "not there" (a `library forget <folder>` command was the lean, not built)
+- [ ] A prune has no time limit on its looks at the disk, so a hung mount with missing files under it hangs the prune
+- [ ] A row marked missing whose file is there but is no frame here (a HEIF in PQ or HLG) is kept by every prune
+- [ ] The window takes a `.greycard` folder it cannot read for no sidecar
+- [ ] `develop` does not see a hard link to its source; our check waits to go on top of PR 907
+- [ ] Once a damaged list of the library's folders is replaced by a saved one with only some folders put back, a prune protects only those
 
 ### Merge: HDR, panorama, and focus stacks
 
