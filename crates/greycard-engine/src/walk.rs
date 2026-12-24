@@ -3845,14 +3845,15 @@ fn device_run(
                 unreachable!("the lens is the working picture's")
             };
             let mut image: Option<WorkingImage> = None;
-            for c in corrections {
+            // Those that move pixels one after another are one trip to
+            // the device. One that moves nothing is a multiply a pixel,
+            // quicker on the CPU than the trip.
+            for run in corrections.chunk_by(|a, b| a.moves() && b.moves()) {
                 let from = image.as_ref().unwrap_or(input);
-                // A correction that moves nothing is a multiply a
-                // pixel, quicker on the CPU than the trip to the device.
-                image = Some(if c.moves() {
-                    ctx.correct_lens(from, c)?.0
+                image = Some(if run[0].moves() {
+                    ctx.correct_lenses(from, run)?.0
                 } else {
-                    greycard_core::develop::lens::correct(from, c).0
+                    greycard_core::develop::lens::correct(from, &run[0]).0
                 });
             }
             if let Some(image) = image {
@@ -5706,6 +5707,102 @@ mod tests {
         assert_eq!(given_back.places[at], Place::Gpu);
         let cpu = go(&on_cpu, &mut gpu);
         assert!(picture(&short).data == picture(&cpu).data);
+    }
+
+    /// A lens stage of several corrections makes on the device what a
+    /// trip each made, to the bit: those that move pixels one after
+    /// another at once, and one that moves nothing on the CPU between
+    /// them. The guide the walk taps after it is of that picture. A
+    /// device that fails it leaves the CPU's, the reference's to the bit.
+    #[test]
+    fn lens_corrections_in_a_row_are_a_trip_each_to_the_bit() {
+        use greycard_core::develop::lens::{Distortion, LensCorrection, Vignetting, correct};
+        let Some(mut gpu) = device() else {
+            return;
+        };
+        let moving = |k1| LensCorrection {
+            distortion: Some(Distortion::Poly3 { k1 }),
+            ..Default::default()
+        };
+        let still = LensCorrection {
+            vignetting: Some(Vignetting {
+                k: [-0.45, 0.08, -0.05],
+            }),
+            ..Default::default()
+        };
+        let input = Input::Raw(frame_of(320, 240, [1.0, 1.0]));
+        let purpose = Purpose::Export(Box::default());
+        let mut e = edit();
+        e.lens.defringe = false;
+        e.lens.manual = 0.02;
+        for list in [
+            vec![moving(-0.05), moving(0.02)],
+            vec![moving(-0.05), moving(0.02), moving(0.03)],
+            vec![moving(-0.05), still, moving(0.02), moving(0.03)],
+        ] {
+            let mut steps = stages::stages(&e, &purpose, &input.facts(0), None);
+            let at = steps
+                .steps
+                .iter()
+                .position(|s| matches!(s, Step::Op(Stage::Lens(_))))
+                .expect("the edit corrects the lens");
+            steps.steps[at] = Step::Op(Stage::Lens(list.clone()));
+            // The stages before the lens and it alone, so the walk ends
+            // at its picture.
+            let before = Steps {
+                steps: steps.steps[..at].to_vec(),
+                ..steps.clone()
+            };
+            let with = Steps {
+                steps: steps.steps[..=at].to_vec(),
+                ..steps.clone()
+            };
+            let go = |steps: &Steps, lens: Place, gpu: &mut Option<greycard_gpu::Context>| {
+                let mut plan = vec![Place::Cpu; steps.steps.len()];
+                if let Some(p) = plan.get_mut(at) {
+                    *p = lens;
+                }
+                walk(
+                    steps,
+                    &plan,
+                    &input,
+                    &mut Kept::new(),
+                    &mut NoModels,
+                    gpu,
+                    &NoHold,
+                )
+                .expect("walks")
+            };
+            let from = picture(&go(&before, Place::Cpu, &mut gpu));
+            let on_device = go(&with, Place::Gpu, &mut gpu);
+            assert_eq!(on_device.places[at], Place::Gpu);
+            let mut trips = (*from).clone();
+            for c in &list {
+                trips = if c.moves() {
+                    gpu.as_ref().unwrap().correct_lens(&trips, c).unwrap().0
+                } else {
+                    correct(&trips, c).0
+                };
+            }
+            assert!(*picture(&on_device) == trips, "{} corrections", list.len());
+
+            let whole = go(&steps, Place::Gpu, &mut gpu);
+            assert_eq!(whole.places[at], Place::Gpu);
+            let guide = whole.taps.guide.as_ref().expect("a guide");
+            assert!(
+                guide.data == guide_plane(&trips).data,
+                "the guide's picture"
+            );
+
+            let cpu = go(&with, Place::Cpu, &mut gpu);
+            gpu.as_ref().unwrap().fail_memory_from(Some(1));
+            let short = go(&with, Place::Gpu, &mut gpu);
+            gpu.as_ref().unwrap().fail_memory_from(None);
+            assert_eq!(short.places[at], Place::Cpu);
+            assert!(picture(&short).data == picture(&cpu).data);
+            // The shortage noted would hold the size back.
+            gpu = device().expect("a device again");
+        }
     }
 
     /// A demosaic the device declines falls back to the CPU's for the

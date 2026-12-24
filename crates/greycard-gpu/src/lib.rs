@@ -14,7 +14,7 @@
 //! The ops so far: the capture sharpening ([`Context::sharpen`]), the
 //! lateral chromatic aberration correction on Bayer and X-Trans
 //! ([`Context::correct_ca`]),
-//! the lens correction ([`Context::correct_lens`]), the defringe
+//! the lens correction ([`Context::correct_lenses`]), the defringe
 //! ([`Context::defringe`]), the profiled denoise
 //! ([`Context::denoise_profiled`]), the local contrast
 //! ([`Context::local_contrast`]), the dehaze's block sums and apply
@@ -386,6 +386,9 @@ pub struct Context {
     sharpen: sharpen::Pipelines,
     ca: ca::Pipelines,
     lens: lens::Pipelines,
+    /// The pipeline of a lens correction another follows, built on its
+    /// first use as the defringe's are.
+    lens_whole: OnceLock<std::result::Result<lens::Whole, String>>,
     /// The defringe's pipelines, built on their first use, on the
     /// worker's thread and not at the context's making: an edit
     /// without the defringe never pays for them.
@@ -578,6 +581,7 @@ impl Context {
             sharpen,
             ca,
             lens,
+            lens_whole: OnceLock::new(),
             defringe: OnceLock::new(),
             ca_xtrans: OnceLock::new(),
             local_contrast,

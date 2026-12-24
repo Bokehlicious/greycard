@@ -2388,6 +2388,16 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] A bench process crashes at its exit, its test passed, once a
       model has run on the GPU; seen twice, not looked into
       (performance audit, 2026-12-24)
+- [ ] Lens corrections in one trip, what the review left: the memory
+      comment is wrong under about 21 MP, a card short of the second
+      picture uploads once for nothing before its trip each, and the
+      same bits as a trip each are proven on lavapipe and an NVIDIA
+      card, not on Metal (review, 2026-12-24)
+- [ ] The give-backs of model sessions do not look for the remove's
+      UNet opening ahead on another thread when the Fill tool is taken
+      in hand (§1014), and ONNX Runtime's shared context has no lock;
+      let the UNet go first and stop if one is still there (review,
+      2026-12-24)
 
 ### Platforms, packaging, and code health
 
