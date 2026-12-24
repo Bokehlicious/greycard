@@ -55,6 +55,7 @@ design note behind it.
 - A Lightroom catalog holding a text that inflates without end no longer fills the memory.
 - A Lightroom catalog whose keywords or collection sets loop back on themselves no longer hangs the import.
 - - A frame no longer disappears from the library when its disk fails to answer for it once during a scan.
+- - `greycard library index --prune` now keeps the frames of a folder that isn't there, such as an unplugged drive's.
 
 ### Export
 

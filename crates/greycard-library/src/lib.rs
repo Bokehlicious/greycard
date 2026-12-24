@@ -1814,6 +1814,18 @@ pub fn mtime_of(metadata: &std::fs::Metadata) -> i64 {
         .unwrap_or(0)
 }
 
+/// What [`Library::prune_missing_but`] did with the missing files.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Pruned {
+    pub forgotten: usize,
+    /// Those in a folder the caller kept.
+    pub kept: usize,
+    /// Those left because the file is there after all, or a look at it
+    /// failed otherwise than "not there": the next pass over its folder
+    /// says which.
+    pub back: usize,
+}
+
 /// Now, in seconds, for `missing_since`.
 pub(crate) fn now_secs() -> i64 {
     SystemTime::now()
@@ -3360,12 +3372,57 @@ impl Library {
         Ok(out)
     }
 
-    /// Forget every file in the library last found missing; how many
-    /// went.
+    /// Forget every file in the library last found missing and still not
+    /// there; how many went.
     pub fn prune_missing(&mut self) -> Result<usize> {
-        Ok(self
+        Ok(self.prune_missing_but(|_| false)?.forgotten)
+    }
+
+    /// [`Library::prune_missing`], the files of each folder `keep` is
+    /// true of left as they are. It is asked once a folder with files
+    /// missing, before anything is written, so it may look at the disk.
+    pub fn prune_missing_but(&mut self, keep: impl Fn(&Path) -> bool) -> Result<Pruned> {
+        let rows = self
             .conn
-            .execute("DELETE FROM files WHERE missing_since IS NOT NULL", [])?)
+            .prepare(
+                "SELECT folder, path, id FROM files WHERE missing_since IS NOT NULL \
+                 ORDER BY folder",
+            )?
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, Vec<u8>>(0)?,
+                    r.get::<_, Vec<u8>>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut pruned = Pruned::default();
+        let mut go = Vec::new();
+        for folder in rows.chunk_by(|a, b| a.0 == b.0) {
+            if keep(&path_from_bytes(&folder[0].0)) {
+                pruned.kept += folder.len();
+                continue;
+            }
+            for (_, path, id) in folder {
+                // Found gone once, and maybe back since: its drive
+                // connected again, and no pass over it yet.
+                if index::is_file_or_unsure(&path_from_bytes(path)) {
+                    pruned.back += 1;
+                } else {
+                    go.push((path, id));
+                }
+            }
+        }
+        let tx = self.conn.transaction()?;
+        for (path, id) in go {
+            pruned.forgotten += tx
+                .prepare_cached(
+                    "DELETE FROM files WHERE id = ? AND path = ? AND missing_since IS NOT NULL",
+                )?
+                .execute(params![id, path])?;
+        }
+        tx.commit()?;
+        Ok(pruned)
     }
 
     /// Take every develop key out: what they were made under changed
