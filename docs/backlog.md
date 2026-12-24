@@ -1873,6 +1873,7 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] The Lightroom import reads one raw at a time: try several on local disks, which wants a spinning disk to test on and more memory (§1040)
 - [ ] Sixteen sidecars at once is timed on NVMe only: time a spinning disk, a USB disk, and an SD card; the mount check's macOS and Windows sides are type-checked only (§1040)
 - [ ] A 64 MB write-ahead log for the index pass: about 20% quicker at 50,000 files, with a third less written (§1040)
+- [ ] The indexer test of a share back with a pass stuck for good timed out once at 20 s under a loaded machine (gates run 585), and passed nine times after; its waits may be too tight for a busy runner
 
 ### Merge: HDR, panorama, and focus stacks
 
