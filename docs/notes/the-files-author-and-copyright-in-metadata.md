@@ -10,7 +10,7 @@ Position does.
 
 **From the index.** A selection can be large and on a slow share, so no
 file is read for the lines. The index reads both tags with the rest of
-the EXIF, off the window's thread, into two new columns (schema 41), and
+the EXIF, off the window's thread, into two new columns (schema 42), and
 a folder is indexed as it is opened. The window asks a row once, for
 these and for the camera's position together, and keeps the answer until
 the index reads files again.

@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use greycard_core::decode::Probe;
-use greycard_core::raw::{Shot, camera_name};
+use greycard_core::raw::{Shot, Taking, camera_name};
 use greycard_edit::baseline::FrameStart;
 use greycard_edit::meta::{Meta, Position};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
@@ -151,10 +151,18 @@ pub(crate) const EDIT_MARKS_FROM: i32 = 38;
 /// renumbered.
 pub(crate) const RW2_GPS_FROM: i32 = 39;
 
+/// The version the step that adds what Info says of how a frame was
+/// taken steps from: the one number to change when the step is
+/// renumbered. `style_settings` holds what a Fujifilm frame had set on
+/// top of its film simulation
+/// (`CameraStyle::settings`), and the rest `greycard_core::raw::Taking`; each is
+/// NULL where the file does not say.
+pub(crate) const TAKING_FROM: i32 = 40;
+
 /// The version the step that adds `artist` and `copyright` steps from:
 /// the one number to change when the step is renumbered,
 /// [`SCHEMA_VERSION`] following it.
-pub(crate) const RIGHTS_FROM: i32 = 40;
+pub(crate) const RIGHTS_FROM: i32 = 41;
 
 /// The step from [`KEYWORD_PATHS_FROM`]. Embedded words are read again
 /// only where they named keywords: a packet that holds paths and no
@@ -393,7 +401,7 @@ macro_rules! taken_at {
 /// reads, so every Panasonic RW2 row with no position has its EXIF
 /// read again, once ([`RW2_GPS_FROM`]).
 ///
-/// Schema 41 adds `artist` and `copyright`: the file's own EXIF
+/// Schema 42 adds `artist` and `copyright`: the file's own EXIF
 /// `Artist` and `Copyright` (`Probe::artist`), NULL for none, so the
 /// window shows them over a selection without opening a file. Where the
 /// step adds them, it marks every row's EXIF unread ([`WHEN_ADDED`]),
@@ -625,6 +633,10 @@ const MIGRATIONS: &[(i32, &str)] = &[
         "UPDATE files SET exif_unread = 1 WHERE make LIKE 'Panasonic%'
              AND lower(name) LIKE '%.rw2' AND gps_lat IS NULL;",
     ),
+    // How the camera was set comes in NULL (`COLUMNS_ADDED`); where it is
+    // added, every row's EXIF is read again once, and every RAF's maker
+    // note, which reads where its EXIF does not (`WHEN_ADDED`).
+    (TAKING_FROM, ""),
     // `artist` and `copyright` come in NULL (`COLUMNS_ADDED`); where
     // they are added, every row's EXIF is read again once
     // (`WHEN_ADDED`).
@@ -646,6 +658,11 @@ const WHEN_ADDED: &[(i32, &str)] = &[
         EDIT_MARKS_FROM,
         "UPDATE files SET sidecar_hash = NULL WHERE sidecar IS NOT NULL
              AND (edited <> 0 OR id IN (SELECT file FROM versions));",
+    ),
+    (
+        TAKING_FROM,
+        "UPDATE files SET exif_unread = 1;
+         UPDATE files SET style_read = 0 WHERE lower(name) LIKE '%.raf';",
     ),
     (RIGHTS_FROM, "UPDATE files SET exif_unread = 1;"),
 ];
@@ -684,6 +701,13 @@ const COLUMNS_ADDED: &[(i32, &str, &str, &str)] = &[
         "edit_marks",
         "INTEGER NOT NULL DEFAULT 0",
     ),
+    (TAKING_FROM, "files", "style_settings", "TEXT"),
+    (TAKING_FROM, "files", "exposure_bias", "REAL"),
+    (TAKING_FROM, "files", "program", "INTEGER"),
+    (TAKING_FROM, "files", "metering", "INTEGER"),
+    (TAKING_FROM, "files", "flash", "INTEGER"),
+    (TAKING_FROM, "files", "white_balance", "INTEGER"),
+    (TAKING_FROM, "files", "light_source", "INTEGER"),
     (RIGHTS_FROM, "files", "artist", "TEXT"),
     (RIGHTS_FROM, "files", "copyright", "TEXT"),
 ];
@@ -913,6 +937,13 @@ CREATE TABLE IF NOT EXISTS files (
     sidecar_size  INTEGER,
     sidecar_unsure INTEGER,
     edit_marks    INTEGER NOT NULL DEFAULT 0,
+    style_settings TEXT,
+    exposure_bias REAL,
+    program       INTEGER,
+    metering      INTEGER,
+    flash         INTEGER,
+    white_balance INTEGER,
+    light_source  INTEGER,
     artist        TEXT,
     copyright     TEXT
 );
@@ -1011,7 +1042,9 @@ const COLUMNS: &str = "files.id, files.path, files.size, files.mtime, files.hash
     files.maker, files.style, files.style_fixed, files.peripheral, files.edited, \
     files.turns, files.exported, files.mosaic, files.taken_at, files.shift, files.focus, \
     files.camera_frame, files.lift, files.own_render, files.style_recipe, files.bracket, \
-    files.shot, files.gps_lat, files.gps_lon, files.gps_alt, files.artist, files.copyright";
+    files.shot, files.gps_lat, files.gps_lon, files.gps_alt, files.style_settings, \
+    files.exposure_bias, files.program, files.metering, files.flash, files.white_balance, \
+    files.light_source, files.artist, files.copyright";
 
 /// The columns [`RowMeta`] is read from, in the order `row_meta`
 /// reads them, after the path.
@@ -1179,6 +1212,8 @@ pub struct Exif {
     pub aperture: Option<f64>,
     /// Seconds.
     pub shutter: Option<f64>,
+    /// How the camera was set to take it, beyond the exposure.
+    pub taking: Taking,
     /// `YYYY-MM-DD HH:MM:SS`, as far as the file said; lexically
     /// ordered. The camera's own time, never moved by a shift: a list
     /// and the date filter read [`Entry::taken_at`] and
@@ -1297,6 +1332,9 @@ pub struct StyleTags {
     /// DR100 (`CameraStyle::recipe`), `None` for neutral frames,
     /// DR > 100%, D-Range Priority, and other makers.
     pub recipe: Option<String>,
+    /// What was set on top of the style, in words to show
+    /// (`CameraStyle::settings`).
+    pub settings: Option<String>,
     /// The frame's place in a sequence the camera shot, a bracket's
     /// shot: read from the maker note with the style.
     pub sequence: Option<greycard_core::decode::Sequence>,
@@ -1316,6 +1354,7 @@ impl StyleTags {
             peripheral: style.peripheral_correction,
             camera_frame,
             recipe: style.recipe.clone(),
+            settings: style.settings.clone(),
             sequence,
         }
     }
@@ -1397,6 +1436,7 @@ impl Exif {
             focal: probe.focal_length,
             aperture: probe.fnumber,
             shutter: probe.exposure_time,
+            taking: probe.taking,
             taken: probe.taken.as_deref().and_then(normalize_taken),
             style: StyleTags::default(),
             mosaic: None,
@@ -3867,6 +3907,14 @@ fn entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<Entry> {
             focal: row.get(10)?,
             aperture: row.get(11)?,
             shutter: row.get(12)?,
+            taking: Taking {
+                bias: row.get(42)?,
+                program: row.get(43)?,
+                metering: row.get(44)?,
+                flash: row.get(45)?,
+                white_balance: row.get(46)?,
+                light_source: row.get(47)?,
+            },
             taken: row.get(13)?,
             style: StyleTags {
                 maker: row.get(21)?,
@@ -3875,6 +3923,7 @@ fn entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<Entry> {
                 peripheral: row.get::<_, Option<i64>>(24)?.map(|v| v != 0),
                 camera_frame: camera_frame_of_column(row.get(32)?),
                 recipe: row.get(35)?,
+                settings: row.get(41)?,
                 sequence: sequence_of_columns(row.get(36)?, row.get(37)?),
             },
             mosaic: row
@@ -3889,8 +3938,8 @@ fn entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<Entry> {
                 own_render: row.get::<_, i64>(34)? != 0,
             },
             gps: gps_of_columns(row.get(38)?, row.get(39)?, row.get(40)?),
-            artist: row.get(41)?,
-            copyright: row.get(42)?,
+            artist: row.get(48)?,
+            copyright: row.get(49)?,
         },
         meta,
         sidecar: row

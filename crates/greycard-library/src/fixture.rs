@@ -70,6 +70,25 @@ pub fn write_frame_by(path: &Path, frame: &Frame<'_>, seed: u16, artist: &str, c
     write_frame_with(path, frame, 4, 3, &data, camera);
 }
 
+/// [`write_frame`] whose camera was set to aperture priority, pattern
+/// metering, -0.7 EV, and a daylight white balance, its flash off.
+pub fn write_frame_set(path: &Path, frame: &Frame<'_>, seed: u16) {
+    let data: Vec<u16> = (0..36).map(|i| (i as u16).wrapping_add(seed)).collect();
+    let camera = Camera {
+        set: RawExif {
+            exposure_bias: Some(rawler::formats::tiff::SRational::new(-67, 100)),
+            exposure_program: Some(3),
+            metering_mode: Some(5),
+            flash: Some(16),
+            white_balance: Some(1),
+            light_source: Some(1),
+            ..RawExif::default()
+        },
+        ..Camera::default()
+    };
+    write_frame_with(path, frame, 4, 3, &data, camera);
+}
+
 fn write_frame_of_with_subseconds(
     path: &Path,
     frame: &Frame<'_>,
@@ -95,6 +114,8 @@ struct Camera<'a> {
     /// The name and the notice set in it.
     artist: Option<&'a str>,
     copyright: Option<&'a str>,
+    /// How it was set, the other tags of its EXIF.
+    set: RawExif,
 }
 
 fn write_frame_with(
@@ -110,6 +131,7 @@ fn write_frame_with(
         gps,
         artist,
         copyright,
+        set,
     } = camera;
     let metadata = RawMetadata {
         exif: RawExif {
@@ -123,7 +145,7 @@ fn write_frame_with(
             gps,
             artist: artist.map(str::to_string),
             copyright: copyright.map(str::to_string),
-            ..RawExif::default()
+            ..set
         },
         model: frame.model.into(),
         make: frame.make.into(),
