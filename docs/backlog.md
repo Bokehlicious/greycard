@@ -2344,6 +2344,10 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       audit, 2026-12-22)
 - [ ] Read 2026-12-22, not reproduced: on unified memory, a removal's
       models stay held after the run
+- [ ] A changed thumbnail cache cap holds the caps lock through the
+      eviction (`panel/prefs.rs`, the cap copied out first would not);
+      a reader of the caps on the window's thread would wait on it
+      (found reviewing PR 864)
 
 ### Platforms, packaging, and code health
 
