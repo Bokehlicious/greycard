@@ -187,8 +187,10 @@ You cull in Library's **Loupe**, one frame large, and in **Compare**,
 two or four side by side. From the grid, double-click a frame or
 press **E** or **Enter** for the Loupe, and
 **C** for Compare. On the camera's JPEG, moving from frame to frame
-is instant: nothing is developed. A frame you have edited shows its
-edit instead, as it does in the grid.
+is instant: nothing is developed, and a frame you have edited shows
+the camera's picture too, though the grid and the filmstrip show its
+edit. To see your edits here, set **Picture** to **Developed**
+([The picture](#the-picture)).
 
 A switch at the end of Library's toolbar chooses between its views,
 **Grid**, **Loupe**, and **Compare**, with **Lightbox** after them.

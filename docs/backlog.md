@@ -2097,10 +2097,6 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] Once a damaged list of the library's folders is replaced by a
       saved one with only some folders put back, a prune protects only
       those
-- [ ] The guide says an edited frame shows its edit in the Loupe
-      (culling.md, Culling mode; library.md, Thumbnails show the
-      edit) without saying Picture is on Camera JPEG by default; the
-      reporter was told it would be corrected (issue 933)
 
 ### Merge: HDR, panorama, and focus stacks
 
