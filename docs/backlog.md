@@ -2348,6 +2348,12 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       eviction (`panel/prefs.rs`, the cap copied out first would not);
       a reader of the caps on the window's thread would wait on it
       (found reviewing PR 864)
+- [ ] A GPU op that runs out of memory outright (demosaic, lens blur,
+      sharpen) tries again without letting the kept models go first
+      (performance audit, 2026-12-24)
+- [ ] A bench process crashes at its exit, its test passed, once a
+      model has run on the GPU; seen twice, not looked into
+      (performance audit, 2026-12-24)
 
 ### Platforms, packaging, and code health
 
