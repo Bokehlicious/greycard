@@ -20,6 +20,7 @@ design note behind it.
 ### Library
 
 - Opening several photos from the desktop is faster when camera JPEGs and raws share a folder. Thanks to @tahabakhit (PR 872, [§1036](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1036-finding-the-raws-of-a-selection.md))!
+- Importing a large Lightroom catalog from the window takes about a third of the time on a local disk ([§1040](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1040-a-catalogs-sidecars-sixteen-at-once.md)).
 
 ### Export
 

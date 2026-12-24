@@ -3594,7 +3594,7 @@ pub(crate) fn read(path: &Path) -> Result<Catalog, ImportError> {
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<Result<_, _>>()?;
     type Develop = (Option<String>, Option<String>, Option<f64>);
-    let develop: HashMap<i64, Develop> = db
+    let mut develop: HashMap<i64, Develop> = db
         .prepare(
             "SELECT image, text, processVersion, hasDevelopAdjustmentsEx \
              FROM Adobe_imageDevelopSettings",
@@ -3706,7 +3706,8 @@ pub(crate) fn read(path: &Path) -> Result<Catalog, ImportError> {
         meta.set_keywords(tags.remove(&id).unwrap_or_default());
         meta.set_title(titles.get(&id).map_or("", String::as_str));
         meta.set_caption(captions.get(&id).map_or("", String::as_str));
-        let (develop_text, process, adjusted) = develop.get(&id).cloned().unwrap_or_default();
+        // Taken, not copied: the settings are most of a catalog's bytes.
+        let (develop_text, process, adjusted) = develop.remove(&id).unwrap_or_default();
         let shape = Shape {
             // The focal length a tilt goes by, none with no packet.
             focal35: focals.get(&id).and_then(|&(raw, picture)| {

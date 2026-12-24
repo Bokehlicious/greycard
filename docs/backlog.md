@@ -1867,6 +1867,11 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] X-Trans still skips the CA's color guard when its second pass is refused, and still falls back to the polynomial where no lens fits, which can run to the limit (§1039)
 - [ ] The Bayer lens fit holds a one-pixel-sharp synthetic frame to 0.3 px where the polynomial held 0.15; 3x3 medians on the votes fixed it and hurt real raws (§1039)
 
+- [ ] The command's Lightroom import writes four sidecars at once everywhere: give it the window's sixteen on local disks (the mount check is in greycard-ui) (§1040)
+- [ ] The Lightroom import reads one raw at a time: try several on local disks, which wants a spinning disk to test on and more memory (§1040)
+- [ ] Sixteen sidecars at once is timed on NVMe only: time a spinning disk, a USB disk, and an SD card; the mount check's macOS and Windows sides are type-checked only (§1040)
+- [ ] A 64 MB write-ahead log for the index pass: about 20% quicker at 50,000 files, with a third less written (§1040)
+
 ### Merge: HDR, panorama, and focus stacks
 
 - [ ] A panorama's cylinder axis is chosen from two span measures 5 degrees apart: a hand-held portrait
