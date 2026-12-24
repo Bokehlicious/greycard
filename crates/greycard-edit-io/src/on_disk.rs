@@ -700,7 +700,7 @@ pub fn starting_of(probe: Option<&greycard_core::decode::Probe>) -> (Edit, Optio
 }
 
 /// Whether a raw's sidecar has nothing in it that a develop put
-/// there: the edit is the default, and there is no history and no
+/// there: the edit is the frame's start, and there is no history and no
 /// snapshot behind it. A file rated but never developed has a
 /// sidecar, and that is not the same as having been developed —
 /// its learned blend is still waiting for its ISO.
@@ -713,15 +713,14 @@ pub fn never_developed(sidecar: &Sidecar) -> bool {
 /// for its ISO on its own; one made from an edited version, or edited
 /// since, is not.
 ///
-/// A raw's default is any of [`Edit::raw_defaults`]: one with the
-/// lens section off is how a fresh edit starts with lens corrections
-/// off for new edits.
+/// Whatever the start holds (the lens section off, a default preset): a
+/// line with no state is at it by definition, so its blend alone says
+/// whether the seed landed. Asked of a raw's line; a picture's waits
+/// for no seed, and its caller knows it for a picture.
 pub fn line_never_developed(line: &Line) -> bool {
     // No state recorded (§724), and its start not seeded yet.
     !line.recorded()
-        && Edit::raw_defaults()
-            .iter()
-            .any(|d| line.current().develops_as(d))
+        && line.current().noise.learned_strength == Edit::default().noise.learned_strength
 }
 
 /// A sidecar read with no window holding the frame (`Sidecar::from_json`,

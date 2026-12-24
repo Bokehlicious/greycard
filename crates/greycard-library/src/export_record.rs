@@ -328,7 +328,7 @@ mod tests {
         let mut sidecar = Sidecar::default();
         assert!(take_seed(&mut sidecar, raw, None, &rendered));
         assert_eq!(*sidecar.current(), rendered);
-        assert!(crate::is_default_edit(sidecar.current(), raw, None));
+        assert!(crate::is_untouched(sidecar.current(), None, raw, None));
         assert!(!crate::develop_marks(&sidecar, raw, None).0);
         let mut moved = rendered.clone();
         moved.light.exposure = 0.3;
@@ -349,7 +349,7 @@ mod tests {
         let raw = dir.join("IMG_0000.CR3");
         std::fs::write(&raw, b"not a raw").unwrap();
         let path = Sidecar::path_for(&raw);
-        let newer = r#"{"floors": {"read": 10, "write": 37}, "current": {"version": 37, "light": {"exposure": 0.5}}}"#;
+        let newer = r#"{"floors": {"read": 10, "write": 38}, "current": {"version": 38, "light": {"exposure": 0.5}}}"#;
         std::fs::write(&path, newer).unwrap();
         let shown = Sidecar::load_as_file(&raw)
             .unwrap()

@@ -1265,11 +1265,13 @@ impl Reducer {
         // The frame's own line: a version gone from the sidecar since
         // the frame was listed (deleted, or taken out by a join) has no
         // edit to make pictures of.
+        let start = sidecar.noted_start(frame.version()).cloned();
         let Some(mut line) = sidecar.line_mut(frame.version()) else {
             edited.reset(frame, Some(&hash));
             return Err(Why::Failed("no such version in its sidecar".into()));
         };
         let line = std::mem::take(&mut *line);
+        let start = start.as_ref();
         // A state whose masks wait where they were placed under another
         // turn is not the picture (§724): nothing is made of it.
         if line.ready().is_none() {
@@ -1283,7 +1285,7 @@ impl Reducer {
         // that is what is made.
         let iso = edited.iso_of(frame);
         let key = edited.key_of(path, line.current());
-        let edited_line = crate::edited_pictures::is_edited(path, line.current(), iso);
+        let edited_line = crate::edited_pictures::is_edited(path, line.current(), start, iso);
         if key != held && !edited_line && tile.is_some() {
             // A tile with no edit, its default's key moved since it was
             // asked (a lens database read meanwhile): made under the new.

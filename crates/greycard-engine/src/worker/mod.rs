@@ -283,6 +283,10 @@ pub enum Job {
         /// The frame's ISO from its row, which the learned blend is
         /// judged against in saying whether this is an edit at all.
         iso: crate::edited_pictures::Iso,
+        /// The start the frame's line noted (`Sidecar::noted_start`),
+        /// which it is judged against with it; none for one begun at
+        /// what a frame starts from with no default preset.
+        start: Option<Box<Edit>>,
     },
     /// Make the learned masks' rasters of a frame under its line's edit
     /// and put them in the mask cache, so the reduced develop of its
@@ -1237,6 +1241,7 @@ struct Keep {
     edit: Edit,
     turn: u8,
     iso: crate::edited_pictures::Iso,
+    start: Option<Box<Edit>>,
 }
 
 /// The develop the viewport shows, as a texture the engine's GPU ops

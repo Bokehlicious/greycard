@@ -423,6 +423,27 @@ impl Edit {
         ]
     }
 
+    /// Whether this is what this build starts a frame at with no default
+    /// preset, but for the learned blend its ISO seeds: a raw's default,
+    /// its lens section on or off, or a picture's.
+    pub(crate) fn is_plain_start(&self) -> bool {
+        [
+            Self::default(),
+            Self::raw_without_lens(),
+            Self::for_picture(),
+        ]
+        .iter()
+        .any(|d| self.develops_but_blend(d))
+    }
+
+    /// [`Edit::develops_as`], the learned denoiser's blend left out: what
+    /// an open seeds from a frame's ISO is no develop.
+    pub fn develops_but_blend(&self, other: &Edit) -> bool {
+        let mut same = self.clone();
+        same.noise.learned_strength = other.noise.learned_strength;
+        same.develops_as(other)
+    }
+
     /// `self` as each build started a new edit: at this build's start;
     /// at the profiled Strength a state that leaves it out reads as
     /// ([`Edit::with_strength_left_out`]), as builds that started at

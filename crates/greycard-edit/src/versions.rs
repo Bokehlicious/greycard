@@ -219,6 +219,23 @@ impl Sidecar {
         }
     }
 
+    /// The start of version `v`'s line (the file's own for `None`) where
+    /// it is one of a default preset's: the line's own
+    /// ([`Line::noted_start`]), or, for a version copied from an edit,
+    /// whose first state is no start, the one the file's own line
+    /// noted. None for a line judged by what a frame starts from with no
+    /// setting behind it, and for a version the sidecar does not have.
+    pub fn noted_start(&self, v: Option<&str>) -> Option<&Edit> {
+        let line = self.line(v)?;
+        if let Some(start) = line.noted_start() {
+            return Some(start);
+        }
+        let plain = line.state(0).is_some_and(Edit::is_plain_start);
+        (v.is_some() && !plain && self.line.recorded)
+            .then(|| self.line.noted_start())
+            .flatten()
+    }
+
     /// [`fn@Self::line`], to change: shown under the sidecar's turn
     /// first ([`Self::show_if_stale`]), and recording under it
     /// ([`LineMut::record`]).

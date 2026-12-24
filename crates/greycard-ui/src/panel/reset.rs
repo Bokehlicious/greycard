@@ -20,9 +20,10 @@ use crate::{App, Shared, State};
 /// The words the step is recorded with, which its history row shows.
 pub(crate) const LABEL: &str = "Reset to original";
 
-/// The edit cell `c`'s line started from: its earliest state when that
-/// is the frame's default, which is what the history's Original row
-/// holds, seeded blend and all, a DNG's with the lift its start gives
+/// The edit cell `c`'s line started from: the start it noted, a default
+/// preset's sections in it (`Sidecar::noted_start`), or its earliest
+/// state when that is the frame's default; either is what the history's
+/// Original row holds, seeded blend and all, a DNG's with the lift its start gives
 /// it now when the state holds none (made before its own
 /// `BaselineExposure` gave one), so Reset takes the lift a version
 /// from the Original opens with. Only the lift: a phone file's own
@@ -43,8 +44,11 @@ pub(crate) fn original_of(st: &State, c: usize) -> Option<Edit> {
             .unwrap_or_else(|| greycard_edit_io::on_disk::frame_start(path))
     };
     let first = line.state(0)?;
-    if greycard_library::is_default_edit(first, path, iso) {
-        let mut first = first.clone();
+    let noted = st
+        .sidecar_at(c)
+        .and_then(|s| s.noted_start(st.version_of(c)));
+    if noted.is_some() || greycard_library::is_untouched(first, None, path, iso) {
+        let mut first = noted.unwrap_or(first).clone();
         // Only a DNG's start moved under a line made before: a native
         // raw's first state holds its start as it was, and its head is
         // not read on each look at the history.

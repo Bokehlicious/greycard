@@ -635,7 +635,8 @@ pub(super) fn read_first(n: &Neighbor, peeks: &mut Peeks, asked: &dyn Fn() -> bo
     let ready = Neighbor {
         edit: line.current().clone(),
         turn: sidecar.turn,
-        seed_blend: greycard_edit_io::on_disk::line_never_developed(line),
+        seed_blend: greycard_edit_io::on_disk::line_never_developed(line)
+            && !greycard_core::picture::is_picture_path(&n.path),
         read_first: None,
         ..n.clone()
     };
@@ -1978,6 +1979,7 @@ mod tests {
             edit: Edit::default(),
             turn: 0,
             iso: None,
+            start: None,
         };
         let mut q = Queue::default();
         assert_eq!(

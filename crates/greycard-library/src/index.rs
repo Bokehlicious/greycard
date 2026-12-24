@@ -5261,7 +5261,7 @@ fn summary_of(
         greycard_edit_io::xmp::inside_over_ours(&mut sidecar, took, camera);
     }
     // The blend is judged at the write, where the row's ISO is.
-    let edited = p.stepped || p.unreadable || !crate::is_default_edit(sidecar.current(), raw, None);
+    let edited = p.stepped || p.unreadable || crate::is_developed(&sidecar, None, raw, None);
     // The key is of any edit in the file, so a frame counted as edited
     // at the write (by its blend) has one too; a develop with no edit
     // to read gets the mark that says so.
@@ -5313,9 +5313,9 @@ fn summary_of(
             }
             let edited = v.stepped
                 || v.unreadable
-                || v.current
-                    .as_ref()
-                    .is_some_and(|c| !crate::is_default_edit(c, raw, None));
+                || v.current.as_ref().is_some_and(|c| {
+                    !crate::is_untouched(c, sidecar.noted_start(Some(&v.id)), raw, None)
+                });
             VersionSummary {
                 develop_key: match &v.current {
                     Some(c) => Some(greycard_edit::key::decode_key(
@@ -14192,7 +14192,7 @@ pub(crate) mod tests {
         assert_eq!(crate::develop_marks(&back, &edited, None), (true, false));
         // A raw holding a picture's old default is edited: the rule is
         // a picture's.
-        assert!(!crate::is_default_edit(&old, &dir.join("IMG.CR3"), None));
+        assert!(!crate::is_untouched(&old, None, &dir.join("IMG.CR3"), None));
         greycard_core::testing::remove_dir_retry(&dir);
     }
 

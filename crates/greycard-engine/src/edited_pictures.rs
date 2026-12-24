@@ -205,7 +205,7 @@ const THUMB_QUALITY: u8 = 90;
 
 /// A frame's ISO as the window has it from its row (`Some(None)`: the
 /// camera gave none; `None`: no row stood in for it), which the learned
-/// blend's seed is judged against (`greycard_library::is_default_edit`).
+/// blend's seed is judged against (`greycard_library::is_untouched`).
 pub type Iso = Option<Option<u32>>;
 
 /// What is known of a frame the window holds as edited.
@@ -1638,7 +1638,12 @@ fn read_key(frame: &Key, iso: Iso, key_of: impl Fn(&Edit) -> u64) -> Read {
     let Some(line) = sidecar.line(frame.version()) else {
         return Read::Default;
     };
-    if !is_edited(path, line.current(), iso) {
+    if !is_edited(
+        path,
+        line.current(),
+        sidecar.noted_start(frame.version()),
+        iso,
+    ) {
         return Read::Default;
     }
     Read::Key(key_of(line.current()))
@@ -1678,11 +1683,13 @@ pub fn read_line(
 
 /// Whether `edit` is an edit of the frame at `path`, by the rule the
 /// cell's edited mark and the index's `edited` go by
-/// (`greycard_library::is_default_edit`), the learned blend judged
-/// against `iso`: a frame only opened, or reset to its original, shows
+/// (`greycard_library::is_untouched`): away from `start`, the one its
+/// line noted (`Sidecar::noted_start`), or with none from what a frame
+/// starts at with no default preset, the learned blend judged against
+/// `iso`: a frame only opened, or reset to its original, shows
 /// the camera's JPEG.
-pub fn is_edited(path: &Path, edit: &Edit, iso: Iso) -> bool {
-    !greycard_library::is_default_edit(edit, path, iso)
+pub fn is_edited(path: &Path, edit: &Edit, start: Option<&Edit>, iso: Iso) -> bool {
+    !greycard_library::is_untouched(edit, start, path, iso)
 }
 
 /// A job for the keeping thread.
@@ -3147,6 +3154,7 @@ pub mod tests {
             edit: edit.clone(),
             turn: 0,
             iso: None,
+            start: None,
         };
         worker.send(open(1));
         assert!(matches!(next(), Heard::Developed));

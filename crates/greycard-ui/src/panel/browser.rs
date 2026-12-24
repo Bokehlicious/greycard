@@ -554,7 +554,7 @@ pub(crate) fn thumb_for(path: &Path, meta: &Meta, marks: (bool, bool)) -> Thumb 
 
 /// Whether cell `c` shows as edited and as exported: what its own line
 /// of the sidecar says once the window holds it, and what its row said
-/// of it while the row stands in (`greycard_library::line_marks`, the
+/// of it while the row stands in (`greycard_library::version_marks`, the
 /// rule the index applies to each line).
 pub(crate) fn frame_marks(st: &State, c: usize) -> (bool, bool) {
     let Some(cell) = st.cell(c) else {
@@ -567,9 +567,9 @@ pub(crate) fn frame_marks(st: &State, c: usize) -> (bool, bool) {
         st.files.get(cell.file),
     ) {
         (Some(r), _, _) if !r.read => r.marks(version),
-        (r, Some(s), Some(f)) => s.line(version).map_or((false, false), |line| {
-            greycard_library::line_marks(line, f, r.and_then(|r| r.iso))
-        }),
+        (r, Some(s), Some(f)) => {
+            greycard_library::version_marks(s, version, f, r.and_then(|r| r.iso))
+        }
         _ => (false, false),
     }
 }

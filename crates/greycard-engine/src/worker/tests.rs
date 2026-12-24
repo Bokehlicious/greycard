@@ -10646,6 +10646,7 @@ fn a_save_of_the_open_frame_waits_for_quiet_and_others_pass_it() {
         edit: Edit::default(),
         turn: 0,
         iso: None,
+        start: None,
     };
     let mut q = Queue::default();
     assert_eq!(next(&q, &edited), Err(None), "none waits");
@@ -10694,6 +10695,7 @@ fn the_read_first_asks_whether_anything_is_queued() {
         edit: Edit::default(),
         turn: 0,
         iso: None,
+        start: None,
     });
     assert!(asked(&q, true, !q.keeps.is_empty()), "a save");
     q.keeps.clear();
@@ -12312,6 +12314,7 @@ fn a_save_s_pictures_wait_for_the_window_to_rest() {
             edit: brighter.clone(),
             turn: 0,
             iso: None,
+            start: None,
         });
         let gap = keep_moving(&rig.worker, quiet * 10, quiet / 6);
         let heard: Vec<PathBuf> = rig

@@ -1059,6 +1059,7 @@ pub(super) fn run(
             edit,
             turn,
             iso,
+            start,
         } = job
         {
             let hand = InHand {
@@ -1074,6 +1075,7 @@ pub(super) fn run(
                 edit,
                 turn,
                 iso,
+                start,
             };
             let held = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 keep_open(

@@ -104,11 +104,13 @@ fn state_name(sidecar: &greycard_edit::Line, i: usize) -> String {
         // A fresh raw's learned-denoiser blend starts from its ISO
         // (`Noise::blend_for_iso`), not the plain default, so that
         // field alone is left out of the comparison; its lens section
-        // starts as the setting for new edits said.
+        // starts as the setting for new edits said. A start with a
+        // default preset in it is the one its line noted.
         None if {
-            let mut plain = state.clone();
-            plain.noise.learned_strength = Edit::default().noise.learned_strength;
-            Edit::raw_defaults().iter().any(|d| plain.develops_as(d))
+            i == 0 && sidecar.noted_start().is_some()
+                || Edit::raw_defaults()
+                    .iter()
+                    .any(|d| state.develops_but_blend(d))
                 || Edit::picture_defaults()
                     .iter()
                     .any(|d| state.develops_as(d))

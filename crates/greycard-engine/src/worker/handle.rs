@@ -642,6 +642,7 @@ impl Worker {
                 edit,
                 turn,
                 iso,
+                start,
             } => {
                 q.keeps
                     .retain(|k| !matches!(k, Job::Keep { frame: f, .. } if *f == frame));
@@ -650,6 +651,7 @@ impl Worker {
                     edit,
                     turn,
                     iso,
+                    start,
                 });
             }
             job => {

@@ -595,6 +595,14 @@ pub struct Line {
     /// a state is one placed by hand. Written as `sources`, left out
     /// when there are none, and read loosely.
     pub(crate) sources: Sources,
+    /// The id of the state that is the frame's start, where that start
+    /// is not one a frame has with no setting behind it (a default
+    /// preset): what a frame's edited mark and its Reset go by
+    /// ([`Self::noted_start`]). Made with the root ([`Self::record_root`]).
+    /// Written as `start`, left out when none, and read loosely. An id
+    /// and not a switch, so a join that puts another copy's first state
+    /// in its place does not take that one for the start.
+    pub(crate) start_id: Option<String>,
     /// How many of the file's states could not be read (§724): a
     /// later build's difference this reader does not wholly understand,
     /// or one whose base is gone. Not written; while there are any, the
@@ -848,6 +856,8 @@ struct LineIn {
     cleared: BTreeMap<String, u64>,
     #[serde(deserialize_with = "meta::loose")]
     sources: Sources,
+    #[serde(rename = "start", deserialize_with = "meta::loose")]
+    start_id: Option<String>,
     #[serde(rename = "#unread")]
     unread: usize,
 }
@@ -876,6 +886,7 @@ impl From<LineIn> for Line {
             snapshots_removed,
             cleared,
             mut sources,
+            start_id,
             unread,
         } = read;
         // An offset too large for an f32 reads as infinite, which writes
@@ -924,6 +935,7 @@ impl From<LineIn> for Line {
             recorded,
             seeded: false,
             sources,
+            start_id: start_id.filter(|_| recorded),
             unread,
         };
         line.parents_read_at_nine();
@@ -975,6 +987,8 @@ pub(crate) struct LineOut<'a> {
     pub(crate) cleared: Option<&'a BTreeMap<String, u64>>,
     #[serde(skip_serializing_if = "Sources::is_empty")]
     pub(crate) sources: &'a Sources,
+    #[serde(rename = "start", skip_serializing_if = "Option::is_none")]
+    pub(crate) start_id: Option<&'a str>,
 }
 
 impl Serialize for Line {
@@ -1006,6 +1020,7 @@ impl Serialize for Line {
             snapshots_removed: &self.snapshots_removed,
             cleared: Some(&self.cleared).filter(|c| recorded && !c.is_empty()),
             sources: &self.sources,
+            start_id: self.start_id.as_deref().filter(|_| recorded),
         }
         .serialize(serializer)
     }
@@ -1039,10 +1054,12 @@ impl PartialEq for Line {
             recorded,
             seeded: _,
             sources,
+            start_id,
             unread: _,
         } = self;
         *recorded == other.recorded
             && *sources == other.sources
+            && *start_id == other.start_id
             && current_written.same(current, &other.current_written, &other.current)
             && *current_order == other.current_order
             && *current_label == other.current_label
@@ -1896,6 +1913,7 @@ impl Line {
             }
             start.noise.learned_strength = self.current.noise.learned_strength;
             self.recorded = false;
+            self.start_id = None;
             self.current_id = None;
             self.current_parent = None;
             // Nor its id, when it moved, or what it undid, which such a
@@ -1980,7 +1998,9 @@ impl Line {
     /// The start recorded whole as the line's root, when there is no
     /// state yet (§724): what a step, an export record, or a snapshot
     /// does first. Its id is made from it as written,
-    /// after no state.
+    /// after no state. A start no frame has of itself (one with a
+    /// default preset in it) is noted as the start beside it, so the
+    /// line still knows it once the setting has moved on.
     pub(crate) fn record_root(&mut self) {
         if self.recorded {
             return;
@@ -1992,6 +2012,45 @@ impl Line {
             &self.current_written.edit(&self.current),
             self.current_label.as_deref(),
         ));
+        self.start_id = self
+            .current_id
+            .clone()
+            .filter(|_| !self.current.is_plain_start());
+    }
+
+    /// The frame's start, where this line knows it: the start itself of
+    /// a line nobody developed, or the first state of one recorded over
+    /// a start noted as such ([`Self::start_id`]). None for a line begun
+    /// at what a frame starts from with no default preset
+    /// ([`Edit::raw_defaults`], [`Edit::picture_defaults`]), and for one
+    /// whose first state is no start (a version's copy, a join's). A raw
+    /// begun at exactly a picture's start is told by that state itself:
+    /// a picture's line, which has it too, is never asked
+    /// (`greycard_library::is_untouched`).
+    pub fn noted_start(&self) -> Option<&Edit> {
+        if !self.recorded {
+            return Some(&self.current);
+        }
+        let (first, id) = match self.history.first() {
+            Some(s) => (&s.edit, s.id.as_deref()),
+            None => (&self.current, self.current_id.as_deref()),
+        };
+        let noted = self.start_id.is_some() && self.start_id.as_deref() == id;
+        (noted || first.develops_but_blend(&Edit::for_picture())).then_some(first)
+    }
+
+    /// `start_id` as a join of `a` and `b` leaves it: the one either
+    /// noted, when it is the first state of this line, the join.
+    pub(crate) fn join_start(&mut self, a: &Line, b: &Line) {
+        let first = match self.history.first() {
+            Some(s) => s.id.as_deref(),
+            None => self.current_id.as_deref(),
+        };
+        self.start_id = [a, b]
+            .into_iter()
+            .filter_map(|l| l.start_id.as_deref())
+            .find(|id| Some(*id) == first)
+            .map(str::to_string);
     }
 
     /// Whether a build before version 10 wrote this line's one state as
@@ -3497,6 +3556,10 @@ impl Line {
                 &mut s.id,
                 &mut s.parent,
             );
+        }
+        // A start that named the look is the start still.
+        if let Some(new) = self.start_id.as_ref().and_then(|id| moved.get(id)) {
+            self.start_id = Some(new.clone());
         }
         renamed
     }

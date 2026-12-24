@@ -26,7 +26,7 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 
 use super::*;
-use crate::levels::{FILE_LEVELS, KNOWN, POSITION_LEVEL};
+use crate::levels::{FILE_LEVELS, KNOWN, POSITION_LEVEL, START_LEVEL};
 use crate::line::{HeadAt, LineOut, Snapshot, SnapshotOut, Step, StepOut};
 use crate::meta::{Flag, Label, Laid, Set, Times};
 use crate::sync::Revision;
@@ -118,6 +118,7 @@ fn census() -> Vec<(&'static str, &'static str)> {
         snapshots_removed,
         cleared,
         sources,
+        start_id as "start",
     }));
     all.extend(fields!("Step", StepOut<'_> {
         step,
@@ -185,6 +186,7 @@ fn census() -> Vec<(&'static str, &'static str)> {
         snapshots_removed,
         cleared,
         sources,
+        start_id as "start",
     } never {
         current_written,
         redo,
@@ -462,6 +464,9 @@ const LATER: &[(&str, &str, Since)] = &[
              is undone, nothing typed is lost",
         ),
     ),
+    // 0.15.0: the state a default preset started the line at: what the
+    // edited mark and Reset go by, and in no other file.
+    ("Line", "start", Since::Level(START_LEVEL)),
     // 0.14.0: an export's proofs.
     ("Exported", "fingerprint", Since::Dropped(PROOF)),
     ("Exported", "bytes", Since::Dropped(PROOF)),
@@ -582,6 +587,7 @@ fn full() -> Value {
                        "edit": {"version": 10}}],
         "snapshots_removed": {"t": 9},
         "cleared": {"y": 9},
+        "start": "a",
         "sources": {"k": [0.1, 0.2]},
         "meta": {"rating": 3, "flag": "pick", "label": "red", "keywords": ["k"],
                  "title": "T", "caption": "C", "sublocation": "Bryggen", "city": "Bergen",
@@ -720,8 +726,9 @@ fn the_full_sidecar_is_written_at_its_fields_highest_level() {
 }
 
 /// Where a type with a field at a level sits in the file, for
-/// [`each_later_field_alone_raises_its_level`].
-const PLACES: &[(&str, &str)] = &[("Meta", "meta"), ("Times", "meta_at")];
+/// [`each_later_field_alone_raises_its_level`]; the file's own line is
+/// the top of it, "".
+const PLACES: &[(&str, &str)] = &[("Meta", "meta"), ("Times", "meta_at"), ("Line", "")];
 
 /// Each field [`LATER`] gives a level, set alone on a sidecar that holds
 /// nothing else (a time alone too), with a state and without, is written
@@ -739,17 +746,28 @@ fn each_later_field_alone_raises_its_level() {
             .unwrap_or_else(|| panic!("{t}.{k}: say where {t} sits in PLACES"))
             .1;
         for recorded in [false, true] {
+            // A line with no state holds nothing of its own.
+            if *t == "Line" && !recorded {
+                continue;
+            }
             let mut plain = Sidecar::default();
             if recorded {
                 plain.record(crate::testing::exposed(0.5));
             }
             let mut v: Value = serde_json::from_str(&plain.to_json()).unwrap();
             assert_eq!(v["floors"]["write"], crate::VERSION, "{t}.{k}");
-            v[place] = serde_json::json!({ *k: full[place][*k].clone() });
+            let at = |v: &Value| match place {
+                "" => v[*k].clone(),
+                place => v[place][*k].clone(),
+            };
+            match place {
+                "" => v[*k] = at(&full),
+                place => v[place] = serde_json::json!({ *k: at(&full) }),
+            }
             let s = Sidecar::from_value(v, &Edit::default()).unwrap();
             assert_eq!(s.floors().write, *n, "{t}.{k}, recorded {recorded}");
             let back: Value = serde_json::from_str(&s.to_json()).unwrap();
-            assert_eq!(back[place][*k], full[place][*k], "{t}.{k}");
+            assert_eq!(at(&back), at(&full), "{t}.{k}");
         }
     }
 }

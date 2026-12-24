@@ -427,3 +427,110 @@ fn a_history_with_no_current_state_is_not_held() {
     assert_eq!(back.to_json(), written, "the round trip is stable");
     assert_eq!(back, s);
 }
+
+/// A start with a default preset in it: no start a frame has of itself.
+fn preset_start() -> Edit {
+    let mut e = Edit::default();
+    e.sharpen.iterations = 7;
+    e.light.tone.contrast = 0.3;
+    e
+}
+
+/// `edit` with its Exposure moved.
+fn exposed(edit: &Edit, stops: f32) -> Edit {
+    let mut e = edit.clone();
+    e.light.exposure = stops;
+    e
+}
+
+/// The first change records the whole start as the root and notes it as
+/// the start, across a write; the file then holds the start's level, so
+/// a build that would drop the note refuses to write it.
+#[test]
+fn a_preset_s_start_is_noted_with_the_first_change() {
+    let start = preset_start();
+    let mut s = Sidecar::starting_at(&start);
+    assert_eq!(s.noted_start(None), Some(&start), "nobody developed it");
+    assert!(!keys(&s).contains(&"start".to_string()));
+    s.line.seed(|e| e.noise.learned_strength = 0.4);
+    let seeded = s.current().clone();
+    assert!(s.record(exposed(&seeded, 1.0)));
+    assert_eq!(s.history[0].edit, seeded);
+    ids_hold(&s.line);
+    let file: serde_json::Value = serde_json::from_str(&s.to_json()).unwrap();
+    assert_eq!(file["start"].as_str(), s.history[0].id.as_deref());
+    assert_eq!(file["floors"]["write"], crate::levels::START_LEVEL);
+    // Read under another setting, it is what the file says.
+    let back = Sidecar::from_json(&s.to_json(), &Edit::default()).unwrap();
+    assert_eq!(back.line, s.line);
+    assert_eq!(back.noted_start(None), Some(&seeded));
+}
+
+/// A frame started with no default preset writes no note, and no level.
+#[test]
+fn a_plain_start_is_not_noted() {
+    let mut without = Edit::raw_without_lens();
+    without.noise.learned_strength = 0.4;
+    for start in [Edit::default(), without, Edit::for_picture()] {
+        let mut s = Sidecar::starting_at(&start);
+        assert!(s.record(exposed(&start, 1.0)));
+        assert_eq!(s.start_id, None);
+        assert!(!keys(&s).contains(&"start".to_string()));
+        assert_eq!(s.floors(), Floors::OURS);
+    }
+}
+
+/// A line whose first state is not the noted one knows no start.
+#[test]
+fn a_first_state_that_is_not_the_noted_one_is_no_start() {
+    let mut s = Sidecar::starting_at(&preset_start());
+    s.record(exposed(&preset_start(), 1.0));
+    assert!(s.line.noted_start().is_some());
+    s.line.start_id = Some("another".into());
+    assert_eq!(s.line.noted_start(), None);
+    s.line.start_id = None;
+    assert_eq!(s.line.noted_start(), None);
+}
+
+/// A join keeps the start either copy noted, from either side: an
+/// undeveloped copy met by a developed one, and two that both went on.
+#[test]
+fn a_join_keeps_the_noted_start() {
+    let at = |at: u64, host: &str| sync::Stamp {
+        at,
+        host: host.into(),
+    };
+    let start = preset_start();
+    let fresh = Sidecar::starting_at(&start);
+    let mut a = fresh.clone();
+    a.record(exposed(&start, 1.0));
+    a.advance(&at(10, "a"));
+    let mut b = Sidecar::from_json(&a.to_json(), &Edit::default()).unwrap();
+    b.record(exposed(&start, 2.0));
+    b.advance(&at(20, "b"));
+    a.record(exposed(&start, -1.0));
+    a.advance(&at(30, "a"));
+    let none = Sidecar::starting_at(&Edit::default());
+    for (x, y) in [(&a, &b), (&b, &a), (&a, &none), (&none, &a), (&fresh, &b)] {
+        let j = sync::join(x, y);
+        assert_eq!(j.noted_start(None), Some(&start));
+        assert!(j.line.recorded());
+    }
+}
+
+/// A version copied from the edit is judged by the start the file's own
+/// line noted; one from the Original by its own.
+#[test]
+fn a_version_goes_by_the_frame_s_start() {
+    let start = preset_start();
+    let mut s = Sidecar::starting_at(&start);
+    s.record(exposed(&start, 1.0));
+    let copy = s.new_version(None, None).unwrap();
+    assert_eq!(s.noted_start(Some(&copy)), Some(&start));
+    assert_eq!(s.noted_start(Some("none such")), None);
+    let fresh = s.new_version_from_original(start.clone(), None).unwrap();
+    assert_eq!(s.noted_start(Some(&fresh)), Some(&start));
+    let brighter = exposed(&start, 2.0);
+    s.line_mut(Some(&fresh)).unwrap().record(brighter);
+    assert_eq!(s.noted_start(Some(&fresh)), Some(&start));
+}

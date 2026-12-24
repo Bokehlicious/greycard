@@ -54,6 +54,10 @@ pub const PERSPECTIVE_STRENGTH_LEVEL: u32 = 34;
 pub const FILM_HALATION_LEVEL: u32 = 35;
 pub const FILM_GRAIN_LEVEL: u32 = 36;
 
+/// The file level a line's noted start holds ([`FILE_LEVELS`]): a named
+/// number, settled at landing.
+pub const START_LEVEL: u32 = 37;
+
 /// Every level, in order.
 pub const LEVELS: &[Level] = &[
     // 2026-11-27: a grain's Roughness away from its default. A build at
@@ -327,6 +331,15 @@ pub const FILE_LEVELS: &[FileLevel] = &[
         level: POSITION_LEVEL,
         name: "meta position",
         holds: |s| s.meta.position.is_some() || !s.meta_at.position.is_unset(),
+    },
+    // 2026-12-23: the state a line started at, where a default preset
+    // made it (`Line::start_id`). A build at 36 reads the line without
+    // it, would take the start for a develop, and would drop it on its
+    // next save. A frame started with no default preset holds none.
+    FileLevel {
+        level: START_LEVEL,
+        name: "line start",
+        holds: |s| s.lines().any(|l| l.recorded && l.start_id.is_some()),
     },
 ];
 
