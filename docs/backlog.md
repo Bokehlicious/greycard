@@ -30,10 +30,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       580): a tester's everyday look is Negative Film with five
       parameters moved, and fits no look of its own today (issue
       377). Shadow Correction Auto stays out of any fixed group
-- [ ] Lightroom creative profiles (`.xmp` looks) read with their table,
-      by a clean-room decoder from someone who has not read the DNG
-      SDK's source, each fact's source written down; until then `.cube`
-      is the way in (issue 334)
 - [ ] AgX's primaries opened up (the inset's and outset's rotation and
       attenuation, as darktable's primaries tab has): a few named
       starting points first, sliders only if they earn them; a frame
@@ -73,9 +69,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       the fitted looks' own brightness (the GFX's 0.16 most); the
       import's offset on unedited frames (now 0.62 stops apart, §342)
 - [ ] Idea: AI color grade matching to a reference
-- [ ] Calibration as Lightroom's: a hue and a saturation for each of
-      the camera's primaries and a shadow tint, before the develop's
-      color work, beside the camera profile (issue 131, 2026-11-11)
 - [ ] Fit this camera's look offered from the Library view too, using
       the default display curve when no photo is open (discussion 89,
       2026-12-16)
@@ -105,9 +98,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A denoiser for a linear (demosaiced) DNG: the learned one on
       RGB, or the profiled one measuring the file's own noise as the
       roadmap's JPEG and TIFF line does (issue 674)
-- [ ] A JPEG's lens found from its own tags and shown with its
-      corrections off, so an old camera's uncorrected JPEG is two
-      clicks from corrected, not a search (issue 343)
 - [ ] Monochrome sensors supported whole: the color tools out of the
       way on a monochrome file, a greyscale export with a grey
       profile, the DNG's vignette opcodes on one plane;
@@ -121,10 +111,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       the falloff out of the frames paired with it, or the cast
       alone; for a view camera's movements, which no lens profile
       knows (issue 462)
-- [ ] Fisheye lenses: today every fisheye in lensfun is left out,
-      since the distortion code assumes a rectilinear lens. First
-      their vignetting and chromatic aberration from the profile, the
-      projection left alone; then an optional straighten (issue 364)
 - [ ] A mix with the original for the profiled denoise, as the
       learned one's Luma and Chroma: weighed against a lower
       Strength, which keeps edges better at the same grain
@@ -132,8 +118,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       lens makes on a single frame and its merge alike (issue 355)
 - [ ] A setting for which lens source From the file prefers, lensfun
       or an LCP (issue 386)
-- [ ] A lens named by hand for a frame whose file names none, a
-      manual lens, written as the export's LensModel (issue 343)
 - [ ] The Library's Lens filter and `lens:` matching a lens set by
       hand in the edit, marked apart from the recorded one (issue
       604)
@@ -305,12 +289,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] Preflash and fog: a small even exposure before the picture, as
       expired film or a flashed print
 - [ ] Other film and paper profiles brought in by the user
-- [ ] Presets compared before applying: two or four applied side by
-      side for a moment, or a before/after split for one (issue 419)
 - [ ] A Reset that keeps the crop, straighten, and other geometry,
       as Capture One's Reset Except Composition (issue 667)
-- [ ] A preset that carries metadata fields (caption, a manual
-      lens's name) beside the develop settings (issue 343)
 - [ ] The mixer's Luminance sliders read from the wide mean too
       (§802): built on the issue's branch, halves their mottling on
       skin, moves a color edit by up to 19 levels at fine colored
@@ -342,9 +322,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       pushed out, as darktable has, and the empty corners of a crop
       past the edge kept transparent for a pixel editor (§844;
       discussion 149, 2026-11-14)
-- [ ] An anamorphic desqueeze: the lens's squeeze typed in or picked
-      (1.33, 1.5, 1.8, 2.0), stretching one axis exactly, apart from
-      the perspective's aspect adjust (issue 212)
 - [ ] The crop's numbers shown so one can be typed (discussion 59,
       2026-11-12; issue 221). And what §782 left: a frame whose crop
       was not laid named in the status line, which waits on its words
@@ -380,8 +357,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       2026-10-28; reddit, 2026-10-31; issue 244)
 - [ ] A pivot for Contrast, so it turns about a chosen grey rather
       than the middle (issue 56, 2026-10-30)
-- [ ] Edits made to every selected frame as they are made, the
-      sections chosen once (issue 110, 2026-11-09)
 - [ ] Dust and scratches on a film scan found and healed in one go,
       each spot listed so a wrong one can be removed or redrawn; the
       camera-scanning workflow alongside digital raws (reddit,
@@ -404,13 +379,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A saturation that darkens a color as it deepens it, as
       darktable's does, beside ours, which moves chroma alone; it
       wants a name (pixls, 2026-11-24)
-- [ ] A preset previewed while the pointer rests on its row, as a
-      look is (§327); a preset needs a develop where a look swaps a
-      table (issue 419)
-- [ ] A mark on the presets the edit now matches, every section a
-      preset carries equal to the frame's, so several may show
-      (issue 424); and a key for Reset to Original (issues 423 and
-      222)
 - [ ] The white balance picker past the sliders' 2000 to 12000 K, as
       Capture One's goes, for a strong cast: the engine holds no
       limit, the panel's sliders do, so a temperature kept outside
@@ -517,9 +485,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       2026-12-08; issue 711; discussion 59)
 - [ ] Filter chips for edited and unedited frames, and for frames with
       and without keywords (pixls, 2026-12-08)
-- [ ] A time zone set for a camera that records none, so its frames'
-      capture time carries an offset, beside the capture time shift
-      (issue 326)
 - [ ] A frame renamed on one side of a backup pair keeps its old name
       in the destination's stack copy (§511): a stack's revision
       without file names, or Back up renaming the destination's file;
@@ -548,8 +513,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] What a tile says under its picture chosen by the user: the
       size in pixels, shutter, aperture, ISO, lens, as Lightroom's
       grid view options have them (pixls, 2026-11-29)
-- [ ] A color label of its own for each version of a frame, kept in
-      our sidecar, the frame's own still the XMP's (issue 431)
 - [ ] A setting to show our own develop in the grid for a frame not
       yet edited, in place of the camera's JPEG (discussion 385)
 - [ ] The grid's Exported mark telling a stale export from a current
@@ -557,9 +520,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] The library and the caches placed where the user says, off the
       system drive (discussion 51, 2026-10-29; the folders open from
       Settings since §484)
-- [ ] The open frame changed within a selection without letting the
-      selection go, as Camera Raw's Alt+click and Lightroom's click on
-      a chosen frame do (issue 110, 2026-11-09)
 - [ ] Low: a window listing all of a file's metadata, the maker
       notes' named values among it (whether the flash fired cannot be
       told from METADATA today); read-only first, the editable fields
@@ -628,9 +588,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       its own, a tree as folders are (discussion 598)
 - [ ] Frames dragged from the grid or the filmstrip onto a collection
       to add them (discussion 862)
-- [ ] The window opened before the startup folder is read, and a
-      sleeping drive waited for in the background with a banner
-      (issue 565; the launch's look is bounded since issue 641)
 - [ ] Keys that nudge exposure in 0.1 EV steps from the Loupe and Cull,
       for quick fixes while culling, as Lightroom does with + and -
       (issue 566)
@@ -744,8 +701,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A running counter in an import's names, 0001 to 9999 and round
       again, kept between imports and across days, beside
       `{date-seq}`'s per-day one (issue 382, 2026-12-12)
-- [ ] The export's Folder row offers the frame's own folder again
-      once a folder was chosen (issues 389, 343)
 - [ ] A DNG that carries the edit to another program (issue 352)
 - [ ] An export that leaves out the location alone and keeps the rest
       of the metadata (discussion 147)
@@ -768,7 +723,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
       lossless only, so lossy wants libwebp (BSD, a C build) or a
       pure-Rust encoder found; lossless is in (§632; issue 121,
       2026-11-10)
-- [ ] A Print module, asked for often: a page with its paper size
+- [ ] A Print module, asked for often, and being built by a
+      contributor (edbaak, said 2026-12-24): a page with its paper size
       and margins, one picture or a grid of them (a contact sheet)
       with cells and gutters, each fitted or filled; the printer's ICC
       profile and rendering intent, with a soft proof of the result on
@@ -879,8 +835,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       Asked 2026-10-19. Two testers would rather unzip anywhere,
       as RawTherapee ships, than install: the zip runs in place today
       from bin\, and the guide says so; keep it beside the installer
-- [ ] The log kept longer: a couple of days' sessions, not the last
-      four (issue 398)
 - [ ] Maybe: MCP
 - [ ] The guide as a PDF with each release (discussion 59,
       2026-11-28)
@@ -978,15 +932,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       (the sections' order is dragged since §689). Asked by a tester
       beyond it: a section hidden outright, and named layouts of
       sections for a kind of work
-- [ ] Before and after: the picture against a chosen history step or
-      snapshot under a wipe the pointer drags, a history row's context
-      action setting the Before and leaving the frame clearing it, as
-      Lightroom's Copy History Step Settings to Before; and the last
-      render kept when a section is switched off or on, so Denoise's
-      toggle shows its difference at once under the wipe instead of
-      after the whole chain runs again; two snapshots side by side
-      asked for too (pixls, 2026-11-01; issue 107, 2026-11-09; issue
-      100, 2026-11-13; issue 339)
 - [ ] The crop's overlays: the grid's line count and spacing chosen
       so a line can sit near a horizon; the golden spiral's squares
       drawn, and a turn of its own for the spiral and the triangles
@@ -1016,11 +961,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       window with the open picture alone, its own zoom and pan, the
       crop's handles on the main window and the result on the second;
       later the grid, the lightbox, or a reference photo there
-- [ ] The crop frame easier to take hold of: an edge is grabbed along
-      its whole length today, but a tester found only the corners
-      (reddit, 2026-11-14); measure the edges' reach, widen it, and
-      show the resize cursor over it; the corners too, which
-      answer only within 10 px, fiddly on a trackpad (issue 401)
 - [ ] Level quicker to reach in the crop: a key for it, and a drag
       with a modifier or the right button that draws the ruler
       without the button first (reddit, 2026-11-14)
@@ -1028,8 +968,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       arrows (issue 387)
 - [ ] A quick region for the scopes on any tab, no mask made, with a
       key to turn it on and off (discussion 59)
-- [ ] A mask renamed by a double-click on its row in the list; today
-      only by the name field of its section (issue 285)
 - [ ] A crop's History row says its size, "Crop (2400 x 1799)", so
       one crop step is told from another (issue 221, 2026-11-28)
 - [ ] A question to answer: what a middle click's sync should do
@@ -1037,9 +975,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       all, none, or the clicked frame's masks of the same names as
       the ones last checked
 - [ ] MIDI Controller support
-- [ ] A second key for the Original at its own geometry, uncropped
-      and unturned, with the view fit while it shows (issue 198); it
-      needs a develop of its own, the kept Original being the edit's
 - [ ] A toolbar of common actions, the set the user's, with the
       menu bar (pixls, 2026-10-22)
 - [ ] The clipping warnings as a pair of plain buttons, with the

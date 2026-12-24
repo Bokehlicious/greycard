@@ -109,6 +109,13 @@ What we mean to build, in no order within a theme.
 - [ ] A Fujifilm white balance shift counts in the camera match on
       every body but those on a short list measured to bake it into
       the raw's gains, the X-H2 first (issue 944)
+- [ ] Calibration as Lightroom's: a hue and a saturation for each of
+      the camera's primaries and a shadow tint, before the develop's
+      color work, beside the camera profile (issue 131, 2026-11-11)
+- [ ] Lightroom creative profiles (`.xmp` looks) read with their table,
+      by a clean-room decoder from someone who has not read the DNG
+      SDK's source, each fact's source written down; until then `.cube`
+      is the way in (issue 334)
 
 ### Raw development: cameras, lenses, and image quality
 
@@ -196,6 +203,15 @@ What we mean to build, in no order within a theme.
       the narrow band above it still comes back far too bright;
       tried first on a real low-noise-floor profile with noisy
       black, and a process bump if the reach widens
+- [ ] A lens named by hand for a frame whose file names none, a
+      manual lens, written as the export's LensModel (issue 343)
+- [ ] Fisheye lenses: today every fisheye in lensfun is left out,
+      since the distortion code assumes a rectilinear lens. First
+      their vignetting and chromatic aberration from the profile, the
+      projection left alone; then an optional straighten (issue 364)
+- [ ] A JPEG's lens found from its own tags and shown with its
+      corrections off, so an old camera's uncorrected JPEG is two
+      clicks from corrected, not a search (issue 343)
 
 ### Masks, fill, and models
 
@@ -358,6 +374,22 @@ What we mean to build, in no order within a theme.
       not a filmic module with a shoulder and a toe. Wanted most for a
       merged bracket written with headroom; the plane's halo, which
       one slider moving it all would make count, is fixed since §1043
+- [ ] A mark on the presets the edit now matches, every section a
+      preset carries equal to the frame's, so several may show
+      (issue 424); and a key for Reset to Original (issues 423 and
+      222)
+- [ ] A preset previewed while the pointer rests on its row, as a
+      look is (§327); a preset needs a develop where a look swaps a
+      table (issue 419)
+- [ ] Edits made to every selected frame as they are made, the
+      sections chosen once (issue 110, 2026-11-09)
+- [ ] An anamorphic desqueeze: the lens's squeeze typed in or picked
+      (1.33, 1.5, 1.8, 2.0), stretching one axis exactly, apart from
+      the perspective's aspect adjust (issue 212)
+- [ ] A preset that carries metadata fields (caption, a manual
+      lens's name) beside the develop settings (issue 343)
+- [ ] Presets compared before applying: two or four applied side by
+      side for a moment, or a before/after split for one (issue 419)
 
 ### Library, sidecars, culling, and search
 
@@ -532,6 +564,17 @@ What we mean to build, in no order within a theme.
       sidecars (issue 768, PR 891)
 - [ ] New folder in the right-click menu of a folder in the tree,
       making a subfolder on disk (issue 636, PR 931)
+- [ ] The window opened before the startup folder is read, and a
+      sleeping drive waited for in the background with a banner
+      (issue 565; the launch's look is bounded since issue 641)
+- [ ] The open frame changed within a selection without letting the
+      selection go, as Camera Raw's Alt+click and Lightroom's click on
+      a chosen frame do (issue 110, 2026-11-09)
+- [ ] A color label of its own for each version of a frame, kept in
+      our sidecar, the frame's own still the XMP's (issue 431)
+- [ ] A time zone set for a camera that records none, so its frames'
+      capture time carries an offset, beside the capture time shift
+      (issue 326)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -588,6 +631,8 @@ What we mean to build, in no order within a theme.
 - [ ] JPEG XL: exports written with jixel, and `.jxl` files opened as
       JPEGs and TIFFs are, with jxl-rs, which matched the reference
       where jxl-oxide drew one file badly wrong (issue 421)
+- [ ] The export's Folder row offers the frame's own folder again
+      once a folder was chosen (issues 389, 343)
 
 ### Speed and memory
 
@@ -819,6 +864,8 @@ What we mean to build, in no order within a theme.
       notes, a direct link a row, and how to tell an Apple silicon Mac
       from an Intel one and an ARM PC from an x64 one, there and in
       the guide (issue 480)
+- [ ] The log kept longer: a couple of days' sessions, not the last
+      four (issue 398)
 
 ### The interface
 
@@ -921,6 +968,25 @@ What we mean to build, in no order within a theme.
       and orders in Settings, the slider's name shown over the
       picture, beside a key a slider and chosen in place of it (issue
       375; after PR 821)
+- [ ] A second key for the Original at its own geometry, uncropped
+      and unturned, with the view fit while it shows (issue 198); it
+      needs a develop of its own, the kept Original being the edit's
+- [ ] A mask renamed by a double-click on its row in the list; today
+      only by the name field of its section (issue 285)
+- [ ] The crop frame easier to take hold of: an edge is grabbed along
+      its whole length today, but a tester found only the corners
+      (reddit, 2026-11-14); measure the edges' reach, widen it, and
+      show the resize cursor over it; the corners too, which
+      answer only within 10 px, fiddly on a trackpad (issue 401)
+- [ ] Before and after: the picture against a chosen history step or
+      snapshot under a wipe the pointer drags, a history row's context
+      action setting the Before and leaving the frame clearing it, as
+      Lightroom's Copy History Step Settings to Before; and the last
+      render kept when a section is switched off or on, so Denoise's
+      toggle shows its difference at once under the wipe instead of
+      after the whole chain runs again; two snapshots side by side
+      asked for too (pixls, 2026-11-01; issue 107, 2026-11-09; issue
+      100, 2026-11-13; issue 339)
 
 ## Waiting
 
@@ -1099,7 +1165,9 @@ Blocked on something outside the code: a file, a hand run, an upstream answer. E
       thumbnail then goes stale is not settled
 - [ ] The learned highlight fill is hidden (`GREYCARD_HIGHLIGHT_FILL=1`
       shows its switch). hl-2 keeps hl-1 to regions the training
-      reached (§719 1f) and waits on a blind round by the owner. Left
+      reached (§719 1f). Round three's retuned weights lost the blind
+      round of 2026-12-24: hl-1 picked in 5 of 18 pairs, the retune in
+      none, 13 alike, so hl-1 stays and the retune is dropped. Left
       for model work: a small sun disc, a sky through branches, and a
       blotchy sky in far pieces; a retrain at whole-frame scale on
       real brackets
