@@ -566,6 +566,14 @@ pub trait Models {
     /// ([`crate::ai::op_room`]).
     fn film_ahead(&mut self, _pixels: u64, _need: u64) {}
 
+    /// An op on the device is short of the card for its `need` bytes,
+    /// `free` there ([`crate::ai::op_room`]): let go of the idle model sessions kept
+    /// there. Whether any went, for the op to ask the card again rather
+    /// than run on the CPU.
+    fn let_go_for_op(&mut self, _need: u64, _free: u64) -> bool {
+        false
+    }
+
     /// The retouch is about to ask for its fills, over `picture`: a
     /// chance to count what is ahead before the first is asked.
     fn fills_ahead(&mut self, _retouch: &Retouch, _picture: &WorkingImage) {}
@@ -2588,6 +2596,7 @@ fn attempt(
                     ctx,
                     &mut st,
                     kept,
+                    models,
                     &mut places,
                     (&mut walked, &mut *seconds),
                     hold,
@@ -3742,7 +3751,7 @@ fn lens_working(
 /// give way inside it. `retried`: the card is tried again for want of
 /// room, and the run keeps nothing more on it.
 // The steps and the run, the device, what the walk carries and keeps,
-// the hold, and whether the card is tried again.
+// the models, the hold, and whether the card is tried again.
 #[allow(clippy::too_many_arguments)]
 fn device_run(
     steps: &Steps,
@@ -3750,6 +3759,7 @@ fn device_run(
     ctx: &greycard_gpu::Context,
     st: &mut Carried,
     kept: &mut Kept,
+    models: &mut dyn Models,
     places: &mut Vec<Place>,
     (walked, seconds): (&mut Walked, &mut Vec<StageTime>),
     hold: &dyn Hold,
@@ -3820,7 +3830,15 @@ fn device_run(
             if let Some(model) = prepared.noise_model() {
                 // Its working set asked of the card first, as a model's
                 // run is: short, the CPU's for the frame.
-                let room = |need| crate::ai::op_room(need, "the denoise", || ctx.release());
+                let models = std::cell::RefCell::new(models);
+                let room = |need| {
+                    crate::ai::op_room(
+                        need,
+                        "the denoise",
+                        || ctx.release(),
+                        |need, free| models.borrow_mut().let_go_for_op(need, free),
+                    )
+                };
                 let terms = greycard_gpu::DenoiseTerms {
                     room: &room,
                     budget: hold.budget(),
@@ -3921,7 +3939,8 @@ fn device_run(
                 ));
             };
             let give_way = || hold.give_way_inside(asked);
-            match crate::film::apply_on_device(ctx, input, stage, &give_way)? {
+            let mut let_go = |need, free| models.let_go_for_op(need, free);
+            match crate::film::apply_on_device(ctx, input, stage, &give_way, &mut let_go)? {
                 crate::film::Applied::Printed(print, read) => {
                     // The regions stay the scene's, placed on the print.
                     st.taps.guide = st.taps.guide.take().map(|g| Arc::new(g.over(&print)));
@@ -5705,8 +5724,76 @@ mod tests {
         assert!(gpu.is_some(), "the device is kept");
         assert_eq!(short.places[at], Place::Cpu);
         assert_eq!(given_back.places[at], Place::Gpu);
+        // Short with the ops' own sets gone, the models are asked to let
+        // go of theirs, and only what they free is looked at again.
+        for (went, after, place) in [
+            (true, u64::MAX, Place::Gpu),
+            (true, 0, Place::Cpu),
+            (false, u64::MAX, Place::Cpu),
+        ] {
+            let mut models = LetsGo { went, asked: 0 };
+            crate::ai::set_free_by_test(Some(vec![Some(0), Some(0), Some(after)]));
+            let walked = walk(
+                &steps,
+                &on_device,
+                &input,
+                &mut Kept::new(),
+                &mut models,
+                &mut gpu,
+                &NoHold,
+            )
+            .expect("the develop goes on");
+            crate::ai::set_free_by_test(None);
+            assert_eq!(walked.places[at], place, "{went}, {after} free after");
+            assert_eq!(models.asked, 1);
+        }
         let cpu = go(&on_cpu, &mut gpu);
         assert!(picture(&short).data == picture(&cpu).data);
+    }
+
+    /// No models but what an op short of the card asks of them.
+    struct LetsGo {
+        went: bool,
+        asked: usize,
+    }
+
+    impl Models for LetsGo {
+        fn can_denoise(&mut self, m: &'static greycard_ai::Model) -> Result<(), NoLearned> {
+            NoModels.can_denoise(m)
+        }
+        fn denoise(
+            &mut self,
+            m: &'static greycard_ai::Model,
+            f: &RawFrame,
+            p: &Prepared,
+        ) -> Result<Vec<f32>, NoLearned> {
+            NoModels.denoise(m, f, p)
+        }
+        fn let_go_for_op(&mut self, need: u64, _free: u64) -> bool {
+            assert!(need > 0);
+            self.asked += 1;
+            self.went
+        }
+        fn fill(
+            &mut self,
+            _: &Patch,
+            _: &Region,
+            _: &WorkingImage,
+        ) -> Option<crate::ai::FillValues> {
+            None
+        }
+        fn could_fill_more(&mut self, _: &Retouch, _: &WorkingImage) -> bool {
+            false
+        }
+        fn rasters(
+            &mut self,
+            how: Masks,
+            base: &Arc<WorkingImage>,
+            patched: Option<Patched<'_>>,
+            meta: &Meta,
+        ) -> Rasters {
+            NoModels.rasters(how, base, patched, meta)
+        }
     }
 
     /// A lens stage of several corrections makes on the device what a

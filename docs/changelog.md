@@ -21,6 +21,7 @@ design note behind it.
 - The Film section's Halation and Grain are now sliders from 0 to 200%, where 100% is the strength they had before ([§1042](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1042-film-halation-and-grain-amounts.md)).
 - The Mimizan demosaic for X-Trans takes about 3% less time on the CPU, with the same output. Thanks to @Ragua1 (PR 940)!
 - Lens corrections in a row are made in one trip to the graphics card, about twice as fast for two, with the same result.
+- At high resolutions, Film stays on the graphics card when a learned model has filled it, where it took many seconds longer.
 
 ### Library
 

@@ -2393,11 +2393,22 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       picture uploads once for nothing before its trip each, and the
       same bits as a trip each are proven on lavapipe and an NVIDIA
       card, not on Metal (review, 2026-12-24)
-- [ ] The give-backs of model sessions do not look for the remove's
-      UNet opening ahead on another thread when the Fill tool is taken
-      in hand (§1014), and ONNX Runtime's shared context has no lock;
-      let the UNet go first and stop if one is still there (review,
-      2026-12-24)
+- [ ] The older give-backs of model sessions do not look for the
+      remove's UNet opening ahead on another thread when the Fill tool
+      is taken in hand (§1014), and the film's and the denoise's, which
+      does, leaves the moment its sessions are being dropped; ONNX
+      Runtime's shared context has no lock. Have `prepare` hold the
+      give-back lock for reading while it opens (review, 2026-12-24)
+- [ ] A let-go of idle models remembered as no help stands for the
+      session even when the same model has come to hold more: compare
+      what the process uses of the card too (review, 2026-12-24)
+- [ ] A film drag on a card short beside a kept model prints the quick
+      size on the CPU until the slider rests; the drag's plan could let
+      the model go too
+- [ ] With a film on, a small print the CPU makes in a second or two
+      has the models let go as readily as a large one, and each fill
+      queued after may load the 4.7 GiB model again, 2 to 8 s; a least
+      size could weigh the two
 
 ### Platforms, packaging, and code health
 

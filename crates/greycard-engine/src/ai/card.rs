@@ -27,6 +27,15 @@ pub(super) struct Began {
     unet: bool,
 }
 
+/// What a let-go for an op of the develop gave where the card stayed
+/// short of the op ([`Ai::give_back_for_op`]).
+pub(super) struct Unhelped {
+    /// The sessions that went, by name.
+    held: std::collections::BTreeSet<&'static str>,
+    /// The bytes they gave back.
+    gave: u64,
+}
+
 /// How many times an export or a merge asks the card for a model it is
 /// short of, and how long it waits between: three asks, ten seconds in
 /// all, the card given back once before them ([`Ai::room`]); another
@@ -461,18 +470,44 @@ pub fn op_fits(need: u64) -> bool {
 /// to make a working set of `need` bytes, with [`CARD_MARGIN`] over
 /// it, or none when it has: asked again after `give_back` has let go
 /// of the working sets the ops keep, which a develop makes again (as a
-/// learned mask asks a second time, §610). Where the card's free
-/// memory is not known (unified memory, a CPU adapter, an adapter not
-/// yet probed) the op runs, and a card that fails it all the same
-/// fails that frame's op alone.
-pub fn op_room(need: u64, what: &str, give_back: impl FnOnce()) -> Option<String> {
+/// learned mask asks a second time, §610); and, short still, once more
+/// after `models`, told the need and what is free, has let go of the
+/// idle models' kept sessions ([`Ai::give_back_for_op`]). They load
+/// again at their next use, about a second for LaMa and two to eight
+/// for the remove's UNet, where the op on the CPU can take fifteen at
+/// 102 MP. Where the card's free memory is not known (unified memory, a
+/// CPU adapter, an adapter not yet probed) the op runs, and a card that
+/// fails it all the same fails that frame's op alone.
+pub fn op_room(
+    need: u64,
+    what: &str,
+    give_back: impl FnOnce(),
+    models: impl FnOnce(u64, u64) -> bool,
+) -> Option<String> {
     let (free, _) = card_free_if_probed()?;
     if free >= need + CARD_MARGIN {
         return None;
     }
     give_back();
+    let (before, card) = card_free_if_probed()?;
+    let why = short_of(&card, before, need + CARD_MARGIN, what, None)?;
+    if !models(need, before) {
+        return Some(why);
+    }
     let (free, card) = card_free_if_probed()?;
-    short_of(&card, free, need + CARD_MARGIN, what, None)
+    let short = short_of(&card, free, need + CARD_MARGIN, what, None);
+    tracing::info!(
+        "{what}: the idle models' sessions let go, {} GiB free before and {} after, {} asked: {}",
+        gib_said(before),
+        gib_said(free),
+        gib_said(need + CARD_MARGIN),
+        if short.is_none() {
+            "on the card"
+        } else {
+            "short still, on the CPU"
+        }
+    );
+    short
 }
 
 /// The card given back once a fill's model has run in any of `ais`,
@@ -1051,6 +1086,118 @@ impl Ai {
             e.let_go_webgpu();
         }
         true
+    }
+
+    /// The WebGPU sessions kept idle by this, by the models lent to it
+    /// ([`Ai::lend_others`]), by `others`, the worker's that are not
+    /// lent, and by the holders on other threads ([`Elsewhere`]), let go
+    /// for an op of the develop short of the card for `need` bytes with
+    /// `free` there ([`op_room`]), with the UNet held between removals:
+    /// every one, as one left keeps ONNX Runtime's context and all it
+    /// holds. So none goes where one is in use, by a merge or on another
+    /// thread, nor where `need` is past what the backend offers this
+    /// process, which nothing we hold changes. The UNet goes first: one
+    /// still there is being opened ahead of a removal on a thread of its
+    /// own ([`greycard_ai::remove::prepare`]), and a session dropped
+    /// beside that would race it for the context.
+    ///
+    /// A let-go that left the card short all the same is kept in mind:
+    /// the same sessions, or fewer, loaded again stay where what they
+    /// gave then would leave it short now. Another session held, more
+    /// free, or a smaller op is asked afresh.
+    ///
+    /// What the models made is kept, and each loads again at its next
+    /// use. True when any went.
+    pub fn give_back_for_op(&mut self, others: &mut [&mut Ai], need: u64, free: u64) -> bool {
+        let asked = need + CARD_MARGIN;
+        if self.card_budget().is_some_and(|budget| asked > budget) {
+            return false;
+        }
+        let Some(_hold) = give_back_lock() else {
+            return false;
+        };
+        let held = self.held_for_op(others);
+        if held.is_empty() {
+            return false;
+        }
+        if let Some(last) = &self.op_unhelped
+            && held.is_subset(&last.held)
+            && free.saturating_add(last.gave) < asked
+        {
+            tracing::debug!(
+                "the idle models' sessions kept: letting them go gave {} GiB last, short of the op all the same",
+                gib_said(last.gave)
+            );
+            return false;
+        }
+        let mut all: Vec<&mut Ai> = vec![self];
+        all.extend(others.iter_mut().map(|a| &mut **a));
+        if all
+            .iter()
+            .flat_map(|a| &a.elsewhere)
+            .any(|e| e.webgpu_in_use())
+        {
+            return false;
+        }
+        let unet = greycard_ai::remove::let_go_unet();
+        #[cfg(any(test, feature = "testing"))]
+        let unet = all
+            .iter_mut()
+            .fold(unet, |unet, ai| ai.let_go_unet_by_test() | unet);
+        if greycard_ai::remove::unet_open() {
+            return unet;
+        }
+        for e in all.iter().flat_map(|a| &a.elsewhere) {
+            if e.holds_webgpu() && !e.let_go_webgpu() {
+                return unet;
+            }
+        }
+        for ai in all {
+            for a in ai.lent.iter_mut().flatten() {
+                a.let_go_webgpu_sessions();
+            }
+            ai.let_go_webgpu_sessions();
+        }
+        greycard_ai::runtime::trim_heap();
+        self.op_unhelped = card_free_if_probed()
+            .filter(|&(after, _)| after < asked)
+            .map(|(after, _)| Unhelped {
+                held,
+                gave: after.saturating_sub(free),
+            });
+        true
+    }
+
+    /// The WebGPU sessions [`Ai::give_back_for_op`] would let go, by
+    /// name; a UNet being opened is among them.
+    fn held_for_op(&self, others: &[&mut Ai]) -> std::collections::BTreeSet<&'static str> {
+        let mut held = std::collections::BTreeSet::new();
+        let ours = std::iter::once(self).chain(others.iter().map(|a| &**a));
+        for ai in ours.flat_map(|a| std::iter::once(a).chain(a.lent.iter().flatten())) {
+            held.extend(ai.other_webgpu_sessions());
+            if ai.remove.as_ref().is_some_and(Remove::holds_vae) {
+                held.insert("the remove's VAE");
+            }
+            if ai.holds_unet() {
+                held.insert("the remove's UNet");
+            }
+            if ai.elsewhere.iter().any(|e| e.holds_webgpu()) {
+                held.insert("another thread's");
+            }
+        }
+        held
+    }
+
+    /// Every WebGPU session this holds let go, the remove's too, for an
+    /// op of the develop: a removal refused and a depth kept as failed
+    /// for the card's room are then asked again.
+    fn let_go_webgpu_sessions(&mut self) {
+        self.drop_webgpu_sessions();
+        if let Some(r) = self.remove.as_mut() {
+            r.let_go_sessions();
+        }
+        self.refused.clear();
+        self.depth_card_freed();
     }
 
     /// What this process has of the card now: the budget it is offered
@@ -2250,6 +2397,7 @@ impl Ai {
             shown: _,
             hidden_keys: _,
             refused: _,
+            op_unhelped: _,
             short_at_1024: _,
             due_at_512: _,
             lama_past_four: _,
@@ -2409,6 +2557,7 @@ impl Ai {
             shown: _,
             hidden_keys: _,
             refused: _,
+            op_unhelped: _,
             short_at_1024: _,
             due_at_512: _,
             lama_past_four: _,

@@ -838,6 +838,10 @@ impl crate::ai::Elsewhere for Reducer {
         }
     }
 
+    fn webgpu_in_use(&self) -> bool {
+        self.ai.webgpu_in_use() && self.webgpu.load(Ordering::SeqCst)
+    }
+
     fn let_go_webgpu(&self) -> bool {
         let gone = self.ai.let_go_webgpu();
         if gone {

@@ -411,7 +411,7 @@ fn the_switches_print_as_they_did_on_a_device() {
         f.set_grain(if grain { 1.0 } else { 0.0 });
         let stage = stage_with(&pack, &f, 0.5).unwrap();
         let printed = with_read(Some(Some(pack.clone())), || {
-            apply_on_device(&ctx, &img, &stage, &|| false)
+            apply_on_device(&ctx, &img, &stage, &|| false, &mut |_, _| false)
         });
         let Applied::Printed(out, _) = printed.unwrap() else {
             panic!("gave way unasked")
@@ -697,7 +697,8 @@ fn the_stage_prints_on_a_device_as_on_the_cpu() {
             else {
                 panic!("gave way unasked")
             };
-            let Applied::Printed(dev, _) = apply_on_device(&ctx, &img, &stage, &|| false).unwrap()
+            let Applied::Printed(dev, _) =
+                apply_on_device(&ctx, &img, &stage, &|| false, &mut |_, _| false).unwrap()
             else {
                 panic!("gave way unasked")
             };
@@ -726,7 +727,8 @@ fn a_filtered_stage_prints_on_a_device_as_on_the_cpu() {
         else {
             panic!("gave way unasked")
         };
-        let Applied::Printed(dev, _) = apply_on_device(&ctx, &img, &stage, &|| false).unwrap()
+        let Applied::Printed(dev, _) =
+            apply_on_device(&ctx, &img, &stage, &|| false, &mut |_, _| false).unwrap()
         else {
             panic!("gave way unasked")
         };
@@ -749,7 +751,7 @@ fn a_quick_print_short_of_room_holds_the_next_back_untouched() {
     let img = frame(160, 120);
     ctx.fail_memory_from(Some(1));
     ctx.hold_shortage();
-    let short = apply_on_device(&ctx, &img, &stage, &|| false);
+    let short = apply_on_device(&ctx, &img, &stage, &|| false, &mut |_, _| false);
     assert!(matches!(
         short,
         Err(greycard_gpu::Error::OutOfMemory { .. })
@@ -757,7 +759,7 @@ fn a_quick_print_short_of_room_holds_the_next_back_untouched() {
     // What the walk does with it, at the size of the picture it holds.
     ctx.film_short_of_memory(img.width, img.height);
     let failures = ctx.memory_failures();
-    match apply_on_device(&ctx, &img, &stage, &|| false) {
+    match apply_on_device(&ctx, &img, &stage, &|| false, &mut |_, _| false) {
         Err(e) => assert!(e.declined_for_room(), "{e}"),
         Ok(_) => panic!("printed while short"),
     }
@@ -795,14 +797,14 @@ fn the_stage_on_a_device_gives_way() {
     let pack = test_pack();
     let stage = stage_with(&pack, &film(&pack), 0.0).unwrap();
     let img = frame(64, 48);
-    let r = apply_on_device(&ctx, &img, &stage, &|| true).unwrap();
+    let r = apply_on_device(&ctx, &img, &stage, &|| true, &mut |_, _| false).unwrap();
     assert!(matches!(r, Applied::GaveWay));
     let asked = std::cell::Cell::new(0);
     let give_way = || {
         asked.set(asked.get() + 1);
         asked.get() > 20
     };
-    let r = apply_on_device(&ctx, &img, &stage, &give_way).unwrap();
+    let r = apply_on_device(&ctx, &img, &stage, &give_way, &mut |_, _| false).unwrap();
     assert!(matches!(r, Applied::GaveWay));
     assert_eq!(asked.get(), 21, "asked until the yes, and no more");
 }
@@ -821,21 +823,21 @@ fn only_a_whole_print_landed_notes_its_rate() {
         asked.set(asked.get() + 1);
         asked.get() > 20
     };
-    let r = apply_on_device(&ctx, &img, &stage, &give_way).unwrap();
+    let r = apply_on_device(&ctx, &img, &stage, &give_way, &mut |_, _| false).unwrap();
     assert!(matches!(r, Applied::GaveWay));
     assert!(
         ctx.film_seconds_per_megapixel().is_none(),
         "none from a print that gave way"
     );
     stage.size = Some((32, 24));
-    let r = apply_on_device(&ctx, &img, &stage, &|| false).unwrap();
+    let r = apply_on_device(&ctx, &img, &stage, &|| false, &mut |_, _| false).unwrap();
     assert!(matches!(r, Applied::Printed(_, _)));
     assert!(
         ctx.film_seconds_per_megapixel().is_none(),
         "none from a quick print"
     );
     stage.size = None;
-    let r = apply_on_device(&ctx, &img, &stage, &|| false).unwrap();
+    let r = apply_on_device(&ctx, &img, &stage, &|| false, &mut |_, _| false).unwrap();
     assert!(matches!(r, Applied::Printed(_, _)));
     let rate = ctx.film_seconds_per_megapixel().expect("the whole print's");
     assert!(rate > 0.0);

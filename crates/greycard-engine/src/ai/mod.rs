@@ -178,6 +178,9 @@ pub struct Ai {
     /// card stays short of does not bring a fill round, and a
     /// give-back, on every develop.
     refused: HashMap<u64, (Patch, Window, u64, u64, String, bool)>,
+    /// The last let-go for an op of the develop that left the card short
+    /// of it all the same ([`Ai::give_back_for_op`]).
+    op_unhelped: Option<card::Unhelped>,
     /// Removals of a window run at 1024 refused at 1024, by patch id,
     /// with the patch and its window, before the card was given back
     /// across the worker's models ([`Ai::card_given_back`]).
@@ -552,6 +555,7 @@ impl Ai {
             shown: None,
             hidden_keys: Default::default(),
             refused: HashMap::new(),
+            op_unhelped: None,
             short_at_1024: HashMap::new(),
             due_at_512: HashMap::new(),
             lama_past_four: HashMap::new(),

@@ -2899,3 +2899,50 @@ fn room_made_by_the_removes_own_sessions_is_no_refusal() {
     assert!(!ai.take_fill_short() && ai.take_short().is_none());
     assert!(ai.refused.is_empty() && !ai.short_failed());
 }
+
+/// Sessions let go for an op that the card stayed short of stay when
+/// they are loaded again, until what they gave would do beside what is
+/// free, by more free or a smaller op, or another session is held too.
+#[test]
+fn a_let_go_that_did_not_help_an_op_is_not_made_again() {
+    let mut ai = Ai::for_test(Store::at("no-store"), vec![Provider::WebGpu]);
+    let need = 5 * GIB - CARD_MARGIN;
+    // Asked with `free` there, `after` once they went: whether they did.
+    let mut ask = |need: u64, unet: bool, free: u64, after: u64| {
+        ai.freed_by_test = GIB;
+        ai.unet_by_test = unet.then_some((1024, GIB));
+        set_free_by_test(Some(vec![Some(after)]));
+        let went = ai.give_back_for_op(&mut [], need, free);
+        set_free_by_test(None);
+        assert_eq!(ai.holds_webgpu(), !went);
+        assert_eq!(ai.unet_by_test.is_some(), unet && !went);
+        went
+    };
+    assert!(ask(need, false, 2 * GIB, 3 * GIB), "not known yet");
+    assert!(!ask(need, false, 2 * GIB, 3 * GIB), "a GiB is not enough");
+    assert!(!ask(need + GIB, false, 2 * GIB, 3 * GIB), "nor for more");
+    assert!(ask(need, true, 2 * GIB, 4 * GIB), "the UNet held too");
+    assert!(!ask(need, false, 2 * GIB, 3 * GIB), "fewer give no more");
+    assert!(ask(need - GIB, true, 2 * GIB, 4 * GIB), "a smaller op");
+    assert!(ask(need, true, 2 * GIB, 4 * GIB), "it landed: forgotten");
+    assert!(!ask(need, true, 2 * GIB, 4 * GIB));
+    assert!(ask(need, true, 3 * GIB, 5 * GIB), "more free");
+}
+
+/// A removal refused for the card's room is asked again once an op of
+/// the develop has had the sessions let go, as after every give-back.
+#[test]
+fn sessions_let_go_for_an_op_clear_a_removals_refusal() {
+    let (image, patch, region) = large_removal(78);
+    let mut ai = Ai::for_test(Store::at("no-store"), vec![Provider::WebGpu]);
+    let (window, _) = ai.window_of(&patch, &region, &image);
+    ai.freed_by_test = GIB;
+    ai.refused.insert(
+        patch.id,
+        (patch.clone(), window, GIB, 9 * GIB, "short".into(), false),
+    );
+    set_free_by_test(Some(vec![Some(3 * GIB)]));
+    let went = ai.give_back_for_op(&mut [], GIB, 0);
+    set_free_by_test(None);
+    assert!(went && ai.refused.is_empty());
+}

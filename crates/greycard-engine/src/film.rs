@@ -1057,7 +1057,10 @@ pub(crate) fn device_size(stage: &FilmStage, (w, h): (usize, usize)) -> (usize, 
 /// grain's count tipped by one at a few pixels in a thousand), the
 /// quick print taken down and laid back up on the CPU as there. It
 /// asks `give_way` before it starts and before each dispatch; a yes
-/// ends it with nothing kept. What the device cannot print
+/// ends it with nothing kept. Short of the card, `let_go`, told the
+/// print's bytes and what is free, may let go of idle model sessions
+/// ([`crate::walk::Models::let_go_for_op`]) before it is given up. What
+/// the device cannot print
 /// ([`greycard_gpu::Error::Unsupported`]: no pack or no such stock, or
 /// a card whose free memory is short of the print's peak,
 /// [`greycard_gpu::Context::film_print_bytes`]) is the CPU's to print,
@@ -1067,6 +1070,7 @@ pub fn apply_on_device(
     image: &WorkingImage,
     stage: &FilmStage,
     give_way: &dyn Fn() -> bool,
+    let_go: &mut dyn FnMut(u64, u64) -> bool,
 ) -> greycard_gpu::Result<Applied> {
     use greycard_gpu::Error;
     let (w, h) = (image.width, image.height);
@@ -1084,10 +1088,10 @@ pub fn apply_on_device(
         return Ok(Applied::GaveWay);
     }
     // Its working set asked of the card first, as the denoise's is:
-    // short, the CPU's print for this frame, and nothing noted against
-    // the card.
+    // short with the idle models' sessions gone too, the CPU's print
+    // for this frame, and nothing noted against the card.
     let need = greycard_gpu::Context::film_print_bytes(pw, ph);
-    if let Some(why) = crate::ai::op_room(need, "the film", || ctx.release()) {
+    if let Some(why) = crate::ai::op_room(need, "the film", || ctx.release(), let_go) {
         return Err(Error::Unsupported(room_declined(ctx, pw * ph, why)));
     }
     let started = Instant::now();

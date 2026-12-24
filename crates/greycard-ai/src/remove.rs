@@ -1788,6 +1788,19 @@ fn unet_slot() -> &'static held::Slot<Loaded> {
     &UNET
 }
 
+/// `run` while a UNet is being opened ([`prepare`]), in a slot of this
+/// thread's own; none is opened: for a test of what is let go beside it.
+#[cfg(any(test, feature = "testing"))]
+pub fn while_unet_opens_by_test(run: impl FnOnce()) {
+    let slot: &'static held::Slot<Loaded> = Box::leak(Box::new(held::Slot::new()));
+    let before = UNET_BY_TEST.replace(Some(slot));
+    let _ = slot.prepare(std::path::Path::new("unet"), || {
+        run();
+        Err::<Loaded, ()>(())
+    });
+    UNET_BY_TEST.set(before);
+}
+
 /// The side the UNet is opened at ahead of a removal ([`prepare`]),
 /// before its window is known: the larger, which every window past it
 /// is also taken down to.

@@ -793,6 +793,10 @@ impl crate::walk::Models for WorkerModels<'_> {
             .give_back_for_film(&mut self.others, machine, (pixels, self.open_beside), need);
     }
 
+    fn let_go_for_op(&mut self, need: u64, free: u64) -> bool {
+        self.ai.give_back_for_op(&mut self.others, need, free)
+    }
+
     // Only for a fill still to come, or LaMa's from before the remove
     // took its window where the remove's is refused for what may pass,
     // in the window alone: any other failed or refused is said so, and
@@ -1469,5 +1473,27 @@ mod step_tests {
             assert_eq!(window.removes_ran(), !unified);
             assert_eq!(window.holds_other_webgpu_sessions(), !unified);
         }
+    }
+
+    /// A set's print short of the card has the idle sessions the
+    /// window's models keep let go, once.
+    #[test]
+    fn a_sets_op_short_of_the_card_lets_go_what_the_windows_models_hold() {
+        use crate::walk::Models;
+        let ai = || {
+            Ai::for_test(
+                greycard_ai::Store::at("no-store"),
+                vec![greycard_ai::Provider::WebGpu],
+            )
+        };
+        let (mut set, mut window) = (ai(), ai());
+        window.freed_by_test = 1 << 30;
+        let deliver: Deliver = std::sync::Arc::new(|_| {});
+        let mut models =
+            WorkerModels::new(&mut set, None, &deliver, 0).with_others(vec![&mut window]);
+        assert!(models.let_go_for_op(1 << 30, 0));
+        assert!(!models.let_go_for_op(1 << 30, 0), "nothing more held");
+        drop(models);
+        assert!(!window.holds_webgpu());
     }
 }
