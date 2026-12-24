@@ -2097,6 +2097,10 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] Once a damaged list of the library's folders is replaced by a
       saved one with only some folders put back, a prune protects only
       those
+- [ ] The library's migration history in `lib.rs` has no entry for
+      schema 41, the step that adds how the camera was set (PR 918);
+      and no test takes a library at 40 through both that step and
+      the next, PR 921's (one is kept with the archived merge trial)
 
 ### Merge: HDR, panorama, and focus stacks
 
