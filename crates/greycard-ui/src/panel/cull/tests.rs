@@ -9413,6 +9413,55 @@ fn an_unreject_from_a_row_keeps_what_another_program_wrote_in_the_xmp() {
     crate::testing::remove_scratch(state, &dir);
 }
 
+/// The same for a frame whose sidecar the window holds, its XMP written
+/// by another program since the window read it: the flag comes off, and
+/// what that program gave stays and is the window's. Culling's undo of a
+/// mark made before does not put the old rating back.
+#[test]
+fn an_unreject_keeps_what_another_program_wrote_in_the_xmp_since() {
+    let dir = crate::testing::scratch_dir("unreject-held-xmp");
+    let raw = dir.join("a.tif");
+    greycard_library::fixture::write_frame(&raw, &greycard_library::fixture::R5, 1);
+    let app = window(1);
+    let (state, _worker) = state_for(&app, vec![raw.clone()]);
+    {
+        let mut st = state.borrow_mut();
+        st.window.write_sidecars = true;
+        st.window.xmp_sidecars = true;
+    }
+    app.invoke_select(0);
+    app.invoke_meta_key("1".into());
+    app.invoke_meta_key("x".into());
+    let mut st = state.borrow_mut();
+    assert_eq!(st.sidecars[0].meta.rating, 1);
+    assert_eq!(st.sidecars[0].meta.flag, meta::Flag::Reject);
+    let packet = xmp::path_of(&raw).expect("the XMP");
+    let mut theirs = st.sidecars[0].meta.clone();
+    theirs.rating = 4;
+    theirs.set_keywords(vec!["harbor".into()]);
+    xmp::save(&raw, &theirs, None).unwrap();
+
+    assert!(crate::sidecars::file_writable(&st, 0), "held");
+    unreject(&mut st, 0);
+    let mut want = theirs;
+    want.flag = meta::Flag::None;
+    let said = |p: &Path| {
+        xmp::read(&std::fs::read_to_string(p).unwrap())
+            .unwrap()
+            .meta
+    };
+    assert_eq!(said(&packet), want);
+    assert_eq!(st.sidecars[0].meta, want);
+    let back = Sidecar::load_as_file(&raw).unwrap().expect("the .gcd");
+    assert_eq!(back.meta, want);
+    drop(st);
+    app.invoke_undo();
+    app.invoke_undo();
+    assert_eq!(state.borrow().sidecars[0].meta, want);
+    assert_eq!(said(&packet), want);
+    crate::testing::remove_scratch(state, &dir);
+}
+
 /// A reject only another program's XMP says, the `.gcd` beside it
 /// silent: the flag comes off a frame standing in from its row, and
 /// the XMP's -1 with it.

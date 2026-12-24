@@ -4741,6 +4741,7 @@ mod tests {
             hash: "0".into(),
             place: true,
             paths: true,
+            said: None,
         };
         l.xmp = Some(mark.clone());
         l.turn_owed = None;

@@ -116,6 +116,9 @@ pub(crate) fn from_disk_knowing(
         crate::panel::browser::header_shape,
         ask.knows,
     );
+    if ask.xmp {
+        greycard_edit_io::xmp::remember(path, &mut held.sidecar);
+    }
     look_again(
         std::slice::from_ref(&path.to_path_buf()),
         std::slice::from_mut(&mut held),
@@ -134,6 +137,9 @@ pub(crate) struct Ask {
     /// on record ([`on_record`]): a `.gcd` not found is looked at again
     /// ([`look_again`]).
     pub(crate) looks: bool,
+    /// The frame's saves write its XMP: what it says is kept with its
+    /// mark ([`greycard_edit_io::xmp::remember`]).
+    pub(crate) xmp: bool,
 }
 
 impl Ask {
@@ -141,13 +147,15 @@ impl Ask {
     pub(crate) const NOTHING: Ask = Ask {
         knows: Knows::NOTHING,
         looks: false,
+        xmp: false,
     };
 
-    /// What `row` asks.
-    pub(crate) fn of(row: &FromRow) -> Ask {
+    /// What `row` asks, with `xmp` as the window writes XMPs or not.
+    pub(crate) fn of(row: &FromRow, xmp: bool) -> Ask {
         Ask {
             knows: row.knows(),
             looks: on_record(row),
+            xmp,
         }
     }
 }
@@ -385,6 +393,7 @@ pub(crate) fn bring(
     fresh: greycard_edit_io::on_disk::Fresh,
     read: Option<&AtomicUsize>,
     shape: greycard_edit_io::on_disk::FrameShape,
+    xmp: bool,
 ) -> Vec<Held> {
     use rayon::prelude::*;
     debug_assert_eq!(files.len(), rows.len());
@@ -409,6 +418,9 @@ pub(crate) fn bring(
                     shape,
                     Knows::NOTHING,
                 );
+                if xmp {
+                    greycard_edit_io::xmp::remember(path, &mut held.sidecar);
+                }
                 hold_unreadable(&mut held, path);
                 if let Some(read) = read {
                     read.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -444,6 +456,9 @@ pub(crate) fn bring_knowing(
                 shape,
                 ask.knows.clone(),
             );
+            if ask.xmp {
+                greycard_edit_io::xmp::remember(path, &mut held.sidecar);
+            }
             hold_unreadable(&mut held, path);
             if let Some(read) = read {
                 read.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -470,7 +485,7 @@ pub(crate) fn knows_of(st: &State, paths: &[PathBuf]) -> Vec<Ask> {
         .map(|p| {
             at.get(p.as_path())
                 .and_then(|&f| st.from_row.get(f))
-                .map_or(Ask::NOTHING, Ask::of)
+                .map_or(Ask::NOTHING, |r| Ask::of(r, st.window.xmp_sidecars))
         })
         .collect()
 }
@@ -1826,7 +1841,7 @@ pub(crate) fn load_file(st: &mut State, app: &App, file: usize) -> bool {
         app.set_status(why.into());
         return false;
     }
-    let ask = Ask::of(&st.from_row[file]);
+    let ask = Ask::of(&st.from_row[file], st.window.xmp_sidecars);
     let held = from_disk_knowing(
         &st.files[file],
         st.window.sidecars(),
@@ -1841,7 +1856,7 @@ pub(crate) fn load_file(st: &mut State, app: &App, file: usize) -> bool {
 #[cfg(test)]
 pub(crate) fn reread_file(st: &mut State, app: &App, file: usize) -> bool {
     let path = st.files[file].clone();
-    let ask = Ask::of(&st.from_row[file]);
+    let ask = Ask::of(&st.from_row[file], st.window.xmp_sidecars);
     let held = from_disk_knowing(&path, st.window.sidecars(), st.window.fresh(), ask);
     retake_file(st, app, file, held)
 }
@@ -1919,7 +1934,7 @@ pub(crate) fn load_frames(st: &mut State, app: &App, cells: &[usize]) -> Vec<usi
         0 => {}
         1 => {
             let file = to_read[0];
-            let ask = Ask::of(&st.from_row[file]);
+            let ask = Ask::of(&st.from_row[file], st.window.xmp_sidecars);
             let held = from_disk_knowing(
                 &st.files[file],
                 st.window.sidecars(),
@@ -1933,7 +1948,11 @@ pub(crate) fn load_frames(st: &mut State, app: &App, cells: &[usize]) -> Vec<usi
         n => {
             let started = std::time::Instant::now();
             let paths: Vec<PathBuf> = to_read.iter().map(|&f| st.files[f].clone()).collect();
-            let lifts: Vec<Ask> = to_read.iter().map(|&f| Ask::of(&st.from_row[f])).collect();
+            let xmp = st.window.xmp_sidecars;
+            let lifts: Vec<Ask> = to_read
+                .iter()
+                .map(|&f| Ask::of(&st.from_row[f], xmp))
+                .collect();
             // The window waits on the pool: its mapped header read,
             // never a raw read whole; each frame's lift and stars its
             // row's.
@@ -2397,6 +2416,7 @@ mod unreadable {
                 Default::default(),
                 None,
                 greycard_edit_io::on_disk::frame_shape,
+                false,
             )
             .remove(0);
             assert!(!held.from_row.read, "{name}");
@@ -3263,9 +3283,9 @@ mod unreadable {
         watch_reads_under(&dir, Duration::ZERO);
         let fresh = Default::default();
         let shape = greycard_edit_io::on_disk::frame_shape;
-        let off = bring(&raws, &rows, None, fresh, None, shape);
+        let off = bring(&raws, &rows, None, fresh, None, shape, false);
         let beside = Some(greycard_edit::Placement::Beside);
-        let held = bring(&raws, &rows, beside, fresh, None, shape);
+        let held = bring(&raws, &rows, beside, fresh, None, shape, false);
         let listed = raws.iter().map(|r| reads_of(r)).sum::<u64>();
         let mut st = state.borrow_mut();
         st.window.write_sidecars = true;

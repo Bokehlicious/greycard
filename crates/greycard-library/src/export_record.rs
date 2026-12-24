@@ -167,10 +167,12 @@ pub fn record_on_disk(
             .ok()
             .map(|s| xmp::Turn::new(s.orientation, sidecar.xmp_turn()));
         let taken = || camera_time_of(source);
-        match xmp::save_dated(source, &sidecar.meta, turn, taken, sidecar.xmp.as_ref()) {
-            Ok(Some(mark)) => sidecar.xmp = Some(mark),
+        let base = sidecar.xmp_base();
+        let had = sidecar.xmp.as_ref();
+        match xmp::save_merged(source, &sidecar.meta, turn, taken, had, base) {
+            Ok(Some((mark, took))) => sidecar.xmp_written(mark, took),
             Ok(None) => {}
-            Err(e) => log::warn!("{}: xmp not written: {e}", file_name(source)),
+            Err(e) => xmp::not_written(source, &e),
         }
     }
     // Checked (§233): a window or a second run may have saved the frame

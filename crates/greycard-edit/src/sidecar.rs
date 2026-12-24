@@ -76,6 +76,14 @@ pub struct Sidecar {
     /// should set it.
     #[serde(skip)]
     pub baseline: Option<meta::Facts>,
+    /// The meta as it was when the XMP beside the frame was last looked
+    /// at ([`Self::xmp_met`]), or as the sidecar was read where nobody
+    /// has looked, whatever has been saved here since: what a
+    /// save tells its own changes by where the XMP's mark does not say
+    /// what the file said ([`Self::xmp_base`]). Not written, not part of
+    /// equality, public as [`Self::baseline`] is.
+    #[serde(skip)]
+    pub xmp_read: Option<Box<Meta>>,
     /// When the file this was read from was last written, seconds
     /// since the Unix epoch, as [`Self::read`] found it: the time a
     /// copy from before revisions is taken to have been saved at
@@ -329,6 +337,7 @@ impl PartialEq for Sidecar {
             meta,
             meta_at,
             baseline: _,
+            xmp_read: _,
             modified: _,
             on_disk: _,
             as_revised: _,
@@ -939,6 +948,7 @@ impl Sidecar {
         sidecar.fill_ids();
         sidecar.pin_times();
         sidecar.baseline = Some(sidecar.facts());
+        sidecar.xmp_met();
         let stat = meta.map(|m| FileStat::from_meta(path, &m));
         sidecar.remember_bytes(stat, Some(Bytes::of(json.as_bytes())), false);
         Ok(sidecar)
@@ -1251,6 +1261,40 @@ impl Sidecar {
     pub fn written_shape(&self) -> Option<Measured> {
         self.shape
             .filter(|_| self.needs_shape() || self.turn_owed.is_some())
+    }
+
+    /// The XMP beside the frame was written, and is marked by `mark`:
+    /// `took` the meta written, when it took anything another program
+    /// had written there, which is the frame's too.
+    pub fn xmp_written(&mut self, mark: xmp::Adopted, took: Option<Meta>) {
+        self.xmp = Some(mark);
+        if let Some(meta) = took {
+            self.meta = meta;
+        }
+    }
+
+    /// The XMP beside the frame was just looked at, and the meta holds
+    /// what it had to say ([`Self::xmp_read`]).
+    pub fn xmp_met(&mut self) {
+        self.xmp_read = Some(Box::new(self.meta.clone()));
+    }
+
+    /// The meta the XMP and the frame last agreed on: what the mark says
+    /// the file said, or the frame's as the file was last looked at.
+    pub fn xmp_base(&self) -> Option<&Meta> {
+        let said = self.xmp.as_ref().and_then(|m| m.said.as_deref());
+        said.or(self.xmp_read.as_deref())
+    }
+
+    /// The XMP beside the frame last looked at when `held` looked, the
+    /// sidecar this one takes the place of: one come from another
+    /// machine's copy (or joined with it) was read beside the XMP there.
+    /// Its mark stays, though it is of that XMP: the mark is part of
+    /// equality, and one of our own here would make this another sidecar
+    /// than the copy it was taken from, joined and written back for
+    /// nothing.
+    pub fn xmp_met_as(&mut self, held: &Sidecar) {
+        self.xmp_read = held.xmp_base().cloned().map(Box::new);
     }
 
     /// The turn an XMP written beside the frame says: an owed one
@@ -2103,12 +2147,19 @@ impl Staged {
     /// a moment's hold on it ([`greycard_core::fs::rename_into_place`]).
     /// On a failure the old file is as it was and the temporary one
     /// goes.
-    pub fn commit(mut self) -> std::io::Result<()> {
-        greycard_core::fs::rename_into_place(&self.temp, &self.path).inspect_err(|e| {
-            log::warn!("{}", failed_words(Step::Rename, &self.temp, &self.path, e))
-        })?;
-        self.done = true;
-        Ok(())
+    pub fn commit(self) -> std::io::Result<()> {
+        self.commit_while(|| true).map(drop)
+    }
+
+    /// [`Self::commit`] while `still` holds, asked before each try
+    /// ([`greycard_core::fs::rename_into_place_while`]). False once it
+    /// does not: the file there stays, and the temporary one goes.
+    pub fn commit_while(mut self, still: impl FnMut() -> bool) -> std::io::Result<bool> {
+        self.done = greycard_core::fs::rename_into_place_while(&self.temp, &self.path, still)
+            .inspect_err(|e| {
+                log::warn!("{}", failed_words(Step::Rename, &self.temp, &self.path, e))
+            })?;
+        Ok(self.done)
     }
 
     /// [`Self::commit`] onto a name nothing is at: an error of kind
@@ -3529,6 +3580,7 @@ mod before_versions {
             // A mark from before the location was read.
             place: false,
             paths: false,
+            said: None,
         });
         s.absorbed = vec!["00112233445566778899aabbccddeeff".into()];
         s.advance(&sync::Stamp {

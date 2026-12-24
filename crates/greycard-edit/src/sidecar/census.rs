@@ -162,6 +162,7 @@ fn census() -> Vec<(&'static str, &'static str)> {
         line,
         newer,
         baseline,
+        xmp_read,
         modified,
         on_disk,
         as_revised,
@@ -293,6 +294,8 @@ fn census() -> Vec<(&'static str, &'static str)> {
             hash,
             place,
             paths,
+        } never {
+            said,
         }
     ));
     all.extend(fields!("Culled", Culled { rating, label }));

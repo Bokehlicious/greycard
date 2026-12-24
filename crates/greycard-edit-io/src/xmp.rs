@@ -145,8 +145,10 @@
 //! read is one we cannot safely rewrite either. And a frame with
 //! nothing to say never gets an XMP made for it.
 
+use std::collections::BTreeSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use greycard_core::exif;
 use greycard_core::raw::Orientation;
@@ -572,6 +574,9 @@ pub struct Packet {
     /// The number `xmp:Rating` gave, rounded and before it was held to
     /// the stars or read as a reject, when it gave one.
     rating_said: Option<i64>,
+    /// `xmp:Label` names none of ours: a label renamed in another
+    /// program, or in its language, read as none.
+    label_unknown: bool,
     /// The three keyword properties as the packet gave them, settled
     /// into the meta's keywords once the whole packet is read
     /// ([`keywords_read`]).
@@ -1517,10 +1522,11 @@ fn put(packet: &mut Packet, prop: Prop, value: &str, flag_is_ours: &mut bool) {
             }
         }
         Prop::Label => {
-            meta.label = Label::ALL
+            let known = Label::ALL
                 .into_iter()
-                .find(|l| l.name().eq_ignore_ascii_case(trimmed))
-                .unwrap_or_default();
+                .find(|l| l.name().eq_ignore_ascii_case(trimmed));
+            packet.label_unknown = known.is_none() && !trimmed.is_empty();
+            meta.label = known.unwrap_or_default();
             packet.mark(prop);
         }
         Prop::Flag => {
@@ -1729,7 +1735,7 @@ pub fn write_dated(
     turn: Option<Turn>,
     taken: impl FnOnce() -> Option<String>,
 ) -> Result<String> {
-    write_had(xml, meta, turn, taken, None)
+    write_had(xml, meta, turn, taken, None, None)
 }
 
 /// [`write_dated`] knowing the mark the frame holds of the file (`had`):
@@ -1742,6 +1748,7 @@ fn write_had(
     turn: Option<Turn>,
     taken: impl FnOnce() -> Option<String>,
     had: Option<&Adopted>,
+    label_was: Option<Label>,
 ) -> Result<String> {
     let doc = roxmltree::Document::parse(xml).map_err(|e| Error::Xmp(e.to_string()))?;
     let descs: Vec<_> = descriptions(&doc).collect();
@@ -1811,6 +1818,12 @@ fn write_had(
             done[prop.index()] = true;
         }
     }
+    // A label that is none of ours is left as the file has it, while the
+    // frame's is what it was (`label_was`).
+    let label_kept = before.label_unknown && label_was == Some(meta.label);
+    if label_kept {
+        done[Prop::Label.index()] = true;
+    }
     // digiKam's copy is rewritten where it is, never added.
     if before.said.digikam.is_none() {
         done[Prop::TagsList.index()] = true;
@@ -1868,6 +1881,7 @@ fn write_had(
         Some(p) if p.is_date() => when.is_some(),
         Some(p) if p.is_gps() => gps,
         Some(p) if p.is_keywords() => !keywords_same,
+        Some(Prop::Label) => !label_kept,
         Some(_) => true,
         None => false,
     };
@@ -3023,7 +3037,7 @@ fn adopt_own(
             return took;
         }
     };
-    let mark = Adopted::of(path, &bytes);
+    let mut mark = Adopted::of(path, &bytes);
     if let Some(had) = sidecar.xmp.as_ref().filter(|m| m.same_file(&mark)) {
         // Taken before by a build that read no location, or no keyword
         // paths: what it missed, once, and the mark is this build's
@@ -3086,9 +3100,10 @@ fn adopt_own(
             );
         }
     }
-    sidecar.xmp = Some(mark);
     took.rated = packet.has(Prop::Rating);
     let merged = packet.over(&sidecar.meta);
+    mark.said = Some(Box::new(merged.clone()));
+    sidecar.xmp = Some(mark);
     if merged != sidecar.meta {
         sidecar.meta = merged;
         took.meta = true;
@@ -3189,6 +3204,10 @@ pub fn save(frame: &Path, meta: &Meta, turn: Option<Turn>) -> Result<Option<Adop
 /// three dates carry a shift: see [`write_dated`]. `had` is the mark
 /// the frame's sidecar holds of the XMP ([`greycard_edit::Sidecar::xmp`]),
 /// which says whether its keywords were read before the paths were.
+///
+/// `meta` goes over whatever the file says: for the archive's copy,
+/// which says what the sidecar says (§233). The frame's own XMP is
+/// [`save_merged`]'s.
 pub fn save_dated(
     frame: &Path,
     meta: &Meta,
@@ -3196,21 +3215,187 @@ pub fn save_dated(
     taken: impl FnOnce() -> Option<String>,
     had: Option<&Adopted>,
 ) -> Result<Option<Adopted>> {
-    let Some(staged) = stage_dated(frame, meta, turn, taken, had)? else {
+    let Some(staged) = stage(frame, meta, turn, taken, had, None, |_, _| Ok(None))? else {
         return Ok(None);
     };
-    Ok(Some(staged.commit()?))
+    if let Some(file) = staged.file {
+        file.commit()?;
+    }
+    Ok(Some(staged.mark))
 }
 
-/// The first half of [`save_dated`]: the XMP read, the new one written
-/// and synced under a temporary name beside it, and nothing renamed.
-/// None when there is nothing to write and no file.
-pub fn stage_dated(
+/// [`save_dated`] for the frame's own XMP, which another program may
+/// have written since it was read: [`stage_merged`], renamed into place.
+/// With the mark, the meta written, when it took anything of theirs.
+pub fn save_merged(
     frame: &Path,
     meta: &Meta,
     turn: Option<Turn>,
     taken: impl FnOnce() -> Option<String>,
     had: Option<&Adopted>,
+    base: Option<&Meta>,
+) -> Result<Option<(Adopted, Option<Meta>)>> {
+    let taken = std::cell::LazyCell::new(taken);
+    for _ in 0..=MET_AGAIN {
+        let again = || (*taken).clone();
+        let Some(mut staged) = stage_merged(frame, meta, turn, again, had, base)? else {
+            return Ok(None);
+        };
+        let took = staged.took.take();
+        if let Some(mark) = staged.commit()? {
+            return Ok(Some((mark, took)));
+        }
+    }
+    Err(Error::Xmp(KEEPS_CHANGING.into()))
+}
+
+/// How often an XMP another program writes between our stage and our
+/// rename is met again, before it is left for the next save.
+pub const MET_AGAIN: usize = 2;
+
+/// Why that one was not written.
+pub const KEEPS_CHANGING: &str = "another program keeps writing it";
+
+/// The first half of [`save_merged`]: the XMP read, the new one written
+/// and synced under a temporary name beside it, and nothing renamed.
+/// None when there is nothing to write and no file.
+///
+/// Where the file is not the one `had` marks, another program wrote it
+/// since: each field `meta` has not changed from what the mark says the
+/// file said (or from `base`, the meta as the file was last looked at,
+/// for a mark that does not say) is the file's ([`met`]), and [`Staged::took`] says
+/// the meta written. One that will not read or parse is an error, and is
+/// left as it is.
+pub fn stage_merged(
+    frame: &Path,
+    meta: &Meta,
+    turn: Option<Turn>,
+    taken: impl FnOnce() -> Option<String>,
+    had: Option<&Adopted>,
+    base: Option<&Meta>,
+) -> Result<Option<Staged>> {
+    let nothing = Meta::default();
+    let said = had.and_then(|m| m.said.as_deref());
+    let base = said.or(base).unwrap_or(&nothing);
+    let label = Some(base.label);
+    let staged = stage(frame, meta, turn, taken, had, label, |path, bytes| {
+        met(path, bytes, meta, had, base)
+    })?;
+    UNWRITTEN
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(frame);
+    Ok(staged)
+}
+
+/// The frames whose XMP was last not written, each said once.
+static UNWRITTEN: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+/// `frame`'s XMP was not written, for `e`: said in the log once until a
+/// save writes it, since a slider's every rest saves the frame.
+pub fn not_written(frame: &Path, e: &Error) {
+    let mut unwritten = UNWRITTEN.lock().unwrap_or_else(PoisonError::into_inner);
+    let new = unwritten.insert(frame.to_path_buf());
+    let line = format!("{}: xmp not written: {e}", frame.display());
+    crate::on_disk::said(new, module_path!(), log::Level::Warn, line);
+}
+
+/// What a packet says, for its mark ([`Adopted::said`]), beside a frame
+/// whose meta is `meta`: that where the packet is silent, as a read has
+/// it, and its label where the packet's is none of ours.
+fn said_of(xml: &str, meta: &Meta) -> Option<Box<Meta>> {
+    let packet = read(xml).ok()?;
+    let mut said = packet.over(meta);
+    if packet.label_unknown {
+        said.label = meta.label;
+    }
+    Some(Box::new(said))
+}
+
+/// What the XMP beside `frame` says kept in the sidecar's mark, while it
+/// is still the file marked, for the save that finds it changed since
+/// ([`stage_merged`]). A read and a parse of the file, so only for a
+/// sidecar whose saves write the XMP.
+pub fn remember(frame: &Path, sidecar: &mut greycard_edit::Sidecar) {
+    if let Some(mark) = sidecar.xmp.as_mut().filter(|m| m.said.is_none())
+        // The file marked, by its name: nothing listed to find it.
+        && let Some(name) = Path::new(&mark.file).file_name()
+        && let path = frame.with_file_name(name)
+        && let Ok(bytes) = bytes_of(&path)
+        && mark.same_file(&Adopted::of(&path, &bytes))
+    {
+        mark.said = said_of(&String::from_utf8_lossy(&bytes), &sidecar.meta);
+    }
+}
+
+/// The meta to write into the XMP at `path`, holding `bytes`, when that
+/// is not `meta` as it stands: see [`stage_merged`]. `base` is what the
+/// mark says the file said, or the meta as it was last looked at.
+///
+/// A field the file no longer has says nothing, as at a read
+/// ([`Packet::over`]): a program that rebuilds the packet drops what it
+/// does not keep. One there and empty is cleared. A -1 given there is a
+/// reject, whatever our own flag beside it still says, and a label that
+/// is none of ours says nothing of the frame's.
+fn met(
+    path: &Path,
+    bytes: &[u8],
+    meta: &Meta,
+    had: Option<&Adopted>,
+    base: &Meta,
+) -> Result<Option<Meta>> {
+    let now = Adopted::of(path, bytes);
+    if had.is_some_and(|m| m.same_file(&now)) {
+        return Ok(None);
+    }
+    let packet = read(&String::from_utf8_lossy(bytes))?;
+    let mut theirs = packet.over(meta);
+    if packet.rating_said.is_some_and(|n| n < 0) && base.flag != Flag::Reject {
+        theirs.flag = Flag::Reject;
+    }
+    if packet.label_unknown {
+        theirs.label = base.label;
+    }
+    let (merged, both) = meta.rebased(base, &theirs);
+    if !both.is_empty() {
+        log::info!(
+            "{}: {} changed by another program too; ours written",
+            path.display(),
+            both.join(", ")
+        );
+    }
+    Ok((merged != *meta).then_some(merged))
+}
+
+/// The text of an XMP that is to be written into. One that is not UTF-8,
+/// by its bytes or by what it says of itself, is an error, and is left as
+/// it is: we write no other encoding, and its letters read as UTF-8 would
+/// be lost in the file.
+fn as_utf8(bytes: &[u8]) -> Result<&str> {
+    let declared = |xml: &str| {
+        let xml = xml.trim_start_matches('\u{feff}');
+        let head = xml.strip_prefix("<?xml")?.split("?>").next()?;
+        let said = head.split_once("encoding")?.1.trim_start();
+        let said = said.strip_prefix('=')?.trim_start();
+        let quote = said.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+        Some(said[1..].split(quote).next()?.to_ascii_lowercase())
+    };
+    std::str::from_utf8(bytes)
+        .ok()
+        .filter(|xml| declared(xml).is_none_or(|e| matches!(&*e, "utf-8" | "utf8" | "us-ascii")))
+        .ok_or_else(|| Error::Xmp("it is not in UTF-8; left as it is".into()))
+}
+
+/// The XMP beside `frame` staged with `meta`, or with what `met` makes
+/// of it and the file there; `label_was` as [`write_had`] takes it.
+fn stage(
+    frame: &Path,
+    meta: &Meta,
+    turn: Option<Turn>,
+    taken: impl FnOnce() -> Option<String>,
+    had: Option<&Adopted>,
+    label_was: Option<Label>,
+    met: impl FnOnce(&Path, &[u8]) -> Result<Option<Meta>>,
 ) -> Result<Option<Staged>> {
     let says_something = !meta.is_empty() || turn.is_some_and(|t| t.quarters != 0);
     let Some(path) = write_path(frame, says_something) else {
@@ -3221,13 +3406,26 @@ pub fn stage_dated(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(e.into()),
     };
-    let text = match &existing {
-        Some(bytes) => write_had(&String::from_utf8_lossy(bytes), meta, turn, taken, had)?,
+    let there = existing.as_deref().map(as_utf8).transpose()?;
+    let took = match &existing {
+        Some(bytes) => met(&path, bytes)?,
+        None => None,
+    };
+    let meta = took.as_ref().unwrap_or(meta);
+    let text = match there {
+        Some(xml) => write_had(xml, meta, turn, taken, had, label_was)?,
         None => fresh_dated(meta, turn, taken),
     };
-    let mark = Adopted::of(&path, text.as_bytes());
+    let mut mark = Adopted::of(&path, text.as_bytes());
+    mark.said = said_of(&text, meta);
     if existing.as_deref() == Some(text.as_bytes()) {
-        return Ok(Some(Staged { file: None, mark }));
+        return Ok(Some(Staged {
+            file: None,
+            mark,
+            took,
+            path,
+            over: existing,
+        }));
     }
     // On the disk before it takes the old one's name: a crash before
     // the filesystem flushes could keep the rename and lose the data,
@@ -3236,16 +3434,23 @@ pub fn stage_dated(
     Ok(Some(Staged {
         file: Some(file),
         mark,
+        took,
+        path,
+        over: existing,
     }))
 }
 
 /// An XMP written and synced beside the frame and not yet renamed into
-/// place ([`stage_dated`]), with the mark for what it holds; no file
+/// place ([`stage_merged`]), with the mark for what it holds; no file
 /// when the one there already holds it.
 #[derive(Debug)]
 pub struct Staged {
     file: Option<greycard_edit::Staged>,
     mark: Adopted,
+    took: Option<Meta>,
+    path: PathBuf,
+    /// The file it was made from; none for none there.
+    over: Option<Vec<u8>>,
 }
 
 impl Staged {
@@ -3254,12 +3459,35 @@ impl Staged {
         &self.mark
     }
 
-    /// Rename it into place; the mark for what is now on disk.
-    pub fn commit(self) -> std::io::Result<Adopted> {
-        if let Some(file) = self.file {
-            file.commit()?;
+    /// The meta it holds, when that took anything another program wrote
+    /// in the file since.
+    pub fn took(&self) -> Option<&Meta> {
+        self.took.as_ref()
+    }
+
+    /// Whether the file there is not the one this was made from any
+    /// more: another program wrote it since, and it is to be met again
+    /// rather than written over. One that will not read is not known to
+    /// be, and the rename says for itself.
+    fn changed(path: &Path, over: Option<&[u8]>) -> bool {
+        match greycard_core::fs::read_regular(path, WRITE_MOST) {
+            Ok(now) => over != Some(&now),
+            Err(e) => e.kind() == std::io::ErrorKind::NotFound && over.is_some(),
         }
-        Ok(self.mark)
+    }
+
+    /// Rename it into place; the mark for what is now on disk. None, the
+    /// file there left as it is, when that changed ([`Self::changed`]):
+    /// asked right before the rename, and again before each further try
+    /// where another program holds the file open, as Windows makes us
+    /// wait, since that one may have written it before it let go.
+    pub fn commit(self) -> std::io::Result<Option<Adopted>> {
+        let still = || !Self::changed(&self.path, self.over.as_deref());
+        let there = match self.file {
+            Some(file) => file.commit_while(still)?,
+            None => still(),
+        };
+        Ok(there.then_some(self.mark))
     }
 }
 
@@ -6224,7 +6452,7 @@ mod tests {
             paths: false,
             ..Adopted::of(Path::new("IMG.xmp"), xml.as_bytes())
         };
-        let out = write_had(&xml, &meta, None, || None, Some(&old)).unwrap();
+        let out = write_had(&xml, &meta, None, || None, Some(&old), None).unwrap();
         assert_eq!(out, xml.replace(r#"xmp:Rating="2""#, r#"xmp:Rating="5""#));
     }
 
@@ -6239,7 +6467,7 @@ mod tests {
         meta.set_keywords(vec!["Skye".into()]);
         let ours = Adopted::of(Path::new("IMG.xmp"), xml.as_bytes());
         for had in [Some(&ours), None] {
-            let out = write_had(&xml, &meta, None, || None, had).unwrap();
+            let out = write_had(&xml, &meta, None, || None, had, None).unwrap();
             assert_eq!(meta_of(&out).keywords, ["Skye"], "{had:?}\n{out}");
             assert!(!out.contains("hierarchicalSubject"), "{out}");
         }
@@ -6627,7 +6855,15 @@ mod tests {
         assert_eq!(sidecar.meta.keywords, [r"AC\/DC", "Sea"]);
         assert!(sidecar.xmp.as_ref().is_some_and(|m| m.paths));
         sidecar.meta.set_rating(3);
-        let out = write_had(&text, &sidecar.meta, None, || None, sidecar.xmp.as_ref()).unwrap();
+        let out = write_had(
+            &text,
+            &sidecar.meta,
+            None,
+            || None,
+            sidecar.xmp.as_ref(),
+            None,
+        )
+        .unwrap();
         assert_eq!(subjects(&out), ["AC/DC", "Sea"]);
         assert!(!out.contains("hierarchicalSubject"), "{out}");
         greycard_core::testing::remove_dir_retry(&dir);
@@ -6728,5 +6964,555 @@ mod tests {
         let packet = read(&xml).unwrap();
         assert!(packet.meta.keywords.is_empty());
         assert!(packet.over(&with_keywords(&["Old"])).keywords.is_empty());
+    }
+
+    /// Three stars, a title, and a keyword, written by us into the XMP
+    /// beside a raw: the raw, the meta, and the mark.
+    fn ours_there(name: &str) -> (greycard_core::testing::Scratch, PathBuf, Meta, Adopted) {
+        let dir = greycard_core::testing::Scratch::new(&format!("xmp-met-{name}"));
+        std::fs::create_dir_all(&*dir).unwrap();
+        let raw = dir.join("IMG.CR3");
+        std::fs::write(&raw, b"not a raw").unwrap();
+        let mut meta = with_keywords(&["harbor"]);
+        meta.rating = 3;
+        meta.set_title("Low tide");
+        let (mark, took) = save_merged(&raw, &meta, None, || None, None, None)
+            .unwrap()
+            .unwrap();
+        assert!(took.is_none());
+        (dir, raw, meta, mark)
+    }
+
+    /// The XMP beside `raw` changed by another program: `from` to `to`.
+    fn edited(raw: &Path, from: &str, to: &str) {
+        let path = path_of(raw).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(text.matches(from).count(), 1, "{text}");
+        std::fs::write(&path, text.replace(from, to)).unwrap();
+    }
+
+    /// `meta` saved over the XMP beside `raw`: what the file then says,
+    /// and the meta taken when one was.
+    fn met_by(raw: &Path, meta: &Meta, had: &Adopted) -> (Meta, Option<Meta>) {
+        let (mark, took) = save_merged(raw, meta, None, || None, Some(had), None)
+            .unwrap()
+            .unwrap();
+        let bytes = std::fs::read(path_of(raw).unwrap()).unwrap();
+        assert_eq!(mark, Adopted::of(&path_of(raw).unwrap(), &bytes));
+        let said = meta_of(&String::from_utf8(bytes).unwrap());
+        assert_eq!(took.as_ref().unwrap_or(meta), &said);
+        (said, took)
+    }
+
+    const RATED: &str = "<xmp:Rating>3</xmp:Rating>";
+
+    /// A field another program changed and this save did not is the
+    /// file's; one cleared here goes, and one there and empty goes; what
+    /// is not ours is left, theirs included.
+    #[test]
+    fn a_save_over_a_changed_xmp_takes_what_it_did_not_change() {
+        let (_dir, raw, mut meta, had) = ours_there("fields");
+        edited(
+            &raw,
+            RATED,
+            "<xmp:Rating>5</xmp:Rating>\n   <xmp:Nickname>theirs</xmp:Nickname>",
+        );
+        meta.set_title("");
+        meta.label = Label::Red;
+        let (said, took) = met_by(&raw, &meta, &had);
+        assert_eq!((said.rating, said.label), (5, Label::Red));
+        assert_eq!(said.title, "", "cleared here");
+        assert_eq!(said.keywords, ["harbor"]);
+        assert!(took.is_some());
+        let text = std::fs::read_to_string(path_of(&raw).unwrap()).unwrap();
+        assert!(text.contains("<xmp:Nickname>theirs</xmp:Nickname>"));
+
+        let (_dir, raw, mut meta, had) = ours_there("cleared-there");
+        edited(&raw, RATED, "<xmp:Rating>0</xmp:Rating>");
+        edited(&raw, "Low tide", "");
+        edited(&raw, "<rdf:li>harbor</rdf:li>", "");
+        meta.label = Label::Red;
+        let (said, _) = met_by(&raw, &meta, &had);
+        assert_eq!((said.rating, said.label), (0, Label::Red), "cleared there");
+        assert_eq!((said.title.as_str(), said.keywords.len()), ("", 0));
+    }
+
+    /// Another program writes the file anew without our title and
+    /// keywords, with no word on them or with its own bookkeeping alone:
+    /// a save keeps them, in the file and the frame, as a read does, and
+    /// takes the rating it did write.
+    #[test]
+    fn what_another_program_left_out_of_the_xmp_is_not_cleared() {
+        for own in [
+            "",
+            "<lr:hierarchicalSubject><rdf:Bag><rdf:li>darktable|format|cr3</rdf:li></rdf:Bag>\
+             </lr:hierarchicalSubject>",
+        ] {
+            let (_dir, raw, mut meta, had) = ours_there("left-out");
+            let theirs = format!(
+                "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"{RDF}\">\
+                 <rdf:Description rdf:about=\"\" xmlns:xmp=\"{XMP}\" \
+                 xmlns:lr=\"http://ns.adobe.com/lightroom/1.0/\">\
+                 <xmp:Rating>5</xmp:Rating>{own}</rdf:Description></rdf:RDF></x:xmpmeta>"
+            );
+            std::fs::write(path_of(&raw).unwrap(), theirs).unwrap();
+            let mut opened = greycard_edit::Sidecar {
+                meta: meta.clone(),
+                xmp: Some(had.clone()),
+                ..greycard_edit::Sidecar::default()
+            };
+            adopt(&raw, &mut opened, || None);
+            meta.label = Label::Red;
+            let (said, took) = met_by(&raw, &meta, &had);
+            assert_eq!(said.title, "Low tide");
+            assert_eq!(said.keywords, ["harbor"]);
+            assert_eq!((said.rating, said.label), (5, Label::Red));
+            opened.meta.label = Label::Red;
+            assert_eq!(took, Some(opened.meta), "as an open has it");
+        }
+    }
+
+    /// A title and a flag another program dropped, the frame read since
+    /// and keeping them, and then a title and a reject given there: a save
+    /// that changed neither takes both, as a read would, in the session of
+    /// that read and in one after it ([`remember`]).
+    #[test]
+    fn what_was_dropped_and_then_given_elsewhere_is_taken() {
+        const FLAG: &str = "<greycard:Flag>pick</greycard:Flag>";
+        for later in [false, true] {
+            let (_dir, raw, mut meta, _) = ours_there(&format!("dropped-{later}"));
+            meta.flag = Flag::Pick;
+            let had = save(&raw, &meta, None).unwrap().unwrap();
+            let path = path_of(&raw).unwrap();
+            edited(&raw, FLAG, "");
+            let text = std::fs::read_to_string(&path).unwrap();
+            let from = text.find("<dc:title>").unwrap();
+            let end = "</dc:title>";
+            let to = text.find(end).unwrap() + end.len();
+            let title = text[from..to].replace("Low tide", "Ebb");
+            std::fs::write(&path, format!("{}{}", &text[..from], &text[to..])).unwrap();
+            let mut read_back = greycard_edit::Sidecar {
+                meta,
+                xmp: Some(had),
+                ..greycard_edit::Sidecar::default()
+            };
+            adopt(&raw, &mut read_back, || None);
+            let kept = &read_back.meta;
+            assert_eq!((kept.title.as_str(), kept.flag), ("Low tide", Flag::Pick));
+            if later {
+                read_back.xmp.as_mut().unwrap().said = None;
+                remember(&raw, &mut read_back);
+            }
+            edited(&raw, RATED, &format!("<xmp:Rating>-1</xmp:Rating>{title}"));
+            let mut opened = read_back.clone();
+            adopt(&raw, &mut opened, || None);
+            read_back.meta.label = Label::Red;
+            let had = read_back.xmp.as_ref().unwrap();
+            let (said, took) = met_by(&raw, &read_back.meta, had);
+            assert_eq!((said.title.as_str(), said.flag), ("Ebb", Flag::Reject));
+            assert_eq!(said.label, Label::Red);
+            assert_eq!(took.unwrap().title, opened.meta.title, "as an open has it");
+        }
+    }
+
+    /// Rated on one side and rejected on the other since they agreed:
+    /// one field, and ours, never a frame with their half and ours.
+    #[test]
+    fn a_rating_here_and_a_reject_there_are_one_field() {
+        let unrated = |name: &str| {
+            let (dir, raw, mut meta, _) = ours_there(name);
+            meta.rating = 0;
+            let had = save(&raw, &meta, None).unwrap().unwrap();
+            let text = std::fs::read_to_string(path_of(&raw).unwrap()).unwrap();
+            (dir, raw, meta, had, text)
+        };
+        for (stars, flag, theirs) in [
+            (4, Flag::None, -1),
+            (0, Flag::Reject, 4),
+            (0, Flag::Pick, -1),
+        ] {
+            let (_dir, raw, mut meta, had, text) = unrated(&format!("standing-{stars}-{theirs}"));
+            let at = text.find("</rdf:Description>").unwrap();
+            let theirs = format!(
+                "{}<xmp:Rating xmlns:xmp=\"{XMP}\">{theirs}</xmp:Rating>{}",
+                &text[..at],
+                &text[at..]
+            );
+            std::fs::write(path_of(&raw).unwrap(), theirs).unwrap();
+            (meta.rating, meta.flag) = (stars, flag);
+            let (said, took) = met_by(&raw, &meta, &had);
+            assert_eq!((said.rating, said.flag), (stars, flag));
+            assert!(took.is_none());
+        }
+    }
+
+    /// The file written by another program after our XMP was staged from
+    /// it, before the rename: seen, so it is not written over.
+    #[test]
+    fn a_staged_xmp_sees_the_file_change_under_it() {
+        let (dir, raw, mut meta, had) = ours_there("staged");
+        meta.label = Label::Red;
+        let stage = || {
+            stage_merged(&raw, &meta, None, || None, Some(&had), None)
+                .unwrap()
+                .unwrap()
+        };
+        let path = path_of(&raw).unwrap();
+        let staged = stage();
+        edited(&raw, RATED, "<xmp:Rating>5</xmp:Rating>");
+        let theirs = std::fs::read(&path).unwrap();
+        assert_eq!(staged.commit().unwrap(), None);
+        assert_eq!(std::fs::read(&path).unwrap(), theirs, "left");
+        let staged = stage();
+        assert_eq!(staged.took().unwrap().rating, 5);
+        assert!(staged.commit().unwrap().is_some());
+        let staged = stage();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(staged.commit().unwrap(), None, "taken away");
+        assert!(!path.exists());
+        assert_eq!(std::fs::read_dir(&*dir).unwrap().count(), 1, "the raw");
+    }
+
+    /// The keywords are one field: changed there alone they are the
+    /// file's, and changed on both sides ours, whole.
+    #[test]
+    fn a_save_over_a_changed_xmp_takes_the_keywords_whole() {
+        let li = "<rdf:li>harbor</rdf:li>";
+        let (_dir, raw, mut meta, had) = ours_there("keywords");
+        edited(&raw, li, "<rdf:li>dawn</rdf:li><rdf:li>boats</rdf:li>");
+        meta.rating = 4;
+        let (said, _) = met_by(&raw, &meta, &had);
+        assert_eq!(said.keywords, ["dawn", "boats"]);
+        assert_eq!(said.rating, 4);
+
+        let (_dir, raw, mut meta, had) = ours_there("keywords-both");
+        edited(&raw, li, "<rdf:li>dawn</rdf:li>");
+        meta.set_keywords(vec!["harbor".into(), "fog".into()]);
+        let (said, took) = met_by(&raw, &meta, &had);
+        assert_eq!(said.keywords, ["harbor", "fog"]);
+        assert!(took.is_none(), "nothing of theirs");
+    }
+
+    /// The same field changed on both sides is ours, and the rest still
+    /// theirs.
+    #[test]
+    fn a_field_changed_on_both_sides_is_ours() {
+        let (_dir, raw, mut meta, had) = ours_there("both");
+        edited(&raw, RATED, "<xmp:Rating>5</xmp:Rating>");
+        edited(&raw, "Low tide", "Ebb");
+        meta.rating = 1;
+        let (said, _) = met_by(&raw, &meta, &had);
+        assert_eq!((said.rating, said.title.as_str()), (1, "Ebb"));
+        let (_, both) = meta.rebased(had.said.as_ref().unwrap(), &with_keywords(&["harbor"]));
+        assert_eq!(both, ["rating"], "said by name");
+    }
+
+    /// Where the file is the one marked, the save is as it always was:
+    /// ours, whatever the mark says it said, and a field changed while
+    /// XMPs were not written among it.
+    #[test]
+    fn a_save_over_the_xmp_it_knows_is_ours_whole() {
+        let (_dir, raw, _, had) = ours_there("known");
+        let meta = with_keywords(&["fog"]);
+        let (said, took) = met_by(&raw, &meta, &had);
+        assert_eq!(said, meta);
+        assert!(took.is_none());
+    }
+
+    /// A reject of ours, a -1, that another program rates or clears is
+    /// still one while our own flag is in the file, as a read of the file
+    /// has it; and a flag of ours a program drops with a packet it made
+    /// anew stands.
+    #[test]
+    fn a_flag_of_ours_stands_whatever_is_rated_or_dropped_elsewhere() {
+        for stars in [0, 4] {
+            let (_dir, raw, mut meta, _) = ours_there(&format!("reject-{stars}"));
+            (meta.rating, meta.flag) = (0, Flag::Reject);
+            let had = save(&raw, &meta, None).unwrap().unwrap();
+            edited(&raw, ">-1<", &format!(">{stars}<"));
+            edited(&raw, ">harbor<", ">dawn<");
+            let mut opened = greycard_edit::Sidecar {
+                meta: meta.clone(),
+                xmp: Some(had.clone()),
+                ..greycard_edit::Sidecar::default()
+            };
+            adopt(&raw, &mut opened, || None);
+            meta.set_title("Ebb");
+            let (_, took) = met_by(&raw, &meta, &had);
+            let took = took.unwrap();
+            assert_eq!((took.rating, took.flag), (stars, Flag::Reject));
+            assert_eq!(took.keywords, ["dawn"]);
+            opened.meta.set_title("Ebb");
+            assert_eq!(took, opened.meta, "as an open has it");
+        }
+        let (_dir, raw, mut meta, _) = ours_there("pick");
+        meta.flag = Flag::Pick;
+        let had = save(&raw, &meta, None).unwrap().unwrap();
+        edited(&raw, "<greycard:Flag>pick</greycard:Flag>", "");
+        let (said, _) = met_by(&raw, &meta, &had);
+        assert_eq!(said.flag, Flag::Pick);
+    }
+
+    /// Rejected while XMPs were not written, and another program's file
+    /// there since with its own rating: the reject stands at the first
+    /// save that writes one.
+    #[test]
+    fn a_reject_stands_over_an_xmp_first_met_with_a_rating() {
+        for stars in [0, 1] {
+            let dir = greycard_core::testing::Scratch::new(&format!("xmp-reject-met-{stars}"));
+            std::fs::create_dir_all(&*dir).unwrap();
+            let raw = dir.join("IMG.CR3");
+            std::fs::write(&raw, b"not a raw").unwrap();
+            let darktable = fresh(&with_keywords(&["dawn"]), None).replace(
+                "<dc:subject>",
+                &format!("<xmp:Rating xmlns:xmp=\"{XMP}\">{stars}</xmp:Rating><dc:subject>"),
+            );
+            std::fs::write(short_path(&raw), darktable).unwrap();
+            let ours = Meta {
+                flag: Flag::Reject,
+                ..Meta::default()
+            };
+            let (_, took) = save_merged(&raw, &ours, None, || None, None, Some(&ours))
+                .unwrap()
+                .unwrap();
+            let took = took.unwrap();
+            assert_eq!((took.rating, took.flag), (stars, Flag::Reject));
+            assert_eq!(took.keywords, ["dawn"]);
+        }
+    }
+
+    /// Another program's reject over a frame picked here, our own flag
+    /// left in the file: a reject here too. One the frame is flagged
+    /// over meanwhile is not taken, and takes no stars.
+    #[test]
+    fn a_reject_given_elsewhere_over_a_pick_is_taken() {
+        let picked = |name: &str| {
+            let (dir, raw, mut meta, _) = ours_there(name);
+            meta.flag = Flag::Pick;
+            let had = save(&raw, &meta, None).unwrap().unwrap();
+            edited(&raw, RATED, "<xmp:Rating>-1</xmp:Rating>");
+            (dir, raw, meta, had)
+        };
+        let (_dir, raw, mut meta, had) = picked("rejected-there");
+        meta.set_title("Ebb");
+        let (_, took) = met_by(&raw, &meta, &had);
+        let took = took.unwrap();
+        assert_eq!((took.rating, took.flag), (0, Flag::Reject));
+        let text = std::fs::read_to_string(path_of(&raw).unwrap()).unwrap();
+        assert!(text.contains("<xmp:Rating>-1</xmp:Rating>"), "{text}");
+
+        let (_dir, raw, mut meta, had) = picked("unflagged-here");
+        meta.flag = Flag::None;
+        let (said, _) = met_by(&raw, &meta, &had);
+        assert_eq!((said.rating, said.flag), (3, Flag::None));
+    }
+
+    /// A label that is none of ours, another program's own or one in its
+    /// language, is left in the file, and the frame's label stands,
+    /// until the label is changed here.
+    #[test]
+    fn a_label_of_another_programs_own_is_left_and_clears_nothing() {
+        const ROT: &str = "<xmp:Label>Rot</xmp:Label>";
+        let (_dir, raw, mut meta, _) = ours_there("label");
+        meta.label = Label::Red;
+        let had = save(&raw, &meta, None).unwrap().unwrap();
+        edited(&raw, "<xmp:Label>Red</xmp:Label>", ROT);
+        edited(&raw, RATED, "<xmp:Rating>5</xmp:Rating>");
+        let text = || std::fs::read_to_string(path_of(&raw).unwrap()).unwrap();
+        let mut had = Some(had);
+        // Met changed, then met as we left it, then by a later session.
+        for title in ["Ebb", "Flood", "Slack"] {
+            meta.set_title(title);
+            let (mark, took) = save_merged(&raw, &meta, None, || None, had.as_ref(), None)
+                .unwrap()
+                .unwrap();
+            meta = took.unwrap_or(meta);
+            assert_eq!((meta.rating, meta.label), (5, Label::Red), "{title}");
+            assert_eq!(meta.title, title);
+            assert!(text().contains(ROT), "{title}: {}", text());
+            let mut later = greycard_edit::Sidecar {
+                meta: meta.clone(),
+                xmp: Some(Adopted { said: None, ..mark }),
+                ..greycard_edit::Sidecar::default()
+            };
+            remember(&raw, &mut later);
+            had = later.xmp;
+        }
+        meta.label = Label::Blue;
+        let (said, _) = met_by(&raw, &meta, had.as_ref().unwrap());
+        assert_eq!(said.label, Label::Blue);
+    }
+
+    /// No mark, and an XMP there since the frame was read: what the
+    /// frame says stands, and what it does not is the file's. Told what
+    /// the frame was last read or saved as, a field not changed since is
+    /// the file's, as a read would take it.
+    #[test]
+    fn an_xmp_met_first_at_a_save_fills_what_the_frame_does_not_say() {
+        let dir = greycard_core::testing::Scratch::new("xmp-met-first");
+        std::fs::create_dir_all(&*dir).unwrap();
+        let raw = dir.join("IMG.CR3");
+        std::fs::write(&raw, b"not a raw").unwrap();
+        let mut theirs = with_keywords(&["dawn"]);
+        theirs.rating = 5;
+        let mut ours = Meta {
+            rating: 2,
+            ..Meta::default()
+        };
+        ours.set_title("Low tide");
+        for (base, stars) in [(None, 2), (Some(&ours), 5)] {
+            std::fs::write(short_path(&raw), fresh(&theirs, None)).unwrap();
+            let (_, took) = save_merged(&raw, &ours, None, || None, None, base)
+                .unwrap()
+                .unwrap();
+            let took = took.unwrap();
+            assert_eq!(took.rating, stars);
+            assert_eq!(took.title, "Low tide", "silence clears nothing");
+            assert_eq!(took.keywords, ["dawn"]);
+        }
+    }
+
+    /// What the packet said is kept for a sidecar whose saves write it
+    /// ([`remember`]), so a save in a later session tells its own changes
+    /// too; a plain read keeps nothing, and nothing is kept of a file
+    /// that is not the one marked.
+    #[test]
+    fn what_the_xmp_said_is_remembered_when_asked() {
+        let (_dir, raw, meta, had) = ours_there("read");
+        let mut read_back = greycard_edit::Sidecar {
+            meta: meta.clone(),
+            xmp: Some(Adopted { said: None, ..had }),
+            ..greycard_edit::Sidecar::default()
+        };
+        assert!(!adopt(&raw, &mut read_back, || None).moved());
+        assert!(read_back.xmp.as_ref().unwrap().said.is_none(), "not parsed");
+        let mut late = read_back.clone();
+        remember(&raw, &mut read_back);
+        let mark = read_back.xmp.clone().unwrap();
+        assert_eq!(mark.said.as_deref(), Some(&meta));
+        edited(&raw, RATED, "<xmp:Rating>0</xmp:Rating>");
+        remember(&raw, &mut late);
+        assert!(late.xmp.unwrap().said.is_none());
+        let mut ours = meta;
+        ours.set_title("Ebb");
+        let (said, _) = met_by(&raw, &ours, &mark);
+        assert_eq!((said.rating, said.title.as_str()), (0, "Ebb"));
+    }
+
+    /// What the XMP said is remembered from the file marked, opened by
+    /// its name, and nothing is listed for it: each frame of a large
+    /// folder would list it again.
+    #[test]
+    fn remembering_an_xmp_lists_no_folder() {
+        let (dir, raw, meta, had) = ours_there("unlisted");
+        assert_eq!(path_of(&raw), Some(short_path(&raw)));
+        let mut read_back = greycard_edit::Sidecar {
+            meta: meta.clone(),
+            xmp: Some(Adopted { said: None, ..had }),
+            ..greycard_edit::Sidecar::default()
+        };
+        greycard_core::kept::watch_reads_under(&dir, std::time::Duration::ZERO);
+        remember(&raw, &mut read_back);
+        let reads = |p: &Path| greycard_core::kept::reads_of(p);
+        assert_eq!((reads(&dir), reads(&short_path(&raw))), (0, 1));
+        greycard_core::kept::unwatch_reads_under(&dir);
+        assert_eq!(read_back.xmp.unwrap().said.as_deref(), Some(&meta));
+    }
+
+    /// An XMP that will not parse as it is met (another program halfway
+    /// through writing it, an empty one) is left byte for byte, said
+    /// once however many saves meet it, and merged by the save that finds
+    /// it whole.
+    #[test]
+    fn an_xmp_that_will_not_parse_is_never_written_over() {
+        let (_dir, raw, mut meta, had) = ours_there("broken");
+        let path = path_of(&raw).unwrap();
+        let whole = std::fs::read_to_string(&path).unwrap();
+        meta.label = Label::Red;
+        for broken in [&whole[..whole.len() / 2], "", "<x:xmpmeta <<<"] {
+            std::fs::write(&path, broken).unwrap();
+            let e = save_merged(&raw, &meta, None, || None, Some(&had), None).unwrap_err();
+            not_written(&raw, &e);
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), broken);
+        }
+        let mut before = UNWRITTEN.lock().unwrap();
+        assert!(before.contains(&raw));
+        assert!(!before.insert(raw.clone()), "said once");
+        drop(before);
+        std::fs::write(&path, whole.replace(RATED, "<xmp:Rating>5</xmp:Rating>")).unwrap();
+        let (said, _) = met_by(&raw, &meta, &had);
+        assert_eq!((said.rating, said.label), (5, Label::Red));
+        assert!(!UNWRITTEN.lock().unwrap().contains(&raw));
+    }
+
+    /// An XMP in another encoding, by its bytes or by its word (its letters
+    /// all ASCII so far), is left byte for byte, whichever save meets it.
+    #[test]
+    fn an_xmp_that_is_not_utf_8_is_never_written_into() {
+        let (dir, raw, mut meta, had) = ours_there("latin-1");
+        let path = path_of(&raw).unwrap();
+        let whole = std::fs::read_to_string(&path).unwrap();
+        let from = whole.find("<x:xmpmeta").unwrap();
+        let body = &whole[from..whole.rfind("</x:xmpmeta>").unwrap() + "</x:xmpmeta>".len()];
+        let latin = |title: &str| -> Vec<u8> {
+            let body = body.replace("Low tide", title);
+            let text = format!("<?xml version=\"1.0\" encoding='ISO-8859-1'?>\n{body}");
+            text.chars().map(|c| u8::try_from(c).unwrap()).collect()
+        };
+        let mut declared = latin("Z\u{fc}rich");
+        let line = declared.iter().position(|b| *b == b'\n').unwrap() + 1;
+        let undeclared = declared.split_off(line);
+        meta.label = Label::Red;
+        for theirs in [latin("Z\u{fc}rich"), latin("Ebb"), undeclared] {
+            std::fs::write(&path, &theirs).unwrap();
+            assert!(save_merged(&raw, &meta, None, || None, Some(&had), None).is_err());
+            assert!(save_dated(&raw, &meta, None, || None, Some(&had)).is_err());
+            assert_eq!(std::fs::read(&path).unwrap(), theirs);
+        }
+        assert_eq!(
+            std::fs::read_dir(&*dir).unwrap().count(),
+            2,
+            "no temporary file"
+        );
+        let said = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{body}");
+        std::fs::write(&path, said.replace("Low tide", "Z\u{fc}rich")).unwrap();
+        let (said, _) = met_by(&raw, &meta, &had);
+        assert_eq!(
+            (said.title.as_str(), said.label),
+            ("Z\u{fc}rich", Label::Red)
+        );
+    }
+
+    /// A raw and its JPEG with one `IMG.xmp` between them, a culling
+    /// tool's: a save writes the raw's own XMP and never that one,
+    /// changed since or not, whose new rating the next read takes.
+    #[test]
+    fn a_shared_xmp_changed_since_is_not_written_by_a_save() {
+        let (_dir, raw, bare) = culled_pair("met", "");
+        let mut s = greycard_edit::Sidecar::default();
+        assert!(adopt(&raw, &mut s, || None).moved());
+        let five = culled("").replace(r#"Rating="4""#, r#"Rating="5""#);
+        std::fs::write(&bare, &five).unwrap();
+        s.meta.set_title("Low tide");
+        let (mark, took) = save_merged(&raw, &s.meta, None, || None, s.xmp.as_ref(), None)
+            .unwrap()
+            .unwrap();
+        assert!(took.is_none());
+        s.xmp_written(mark, took);
+        assert_eq!(std::fs::read_to_string(&bare).unwrap(), five);
+        assert!(long_path(&raw).exists());
+        assert!(adopt(&raw, &mut s, || None).moved());
+        assert_eq!((s.meta.rating, s.meta.title.as_str()), (5, "Low tide"));
+    }
+
+    /// The archive's copy says what the sidecar says, never merged.
+    #[test]
+    fn the_archives_xmp_is_written_whole() {
+        let (_dir, raw, mut meta, had) = ours_there("archive");
+        edited(&raw, RATED, "<xmp:Rating>5</xmp:Rating>");
+        meta.label = Label::Red;
+        save_dated(&raw, &meta, None, || None, Some(&had)).unwrap();
+        let text = std::fs::read_to_string(path_of(&raw).unwrap()).unwrap();
+        assert_eq!(meta_of(&text), meta);
     }
 }

@@ -682,6 +682,52 @@ impl Meta {
         }
     }
 
+    /// This meta with `theirs` taken for every field still as `base` has
+    /// it, and the names of the fields both changed, each to something
+    /// else, where this one's stands. The keywords are one field, as in
+    /// a join ([`Times`]): one taken off on either side stays off. So are
+    /// the stars and the flag where either side made it a reject since: a
+    /// frame rated here and rejected there is one or the other.
+    pub fn rebased(&self, base: &Meta, theirs: &Meta) -> (Meta, Vec<&'static str>) {
+        let (mut out, mut both) = (self.clone(), Vec::new());
+        macro_rules! fields {
+            ($($f:ident),* $(,)?) => {
+                // Every field named, so a new one is placed on purpose.
+                let Meta { $($f: _),* } = self;
+                $(if self.$f == base.$f {
+                    out.$f.clone_from(&theirs.$f);
+                } else if theirs.$f != base.$f && theirs.$f != self.$f {
+                    both.push(stringify!($f));
+                })*
+            };
+        }
+        fields!(
+            rating,
+            flag,
+            label,
+            keywords,
+            title,
+            caption,
+            sublocation,
+            city,
+            state,
+            country,
+            time_shift,
+            position,
+        );
+        let standing = |m: &Meta| (m.rating, m.flag);
+        let rejected = [self, theirs].iter().any(|m| m.flag == Flag::Reject);
+        if rejected && base.flag != Flag::Reject {
+            let (ours, was, now) = (standing(self), standing(base), standing(theirs));
+            (out.rating, out.flag) = if ours == was { now } else { ours };
+            both.retain(|f| !matches!(*f, "rating" | "flag"));
+            if ours != was && now != was && now != ours {
+                both.insert(0, "rating");
+            }
+        }
+        (out, both)
+    }
+
     /// Replace the keywords, normalized as a file's are.
     pub fn set_keywords(&mut self, words: Vec<String>) {
         self.keywords = normalize(words);

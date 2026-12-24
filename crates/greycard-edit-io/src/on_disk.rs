@@ -659,6 +659,7 @@ fn load(
     // Last, over whatever a take recorded: a line still holding no state
     // carries the frame's lift.
     lift_unrecorded(f, &mut sidecar, lift);
+    sidecar.xmp_met();
     (sidecar, trouble)
 }
 

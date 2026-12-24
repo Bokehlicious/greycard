@@ -2360,6 +2360,7 @@ fn sidecars_for_the_numbers() {
             Default::default(),
             None,
             greycard_edit_io::on_disk::frame_shape,
+            false,
         );
         let parallel = t.elapsed().as_secs_f64();
         assert_eq!(one.len(), pool.len());

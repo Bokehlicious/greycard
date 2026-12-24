@@ -1239,6 +1239,7 @@ fn mark() -> xmp::Adopted {
         hash: "abc".into(),
         place: true,
         paths: true,
+        said: None,
     }
 }
 

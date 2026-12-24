@@ -5,6 +5,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::meta::Meta;
+
 /// What was last taken from the XMP beside a frame: which file it
 /// was, how long it was, and a hash of its bytes.
 ///
@@ -17,7 +19,7 @@ use serde::{Deserialize, Serialize};
 /// XMP that happens to be newer, and a folder copied without `-p`
 /// would have neither. A hash compares the XMP to itself, and
 /// survives the copy.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Adopted {
     /// The name, not the path: a folder that moves keeps its mark.
     pub file: String,
@@ -41,7 +43,30 @@ pub struct Adopted {
     /// once, while the frame's are still what that build read.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub paths: bool,
+    /// What the packet said, laid over the frame's own meta where it was
+    /// silent, so a field it says later is a change there: what a save
+    /// that finds the file changed since tells its own changes by
+    /// ([`Meta::rebased`]). Not written, not part of equality; none in a
+    /// mark only read from a sidecar.
+    #[serde(skip)]
+    pub said: Option<Box<Meta>>,
 }
+
+impl PartialEq for Adopted {
+    fn eq(&self, other: &Self) -> bool {
+        let Adopted {
+            file: _,
+            len: _,
+            hash: _,
+            place,
+            paths,
+            said: _,
+        } = self;
+        self.same_file(other) && (*place, *paths) == (other.place, other.paths)
+    }
+}
+
+impl Eq for Adopted {}
 
 impl Adopted {
     /// The mark for the packet `bytes` read from or written to `path`.
@@ -60,6 +85,20 @@ impl Adopted {
             hash: format!("{hash:016x}"),
             place: true,
             paths: true,
+            said: None,
+        }
+    }
+
+    /// A mark no file matches, of a frame whose meta was `meta` when it
+    /// was written into the packet at `path`: the packet has more to say
+    /// than the frame took, so the next read takes it, and the next save
+    /// tells its own changes from `meta`.
+    pub fn behind(path: &Path, meta: &Meta) -> Adopted {
+        Adopted {
+            len: 0,
+            hash: String::new(),
+            said: Some(Box::new(meta.clone())),
+            ..Adopted::of(path, &[])
         }
     }
 
