@@ -523,8 +523,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A version's tile captioned with the photo's name beside the
       version's own, so it can be told apart in a collection
       (discussion 599)
-- [ ] The camera's style on the Info card, a line under camera and
-      lens (issue 616)
 - [ ] A catalog import's Write, and the index pass after it, stopped
       from the window; a word before a root far larger than the
       catalog is added, since the library lists every picture under
@@ -1840,19 +1838,11 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       last retry of a failed save and a followed frame's write
 - [ ] Read 2026-12-22, not reproduced: moving rejects, Move back, moves,
       deletes, and a look's rename wait on a hung share with no limit
-- [ ] Read 2026-12-22, not reproduced: an edit made while a delete runs
-      is not saved when the delete fails
-- [ ] Read 2026-12-22, not reproduced: Move rejects and Move back only
-      log a sidecar that fails to move, and take one of two sidecars
 - [ ] Read 2026-12-22, not reproduced: an import landing on an orphaned
       sidecar opens with the old edit
 - [ ] Read 2026-12-22, not reproduced: Forget missing drops collection
-      references to frames on an unplugged drive that is not a root, and
-      `library index --tree --prune` deletes an unplugged drive's rows;
-      both want a rule for a drive away against a folder deleted
-- [ ] Read 2026-12-22, not reproduced: one failed stat marks a present
-      frame missing, and forget asks the disk while holding the write
-      lock
+      references to frames on an unplugged drive that is not a root; it
+      wants the prune's rule for a drive away against a folder deleted
 - [ ] Read 2026-12-22, not reproduced: accented names do not match
       across Unicode forms, and a name given in another case can make a
       second row
@@ -1954,9 +1944,6 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] `greycard export` under Overwrite if changed adds a copy at each
       run that keeps no record (`--no-sidecars`, or a setting in place
       of the frame's edit); a refusal needs its words agreed (§1024)
-- [ ] Read 2026-12-22, not reproduced: `greycard develop --on-exists
-      overwrite` can write over its own source, which export and merge
-      refuse
 
 ### Speed and memory
 
@@ -2113,8 +2100,6 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       mask's signature and face position included
 - [ ] Read 2026-12-22: the lens database is fetched as a tarball with
       no pinned hash
-- [ ] Read 2026-12-22, not reproduced: a headless export of a frame
-      whose sidecar will not read writes the default look and exits 0
 - [ ] Read 2026-12-22, not reproduced: on unified memory, a removal's
       models stay held after the run
 - [ ] Tests leave their scratch folders in the temp folder: the
