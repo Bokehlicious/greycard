@@ -169,8 +169,11 @@ pub fn record_on_disk(
         let taken = || camera_time_of(source);
         let base = sidecar.xmp_base();
         let had = sidecar.xmp.as_ref();
-        match xmp::save_merged(source, &sidecar.meta, turn, taken, had, base) {
-            Ok(Some((mark, took))) => sidecar.xmp_written(mark, took),
+        match xmp::save_merged(source, &sidecar.meta, turn, taken, had, base.as_ref()) {
+            Ok(Some((mark, took))) => {
+                sidecar.xmp_written(mark, took);
+                sidecar.make_owed_turn(|_| None);
+            }
             Ok(None) => {}
             Err(e) => xmp::not_written(source, &e),
         }

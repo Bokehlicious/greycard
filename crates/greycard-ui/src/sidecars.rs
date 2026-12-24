@@ -103,7 +103,7 @@ fn write_xmp(st: &mut State, file: usize) -> bool {
         // only when a shift moves them.
         let (path, meta) = (st.files[file].clone(), st.sidecars[file].meta.clone());
         let had = st.sidecars[file].xmp.clone();
-        let base = st.sidecars[file].xmp_base().cloned();
+        let base = st.sidecars[file].xmp_base();
         let taken = || crate::panel::time_shift::camera_time(st, file);
         // Said in the log only, whatever the failure: the edit is in
         // the `.gcd`, which says for itself when it is not saved
@@ -113,7 +113,7 @@ fn write_xmp(st: &mut State, file: usize) -> bool {
                 let theirs = took.is_some();
                 st.sidecars[file].xmp_written(mark, took);
                 if theirs {
-                    taken_from_disk(st, file);
+                    took_xmp(st, file);
                 }
             }
             Ok(None) => {}
@@ -281,6 +281,26 @@ pub(crate) fn taken_from_disk(st: &mut State, file: usize) {
     crate::edited::refresh_file(st, file);
     if st.current.is_some_and(|c| st.file_at(c) == Some(file)) {
         crate::panel::history::show_settled_later(&app);
+    }
+}
+
+/// File `file`'s sidecar in memory has what its XMP's save took of
+/// another program's: a turn of its made, and the rest shown
+/// ([`taken_from_disk`]). The panel's own frame is turned when it is next
+/// opened, or with a turn made here, and so is one whose shape must be
+/// measured first (`browser::migrate_frame`).
+pub(crate) fn took_xmp(st: &mut State, file: usize) {
+    let panel = st.current.filter(|_| st.culling.cull.is_none());
+    let held = panel.is_some_and(|c| st.file_at(c) == Some(file));
+    let made = !held
+        && st.sidecars[file]
+            .make_owed_turn(|_| None)
+            .is_some_and(|by| by != 0);
+    taken_from_disk(st, file);
+    if made && let Some(app) = st.window.app.upgrade() {
+        for c in st.cells_of_file(file) {
+            crate::panel::browser::show_turned(st, &app, c);
+        }
     }
 }
 

@@ -708,8 +708,11 @@ pub(crate) fn flush_detached_save(st: &mut State, target: &Path, mut pending: Pe
         let sidecar = &mut pending.sidecar;
         let base = sidecar.xmp_base();
         let (meta, had) = (&sidecar.meta, sidecar.xmp.as_ref());
-        match xmp::save_merged(target, meta, pending.turn, || taken, had, base) {
-            Ok(Some((mark, took))) => sidecar.xmp_written(mark, took),
+        match xmp::save_merged(target, meta, pending.turn, || taken, had, base.as_ref()) {
+            Ok(Some((mark, took))) => {
+                sidecar.xmp_written(mark, took);
+                sidecar.make_owed_turn(|_| None);
+            }
             Ok(None) => {}
             Err(e) => {
                 xmp::not_written(target, &e);

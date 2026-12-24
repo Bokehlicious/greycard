@@ -294,8 +294,10 @@ fn census() -> Vec<(&'static str, &'static str)> {
             hash,
             place,
             paths,
+            unturned,
         } never {
             said,
+            stood,
         }
     ));
     all.extend(fields!("Culled", Culled { rating, label }));
@@ -479,6 +481,13 @@ const LATER: &[(&str, &str, Since)] = &[
         "paths",
         Since::Dropped("the packet's keyword paths are taken once more"),
     ),
+    // 0.15.1: a turn in the XMP that could not be taken yet. Dropped, it
+    // is not taken, as in every build before.
+    (
+        "Adopted",
+        "unturned",
+        Since::Dropped("the XMP keeps the turn, and any later write of it there is taken"),
+    ),
 ];
 
 /// Every field and variant outside the states is schema 10's or has its
@@ -580,7 +589,7 @@ fn full() -> Value {
                  "position": {"lat": 60.397, "lon": 5.324, "alt": 12.5}},
         "meta_at": meta_at,
         "turn": 1,
-        "xmp": {"file": "a.xmp", "len": 3, "hash": "h", "place": true, "paths": true},
+        "xmp": {"file": "a.xmp", "len": 3, "hash": "h", "place": true, "paths": true, "unturned": 1},
         "xmp_shared": {"rating": 2, "label": "Red"},
         "turn_owed": 1,
         "lightroom": {"rating": 3, "flag": "pick", "label": "red", "keywords": ["k"],

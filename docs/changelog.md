@@ -68,6 +68,7 @@ design note behind it.
 - A photo imported under the name of a deleted one no longer opens with that photo's edit and rating, when the library remembers it.
 - An edit left behind when its photo moved is tried again at later looks until it follows.
 - A rating, label, or keyword changed in another program is kept when greycard next saves the photo.
+- A keyword or rotation changed in another program is kept when greycard saves, even after a save that could not write the XMP.
 
 ### Export
 

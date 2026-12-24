@@ -4978,7 +4978,7 @@ pub(crate) fn unreject(st: &mut State, i: usize) {
             if st.window.xmp_sidecars {
                 let base = sidecar.xmp_base();
                 let had = sidecar.xmp.as_ref();
-                match xmp::save_merged(&path, &sidecar.meta, None, || None, had, base) {
+                match xmp::save_merged(&path, &sidecar.meta, None, || None, had, base.as_ref()) {
                     Ok(Some((mark, took))) => sidecar.xmp_written(mark, took),
                     Ok(None) => {}
                     Err(e) => xmp::not_written(&path, &e),

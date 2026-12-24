@@ -76,14 +76,14 @@ pub struct Sidecar {
     /// should set it.
     #[serde(skip)]
     pub baseline: Option<meta::Facts>,
-    /// The meta as it was when the XMP beside the frame was last looked
+    /// The meta and the turn as they were when the XMP beside the frame was last looked
     /// at ([`Self::xmp_met`]), or as the sidecar was read where nobody
     /// has looked, whatever has been saved here since: what a
     /// save tells its own changes by where the XMP's mark does not say
     /// what the file said ([`Self::xmp_base`]). Not written, not part of
     /// equality, public as [`Self::baseline`] is.
     #[serde(skip)]
-    pub xmp_read: Option<Box<Meta>>,
+    pub xmp_read: Option<Box<xmp::Base>>,
     /// When the file this was read from was last written, seconds
     /// since the Unix epoch, as [`Self::read`] found it: the time a
     /// copy from before revisions is taken to have been saved at
@@ -1264,26 +1264,32 @@ impl Sidecar {
     }
 
     /// The XMP beside the frame was written, and is marked by `mark`:
-    /// `took` the meta written, when it took anything another program
-    /// had written there, which is the frame's too.
-    pub fn xmp_written(&mut self, mark: xmp::Adopted, took: Option<Meta>) {
+    /// `took` what is written there when that took anything of another
+    /// program's, which is the frame's too. A turn of its is owed, as one
+    /// read that nothing could measure the frame for
+    /// ([`Self::turn_owed`]).
+    pub fn xmp_written(&mut self, mark: xmp::Adopted, took: Option<xmp::Taken>) {
         self.xmp = Some(mark);
-        if let Some(meta) = took {
+        if let Some(xmp::Taken { meta, quarters }) = took {
             self.meta = meta;
+            self.turn_owed = quarters.or(self.turn_owed);
         }
     }
 
     /// The XMP beside the frame was just looked at, and the meta holds
     /// what it had to say ([`Self::xmp_read`]).
     pub fn xmp_met(&mut self) {
-        self.xmp_read = Some(Box::new(self.meta.clone()));
+        self.xmp_read = Some(Box::new(xmp::Base {
+            meta: self.meta.clone(),
+            stood: self.xmp.as_ref().and_then(|m| m.stood),
+            quarters: self.xmp_turn(),
+        }));
     }
 
-    /// The meta the XMP and the frame last agreed on: what the mark says
-    /// the file said, or the frame's as the file was last looked at.
-    pub fn xmp_base(&self) -> Option<&Meta> {
-        let said = self.xmp.as_ref().and_then(|m| m.said.as_deref());
-        said.or(self.xmp_read.as_deref())
+    /// What the XMP and the frame last agreed on: what the mark says the
+    /// file said, or the frame's as the file was last looked at.
+    pub fn xmp_base(&self) -> Option<xmp::Base> {
+        xmp::Base::of(self.xmp.as_ref(), self.xmp_read.as_deref())
     }
 
     /// The XMP beside the frame last looked at when `held` looked, the
@@ -1294,7 +1300,7 @@ impl Sidecar {
     /// than the copy it was taken from, joined and written back for
     /// nothing.
     pub fn xmp_met_as(&mut self, held: &Sidecar) {
-        self.xmp_read = held.xmp_base().cloned().map(Box::new);
+        self.xmp_read = held.xmp_base().map(Box::new);
     }
 
     /// The turn an XMP written beside the frame says: an owed one
@@ -3580,7 +3586,9 @@ mod before_versions {
             // A mark from before the location was read.
             place: false,
             paths: false,
+            unturned: None,
             said: None,
+            stood: None,
         });
         s.absorbed = vec!["00112233445566778899aabbccddeeff".into()];
         s.advance(&sync::Stamp {

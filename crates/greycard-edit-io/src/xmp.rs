@@ -154,10 +154,10 @@ use greycard_core::exif;
 use greycard_core::raw::Orientation;
 
 use greycard_edit::meta::{
-    Flag, Label, Meta, Place, Position, STARS, flat_words, join_parts, keyword, lightroom_paths,
-    literal, parts, same,
+    Flag, Label, Meta, Place, Position, Rebased, STARS, flat_words, join_parts, keyword,
+    lightroom_paths, literal, parts, same,
 };
-pub use greycard_edit::xmp::{Adopted, Culled};
+pub use greycard_edit::xmp::{Adopted, Base, Culled, Taken};
 use greycard_edit::{Error, Result};
 
 /// The XMP basic namespace: `xmp:Rating` and `xmp:Label`.
@@ -3042,7 +3042,7 @@ fn adopt_own(
         // Taken before by a build that read no location, or no keyword
         // paths: what it missed, once, and the mark is this build's
         // from then on.
-        let (place, paths) = (had.place, had.paths);
+        let (place, paths, unturned) = (had.place, had.paths, had.unturned);
         if !place {
             took.meta |= place_caught_up(&bytes, sidecar);
         }
@@ -3050,7 +3050,23 @@ fn adopt_own(
             took.meta |= paths_caught_up(&bytes, sidecar);
         }
         if !place || !paths {
+            mark.unturned = unturned;
             sidecar.xmp = Some(mark);
+        }
+        // A turn it says that could not be told before, unless the frame
+        // was turned here since.
+        if let Some(was) = unturned
+            && let Some(camera) = camera()
+        {
+            if sidecar.xmp_turn() == was % 4
+                && let Ok(packet) = read(&String::from_utf8_lossy(&bytes))
+                && let Some(turn) = packet.turn_over(camera)
+            {
+                turn_taken(path, sidecar, turn, &mut shape, say, &mut took);
+            }
+            if let Some(mark) = &mut sidecar.xmp {
+                mark.unturned = None;
+            }
         }
         return took;
     }
@@ -3071,33 +3087,30 @@ fn adopt_own(
     // it is only asked for when the packet said something about the
     // orientation at all, so a folder of XMPs without one costs
     // nothing to open.
-    if packet.has(Prop::Orientation)
-        && let Some(turn) = camera().and_then(|c| packet.turn_over(c))
-    {
-        let by = i32::from(turn) - i32::from(sidecar.turn);
-        // The turn alone (§724): every state is shown under it from
-        // the turn it was placed under, by the frame's shape, which the
-        // sidecar knows or `shape` says. A frame nothing can
-        // measure is not turned yet: the turn is owed, apart from the
-        // mark, and made at a read that can measure it.
-        if by == 0 {
-            sidecar.turn_owed = None;
-        } else if sidecar.turn_by_asking(by, &mut shape).is_some() {
-            sidecar.turn_owed = None;
-            took.turned = Some(took.turned.unwrap_or(0) + by);
-        } else {
-            sidecar.turn_owed = Some(turn % 4);
-            took.unmeasured = true;
-            crate::on_disk::said(
-                say,
-                module_path!(),
-                log::Level::Warn,
-                format!(
-                    "{}: says the frame is turned, and nothing can measure the frame; \
-                     not turned yet",
-                    path.display()
-                ),
-            );
+    if packet.has(Prop::Orientation) {
+        match camera() {
+            Some(camera) => {
+                if let Some(turn) = packet.turn_over(camera) {
+                    turn_taken(path, sidecar, turn, &mut shape, say, &mut took);
+                }
+                mark.stood = packet.orientation();
+            }
+            // Not known to be turned there: the rest is taken, and the
+            // mark says this is not.
+            None => {
+                let had = sidecar.xmp.as_ref().and_then(|m| m.unturned);
+                mark.unturned = Some(had.unwrap_or(sidecar.xmp_turn()));
+                crate::on_disk::said(
+                    say,
+                    module_path!(),
+                    log::Level::Warn,
+                    format!(
+                        "{}: says how the frame stands, and the camera's own word on it \
+                         would not read; a turn there is still to be taken",
+                        path.display()
+                    ),
+                );
+            }
         }
     }
     took.rated = packet.has(Prop::Rating);
@@ -3109,6 +3122,41 @@ fn adopt_own(
         took.meta = true;
     }
     took
+}
+
+/// The turn the packet at `path` says taken: the turn alone (§724), every
+/// state shown under it from the turn it was placed under, by the frame's
+/// shape, which the sidecar knows or `shape` says. A frame nothing can
+/// measure is not turned yet: the turn is owed, apart from the mark, and
+/// made at a read that can measure it.
+fn turn_taken(
+    path: &Path,
+    sidecar: &mut greycard_edit::Sidecar,
+    turn: u8,
+    mut shape: impl FnMut(u8) -> Option<f32>,
+    say: bool,
+    took: &mut Adoption,
+) {
+    let by = i32::from(turn) - i32::from(sidecar.turn);
+    if by == 0 {
+        sidecar.turn_owed = None;
+    } else if sidecar.turn_by_asking(by, &mut shape).is_some() {
+        sidecar.turn_owed = None;
+        took.turned = Some(took.turned.unwrap_or(0) + by);
+    } else {
+        sidecar.turn_owed = Some(turn % 4);
+        took.unmeasured = true;
+        crate::on_disk::said(
+            say,
+            module_path!(),
+            log::Level::Warn,
+            format!(
+                "{}: says the frame is turned, and nothing can measure the frame; \
+                 not turned yet",
+                path.display()
+            ),
+        );
+    }
 }
 
 /// What a file says inside it (`inside`, asked only when it can
@@ -3233,8 +3281,8 @@ pub fn save_merged(
     turn: Option<Turn>,
     taken: impl FnOnce() -> Option<String>,
     had: Option<&Adopted>,
-    base: Option<&Meta>,
-) -> Result<Option<(Adopted, Option<Meta>)>> {
+    base: Option<&Base>,
+) -> Result<Option<(Adopted, Option<Taken>)>> {
     let taken = std::cell::LazyCell::new(taken);
     for _ in 0..=MET_AGAIN {
         let again = || (*taken).clone();
@@ -3272,14 +3320,11 @@ pub fn stage_merged(
     turn: Option<Turn>,
     taken: impl FnOnce() -> Option<String>,
     had: Option<&Adopted>,
-    base: Option<&Meta>,
+    base: Option<&Base>,
 ) -> Result<Option<Staged>> {
-    let nothing = Meta::default();
-    let said = had.and_then(|m| m.said.as_deref());
-    let base = said.or(base).unwrap_or(&nothing);
-    let label = Some(base.label);
-    let staged = stage(frame, meta, turn, taken, had, label, |path, bytes| {
-        met(path, bytes, meta, had, base)
+    let base = Base::of(had, base).unwrap_or_default();
+    let staged = stage(frame, meta, turn, taken, had, Some(&base), |path, bytes| {
+        met(path, bytes, meta, turn, had, &base)
     })?;
     UNWRITTEN
         .lock()
@@ -3302,14 +3347,15 @@ pub fn not_written(frame: &Path, e: &Error) {
 
 /// What a packet says, for its mark ([`Adopted::said`]), beside a frame
 /// whose meta is `meta`: that where the packet is silent, as a read has
-/// it, and its label where the packet's is none of ours.
-fn said_of(xml: &str, meta: &Meta) -> Option<Box<Meta>> {
+/// it, and its label where the packet's is none of ours; and how it says
+/// the frame stands.
+fn said_of(xml: &str, meta: &Meta) -> Option<(Box<Meta>, Option<Orientation>)> {
     let packet = read(xml).ok()?;
     let mut said = packet.over(meta);
     if packet.label_unknown {
         said.label = meta.label;
     }
-    Some(Box::new(said))
+    Some((Box::new(said), packet.orientation()))
 }
 
 /// What the XMP beside `frame` says kept in the sidecar's mark, while it
@@ -3323,8 +3369,10 @@ pub fn remember(frame: &Path, sidecar: &mut greycard_edit::Sidecar) {
         && let path = frame.with_file_name(name)
         && let Ok(bytes) = bytes_of(&path)
         && mark.same_file(&Adopted::of(&path, &bytes))
+        && let Some((said, stood)) = said_of(&String::from_utf8_lossy(&bytes), &sidecar.meta)
     {
-        mark.said = said_of(&String::from_utf8_lossy(&bytes), &sidecar.meta);
+        mark.said = Some(said);
+        mark.stood = stood.filter(|_| mark.unturned.is_none());
     }
 }
 
@@ -3336,19 +3384,31 @@ pub fn remember(frame: &Path, sidecar: &mut greycard_edit::Sidecar) {
 /// ([`Packet::over`]): a program that rebuilds the packet drops what it
 /// does not keep. One there and empty is cleared. A -1 given there is a
 /// reject, whatever our own flag beside it still says, and a label that
-/// is none of ours says nothing of the frame's.
+/// is none of ours says nothing of the frame's. How the frame stands
+/// (`turn`) is one more field of these ([`turned_there`]).
 fn met(
     path: &Path,
     bytes: &[u8],
     meta: &Meta,
+    turn: Option<Turn>,
     had: Option<&Adopted>,
-    base: &Meta,
-) -> Result<Option<Meta>> {
+    base: &Base,
+) -> Result<Option<Taken>> {
     let now = Adopted::of(path, bytes);
-    if had.is_some_and(|m| m.same_file(&now)) {
+    let known = had.filter(|m| m.same_file(&now));
+    if known.is_some_and(|m| m.unturned.is_none()) && base.stood.is_none() {
         return Ok(None);
     }
     let packet = read(&String::from_utf8_lossy(bytes))?;
+    let quarters = turn.and_then(|turn| turned_there(path, &packet, turn, base));
+    let taken = |meta: &Meta| Taken {
+        meta: meta.clone(),
+        quarters,
+    };
+    if known.is_some() {
+        return Ok(quarters.map(|_| taken(meta)));
+    }
+    let base = &base.meta;
     let mut theirs = packet.over(meta);
     if packet.rating_said.is_some_and(|n| n < 0) && base.flag != Flag::Reject {
         theirs.flag = Flag::Reject;
@@ -3356,7 +3416,7 @@ fn met(
     if packet.label_unknown {
         theirs.label = base.label;
     }
-    let (merged, both) = meta.rebased(base, &theirs);
+    let (merged, Rebased { both, words }) = meta.rebased(base, &theirs);
     if !both.is_empty() {
         log::info!(
             "{}: {} changed by another program too; ours written",
@@ -3364,7 +3424,39 @@ fn met(
             both.join(", ")
         );
     }
-    Ok((merged != *meta).then_some(merged))
+    if !words.is_empty() {
+        log::info!(
+            "{}: keywords changed by another program too: {}",
+            path.display(),
+            words.join(", ")
+        );
+    }
+    Ok((merged != *meta || quarters.is_some()).then(|| taken(&merged)))
+}
+
+/// The quarter turns another program gave the frame in `packet`, where
+/// ours (`turn`) are still what the two last agreed on. Ours stand where
+/// both changed, and where the packet is silent or the frame mirrored.
+fn turned_there(path: &Path, packet: &Packet, turn: Turn, base: &Base) -> Option<u8> {
+    let theirs = packet.turn_over(turn.camera)?;
+    let was = match base.stood {
+        Some(stood) => stood.turns_from(turn.camera)?,
+        None => base.quarters,
+    };
+    if theirs == turn.quarters || theirs == was {
+        return None;
+    }
+    let ours = turn.quarters != was;
+    log::info!(
+        "{}: the frame turned by another program{}",
+        path.display(),
+        if ours {
+            " too; ours written"
+        } else {
+            "; its turn taken"
+        }
+    );
+    (!ours).then_some(theirs)
 }
 
 /// The text of an XMP that is to be written into. One that is not UTF-8,
@@ -3387,15 +3479,16 @@ fn as_utf8(bytes: &[u8]) -> Result<&str> {
 }
 
 /// The XMP beside `frame` staged with `meta`, or with what `met` makes
-/// of it and the file there; `label_was` as [`write_had`] takes it.
+/// of it and the file there; `base` as [`stage_merged`] has it, for the
+/// label and for a turn there that is not taken.
 fn stage(
     frame: &Path,
     meta: &Meta,
     turn: Option<Turn>,
     taken: impl FnOnce() -> Option<String>,
     had: Option<&Adopted>,
-    label_was: Option<Label>,
-    met: impl FnOnce(&Path, &[u8]) -> Result<Option<Meta>>,
+    base: Option<&Base>,
+    met: impl FnOnce(&Path, &[u8]) -> Result<Option<Taken>>,
 ) -> Result<Option<Staged>> {
     let says_something = !meta.is_empty() || turn.is_some_and(|t| t.quarters != 0);
     let Some(path) = write_path(frame, says_something) else {
@@ -3411,13 +3504,38 @@ fn stage(
         Some(bytes) => met(&path, bytes)?,
         None => None,
     };
-    let meta = took.as_ref().unwrap_or(meta);
+    let meta = took.as_ref().map_or(meta, |t| &t.meta);
+    let turn = match took.as_ref().and_then(|t| t.quarters) {
+        Some(quarters) => turn.map(|t| Turn::new(t.camera, quarters)),
+        None => turn,
+    };
     let text = match there {
-        Some(xml) => write_had(xml, meta, turn, taken, had, label_was)?,
+        Some(xml) => {
+            let label_was = base.map(|b| b.meta.label);
+            write_had(xml, meta, turn, taken, had, label_was)?
+        }
         None => fresh_dated(meta, turn, taken),
     };
     let mut mark = Adopted::of(&path, text.as_bytes());
-    mark.said = said_of(&text, meta);
+    if let Some((said, stood)) = said_of(&text, meta) {
+        mark.said = Some(said);
+        // Written with no word of ours on how the frame stands, the
+        // camera's not known: a turn made there since we knew is still to
+        // be taken, in a later session too.
+        let there = existing.as_deref().map(|b| Adopted::of(&path, b));
+        let known = had.filter(|m| there.is_some_and(|t| m.same_file(&t)));
+        mark.unturned = match (turn, known) {
+            (Some(_), _) => None,
+            (None, Some(had)) if had.stood.is_none() => had.unturned,
+            (None, _) => base
+                .filter(|b| stood.is_some() && b.stood != stood)
+                .map(|b| b.quarters),
+        };
+        mark.stood = match mark.unturned {
+            Some(_) => base.and_then(|b| b.stood),
+            None => stood,
+        };
+    }
     if existing.as_deref() == Some(text.as_bytes()) {
         return Ok(Some(Staged {
             file: None,
@@ -3447,7 +3565,7 @@ fn stage(
 pub struct Staged {
     file: Option<greycard_edit::Staged>,
     mark: Adopted,
-    took: Option<Meta>,
+    took: Option<Taken>,
     path: PathBuf,
     /// The file it was made from; none for none there.
     over: Option<Vec<u8>>,
@@ -3459,9 +3577,9 @@ impl Staged {
         &self.mark
     }
 
-    /// The meta it holds, when that took anything another program wrote
-    /// in the file since.
-    pub fn took(&self) -> Option<&Meta> {
+    /// What it holds, when that took anything another program wrote in the
+    /// file since.
+    pub fn took(&self) -> Option<&Taken> {
         self.took.as_ref()
     }
 
@@ -6991,6 +7109,14 @@ mod tests {
         std::fs::write(&path, text.replace(from, to)).unwrap();
     }
 
+    /// A frame last looked at when it said `meta`.
+    fn looked(meta: &Meta) -> Base {
+        Base {
+            meta: meta.clone(),
+            ..Base::default()
+        }
+    }
+
     /// `meta` saved over the XMP beside `raw`: what the file then says,
     /// and the meta taken when one was.
     fn met_by(raw: &Path, meta: &Meta, had: &Adopted) -> (Meta, Option<Meta>) {
@@ -7000,8 +7126,8 @@ mod tests {
         let bytes = std::fs::read(path_of(raw).unwrap()).unwrap();
         assert_eq!(mark, Adopted::of(&path_of(raw).unwrap(), &bytes));
         let said = meta_of(&String::from_utf8(bytes).unwrap());
-        assert_eq!(took.as_ref().unwrap_or(meta), &said);
-        (said, took)
+        assert_eq!(took.as_ref().map_or(meta, |t| &t.meta), &said);
+        (said, took.map(|t| t.meta))
     }
 
     const RATED: &str = "<xmp:Rating>3</xmp:Rating>";
@@ -7164,7 +7290,7 @@ mod tests {
         assert_eq!(staged.commit().unwrap(), None);
         assert_eq!(std::fs::read(&path).unwrap(), theirs, "left");
         let staged = stage();
-        assert_eq!(staged.took().unwrap().rating, 5);
+        assert_eq!(staged.took().unwrap().meta.rating, 5);
         assert!(staged.commit().unwrap().is_some());
         let staged = stage();
         std::fs::remove_file(&path).unwrap();
@@ -7173,10 +7299,10 @@ mod tests {
         assert_eq!(std::fs::read_dir(&*dir).unwrap().count(), 1, "the raw");
     }
 
-    /// The keywords are one field: changed there alone they are the
-    /// file's, and changed on both sides ours, whole.
+    /// The keywords changed there alone are the file's; changed on both
+    /// sides, each side's change is in the file, the paths as whole ones.
     #[test]
-    fn a_save_over_a_changed_xmp_takes_the_keywords_whole() {
+    fn a_save_over_a_changed_xmp_merges_the_keywords() {
         let li = "<rdf:li>harbor</rdf:li>";
         let (_dir, raw, mut meta, had) = ours_there("keywords");
         edited(&raw, li, "<rdf:li>dawn</rdf:li><rdf:li>boats</rdf:li>");
@@ -7189,8 +7315,93 @@ mod tests {
         edited(&raw, li, "<rdf:li>dawn</rdf:li>");
         meta.set_keywords(vec!["harbor".into(), "fog".into()]);
         let (said, took) = met_by(&raw, &meta, &had);
-        assert_eq!(said.keywords, ["harbor", "fog"]);
-        assert!(took.is_none(), "nothing of theirs");
+        assert_eq!(said.keywords, ["fog", "dawn"]);
+        assert_eq!(took, Some(said));
+
+        let (_dir, raw, mut meta, _) = ours_there("keywords-paths");
+        let (skye, mull) = ("Places/Scotland/Skye", "Places/Scotland/Mull");
+        meta.set_keywords(vec![skye.into(), "Sea".into()]);
+        let had = save(&raw, &meta, None).unwrap().unwrap();
+        let path = path_of(&raw).unwrap();
+        let mut theirs = meta.clone();
+        theirs.set_keywords(vec![skye.into(), mull.into(), "Sea".into()]);
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, write(&text, &theirs, None).unwrap()).unwrap();
+        meta.set_keywords(vec![skye.into(), "Birds/Tern".into()]);
+        let (said, _) = met_by(&raw, &meta, &had);
+        assert_eq!(said.keywords, [skye, "Birds/Tern", mull]);
+    }
+
+    /// The frame turned in another program and not here is turned as it
+    /// says; turned here since, or both, it stands as ours. A save that
+    /// says nothing of the turn leaves theirs to be taken by the next.
+    #[test]
+    fn a_save_over_a_changed_xmp_takes_a_turn_made_there() {
+        let camera = Orientation::Rotate90;
+        let stands = |raw: &Path| {
+            let text = std::fs::read_to_string(path_of(raw).unwrap()).unwrap();
+            read(&text).unwrap().turn_over(camera).unwrap()
+        };
+        let there = |raw: &Path, quarters| {
+            let path = path_of(raw).unwrap();
+            let text = std::fs::read_to_string(&path).unwrap();
+            let meta = meta_of(&text);
+            let turned = write(&text, &meta, Some(Turn::new(camera, quarters))).unwrap();
+            std::fs::write(&path, turned).unwrap();
+        };
+        // Ours when the mark was made, theirs since, ours now, and what the
+        // file then says.
+        for (was, theirs, ours, want) in [
+            (0, 1, 0, 1),
+            (1, 0, 1, 0),
+            (0, 0, 3, 3),
+            (0, 1, 2, 2),
+            (0, 1, 1, 1),
+        ] {
+            let (_dir, raw, mut meta, _) = ours_there(&format!("turned-{was}-{theirs}-{ours}"));
+            let turn = |q| Some(Turn::new(camera, q));
+            let had = save(&raw, &meta, turn(was)).unwrap().unwrap();
+            assert_eq!(had.stood, turn(was).map(Turn::shown));
+            there(&raw, theirs);
+            edited(&raw, "Low tide", "Ebb");
+            meta.label = Label::Red;
+            let silent = std::fs::read(path_of(&raw).unwrap()).unwrap();
+            // Known by the mark, by the frame as last looked at, and after
+            // a save that said nothing of the turn.
+            for step in 0..3 {
+                std::fs::write(path_of(&raw).unwrap(), &silent).unwrap();
+                let looked = Base {
+                    meta: had.said.as_deref().unwrap().clone(),
+                    stood: None,
+                    quarters: was,
+                };
+                let bare = Adopted {
+                    said: None,
+                    stood: None,
+                    ..had.clone()
+                };
+                let mid = (step == 2).then(|| {
+                    save_merged(&raw, &meta, None, || None, Some(&had), None)
+                        .unwrap()
+                        .unwrap()
+                        .0
+                });
+                assert_eq!(stands(&raw), theirs);
+                let (had, base) = match &mid {
+                    Some(mid) => (mid, None),
+                    None if step == 1 => (&bare, Some(&looked)),
+                    None => (&had, None),
+                };
+                let (mark, took) = save_merged(&raw, &meta, turn(ours), || None, Some(had), base)
+                    .unwrap()
+                    .unwrap();
+                let case = format!("{was} {theirs} {ours} step {step}");
+                assert_eq!(stands(&raw), want, "{case}");
+                assert_eq!(mark.stood, turn(want).map(Turn::shown), "{case}");
+                let took = took.and_then(|t| t.quarters);
+                assert_eq!(took, (want != ours).then_some(want), "{case}");
+            }
+        }
     }
 
     /// The same field changed on both sides is ours, and the rest still
@@ -7203,8 +7414,117 @@ mod tests {
         meta.rating = 1;
         let (said, _) = met_by(&raw, &meta, &had);
         assert_eq!((said.rating, said.title.as_str()), (1, "Ebb"));
-        let (_, both) = meta.rebased(had.said.as_ref().unwrap(), &with_keywords(&["harbor"]));
-        assert_eq!(both, ["rating"], "said by name");
+        let (_, said) = meta.rebased(had.said.as_ref().unwrap(), &with_keywords(&["harbor"]));
+        assert_eq!(said.both, ["rating"], "said by name");
+    }
+
+    /// The frame turned in another program and the camera's tag out of
+    /// reach at the read, or at a save before one: nothing is lost by it.
+    /// The rest is taken once, and the turn by the first read or save that
+    /// has the tag, in a later session too; turned here since, ours stands.
+    #[test]
+    fn a_turn_made_there_waits_for_the_cameras_tag() {
+        let camera = Orientation::Rotate90;
+        let turn = |q| Some(Turn::new(camera, q));
+        // The sidecar as the next session reads it.
+        let again = |raw: &Path, s: &greycard_edit::Sidecar| {
+            let beside = greycard_edit::Placement::Beside;
+            s.clone().save_unchecked(raw, beside).unwrap();
+            let mut s = greycard_edit::Sidecar::load_as_file(raw).unwrap().unwrap();
+            remember(raw, &mut s);
+            s.xmp_met();
+            s
+        };
+        for ours in [0, 2] {
+            let (_dir, raw, mut meta, _) = ours_there(&format!("tag-away-{ours}"));
+            let path = path_of(&raw).unwrap();
+            let had = save(&raw, &meta, turn(0)).unwrap().unwrap();
+            let text = std::fs::read_to_string(&path).unwrap();
+            let mut theirs = meta.clone();
+            theirs.set_title("Ebb");
+            let theirs = write(&text, &theirs, turn(1)).unwrap();
+            std::fs::write(&path, &theirs).unwrap();
+            let stands = || {
+                let text = std::fs::read_to_string(&path).unwrap();
+                read(&text).unwrap().turn_over(camera).unwrap()
+            };
+            let want = if ours == 0 { 1 } else { ours };
+
+            let mut s = greycard_edit::Sidecar {
+                meta: meta.clone(),
+                xmp: Some(had.clone()),
+                ..greycard_edit::Sidecar::default()
+            };
+            adopt(&raw, &mut s, || None);
+            assert_eq!((s.meta.title.as_str(), s.turn), ("Ebb", 0));
+            // The rest is taken once: a rating given since stands.
+            s.meta.rating = 5;
+            assert!(!adopt(&raw, &mut s, || None).moved());
+            s.turn = ours;
+            let s = again(&raw, &s);
+
+            let mut opened = s.clone();
+            adopt(&raw, &mut opened, || Some(camera));
+            assert_eq!((opened.turn, opened.meta.rating), (want, 5));
+            assert!(!adopt(&raw, &mut opened, || Some(camera)).moved());
+
+            // Saved, first with no tag again or not.
+            for without in [true, false] {
+                std::fs::write(&path, &theirs).unwrap();
+                let mut s = s.clone();
+                if without {
+                    let base = s.xmp_base();
+                    let (mark, took) =
+                        save_merged(&raw, &s.meta, None, || None, s.xmp.as_ref(), base.as_ref())
+                            .unwrap()
+                            .unwrap();
+                    s.xmp_written(mark, took);
+                    assert_eq!(stands(), 1);
+                    s = again(&raw, &s);
+                }
+                let base = s.xmp_base();
+                let (_, took) = save_merged(
+                    &raw,
+                    &s.meta,
+                    turn(ours),
+                    || None,
+                    s.xmp.as_ref(),
+                    base.as_ref(),
+                )
+                .unwrap()
+                .unwrap();
+                assert_eq!(stands(), want, "{ours} {without}");
+                let took = took.and_then(|t| t.quarters);
+                assert_eq!(took, (want != ours).then_some(want), "{ours} {without}");
+            }
+
+            // Turned there with no read between, the save with no tag.
+            std::fs::write(&path, &theirs).unwrap();
+            meta.label = Label::Red;
+            let mut s = greycard_edit::Sidecar {
+                meta: meta.clone(),
+                xmp: Some(had),
+                ..greycard_edit::Sidecar::default()
+            };
+            let (mark, took) = save_merged(&raw, &meta, None, || None, s.xmp.as_ref(), None)
+                .unwrap()
+                .unwrap();
+            s.xmp_written(mark, took);
+            s.turn = ours;
+            adopt(&raw, &mut again(&raw, &s), || None);
+            let s = again(&raw, &s);
+            let base = s.xmp_base();
+            save_merged(
+                &raw,
+                &s.meta,
+                turn(ours),
+                || None,
+                s.xmp.as_ref(),
+                base.as_ref(),
+            )
+            .unwrap();
+            assert_eq!(stands(), want, "{ours}");
+        }
     }
 
     /// Where the file is the one marked, the save is as it always was:
@@ -7272,12 +7592,12 @@ mod tests {
                 flag: Flag::Reject,
                 ..Meta::default()
             };
-            let (_, took) = save_merged(&raw, &ours, None, || None, None, Some(&ours))
+            let (_, took) = save_merged(&raw, &ours, None, || None, None, Some(&looked(&ours)))
                 .unwrap()
                 .unwrap();
             let took = took.unwrap();
-            assert_eq!((took.rating, took.flag), (stars, Flag::Reject));
-            assert_eq!(took.keywords, ["dawn"]);
+            assert_eq!((took.meta.rating, took.meta.flag), (stars, Flag::Reject));
+            assert_eq!(took.meta.keywords, ["dawn"]);
         }
     }
 
@@ -7326,7 +7646,7 @@ mod tests {
             let (mark, took) = save_merged(&raw, &meta, None, || None, had.as_ref(), None)
                 .unwrap()
                 .unwrap();
-            meta = took.unwrap_or(meta);
+            meta = took.map_or(meta, |t| t.meta);
             assert_eq!((meta.rating, meta.label), (5, Label::Red), "{title}");
             assert_eq!(meta.title, title);
             assert!(text().contains(ROT), "{title}: {}", text());
@@ -7362,13 +7682,14 @@ mod tests {
         ours.set_title("Low tide");
         for (base, stars) in [(None, 2), (Some(&ours), 5)] {
             std::fs::write(short_path(&raw), fresh(&theirs, None)).unwrap();
-            let (_, took) = save_merged(&raw, &ours, None, || None, None, base)
-                .unwrap()
-                .unwrap();
+            let (_, took) =
+                save_merged(&raw, &ours, None, || None, None, base.map(looked).as_ref())
+                    .unwrap()
+                    .unwrap();
             let took = took.unwrap();
-            assert_eq!(took.rating, stars);
-            assert_eq!(took.title, "Low tide", "silence clears nothing");
-            assert_eq!(took.keywords, ["dawn"]);
+            assert_eq!(took.meta.rating, stars);
+            assert_eq!(took.meta.title, "Low tide", "silence clears nothing");
+            assert_eq!(took.meta.keywords, ["dawn"]);
         }
     }
 

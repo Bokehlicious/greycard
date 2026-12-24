@@ -1045,9 +1045,7 @@ pub(crate) fn turn_frames(
         }
         write_sidecar(st, f);
         for g in st.cells_of_file(st.file_of(f)) {
-            let (turns, flip) = thumb_turns(st, app, g);
-            show_thumb(st, app, g, turns, flip);
-            crate::lightbox::show(st, app, g);
+            show_turned(st, app, g);
         }
     }
     // The rasters are keyed by adjustment and component and know
@@ -1454,6 +1452,13 @@ pub(crate) fn migrate_frame(st: &mut State, c: usize) {
 /// the panel: an owed turn is made, since nothing holds the edit yet.
 pub(crate) fn migrate_opening(st: &mut State, c: usize) {
     migrate(st, c, true);
+}
+
+/// Cell `c`'s thumbnail shown as its frame stands now.
+pub(crate) fn show_turned(st: &mut State, app: &App, c: usize) {
+    let (turns, flip) = thumb_turns(st, app, c);
+    show_thumb(st, app, c, turns, flip);
+    crate::lightbox::show(st, app, c);
 }
 
 /// The XMP's turn still owed on cell `c`, in quarters from where the

@@ -713,7 +713,7 @@ impl Sidecar {
         }
         // The other writer's mark does not say what the XMP said.
         if let Some(k) = &mut kept {
-            k.xmp_read = self.xmp_base().cloned().map(Box::new);
+            k.xmp_read = self.xmp_base().map(Box::new);
         }
         (Ok((checked, kept)), asides)
     }
