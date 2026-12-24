@@ -7129,6 +7129,98 @@ msgid ""
 msgstr ""
 
 #: crates/greycard-ui/src/panel/cull.rs
+msgid "Manual exposure"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Program"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Aperture priority"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Shutter priority"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Creative program"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Action program"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Portrait mode"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Landscape mode"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Average metering"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Center-weighted metering"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Spot metering"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Multi-spot metering"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Pattern metering"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Partial metering"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Auto white balance"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Daylight white balance"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Fluorescent white balance"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Tungsten white balance"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Flash white balance"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Cloudy white balance"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Shade white balance"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Manual white balance"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
+msgid "Flash fired"
+msgstr ""
+
+#: crates/greycard-ui/src/panel/cull.rs
 msgid "{name} pinned on the left"
 msgstr ""
 

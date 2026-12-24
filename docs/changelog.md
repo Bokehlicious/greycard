@@ -18,11 +18,13 @@ design note behind it.
 - The defringe on the GPU runs faster at wide radii and low thresholds, with the same result as before. Thanks to @jeffreycjohnson (PR 850, [§1010](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1010-the-defringe-apply-shares-its-window.md))!
 - The hot pixel scan runs about a quarter faster on Bayer frames, with the same result. Thanks to @Ragua1 (PR 886)!
 - The Film section's Halation and Grain are now sliders from 0 to 200%, where 100% is the strength they had before ([§1042](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1042-film-halation-and-grain-amounts.md)).
+- The Mimizan demosaic for X-Trans takes about 3% less time on the CPU, with the same output. Thanks to @Ragua1 (PR 940)!
 
 ### Library
 
 - Opening several photos from the desktop is faster when camera JPEGs and raws share a folder. Thanks to @tahabakhit (PR 872, [§1036](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1036-finding-the-raws-of-a-selection.md))!
 - Importing a large Lightroom catalog from the window takes about a third of the time on a local disk ([§1040](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1040-a-catalogs-sidecars-sixteen-at-once.md)).
+- The Info card shows exposure compensation, mode, metering, white balance, a fired flash, and a Fujifilm raw's settings. Thanks to @aviyn (PR 918, [§1048](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1048-how-the-camera-was-set.md))!
 
 ### Export
 
@@ -42,6 +44,7 @@ design note behind it.
 - On Windows, moving the window between monitors at different scales no longer makes it grow until the editor ends ([§1030](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1030-a-window-moved-between-two-scales.md)).
 - Under Last used, a crop turned to Portrait against the frame now opens that way on the next frames. Thanks to @christianheussy (PR 900, [§1033](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1033-last-used-keeps-portrait.md))!
 - The Info card shows the camera's picture style or film simulation under the camera and lens. Thanks to @aviyn (PR 915, [§1034](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1034-the-cameras-style-on-the-info-card.md))!
+- On Windows, greycard no longer closes by itself when the keyboard layout has no Latin letters (issue 930). Thanks to @Bokehlicious (PR 936, [§1047](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1047-a-menu-shortcut-the-layout-has-no-key-for.md))!
 
 ### Develop
 

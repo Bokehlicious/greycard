@@ -1058,3 +1058,5 @@ in its section; the roadmap and the changelog only point at it.
 - [§1044. The wait for a locked library, by the clock](notes/1044-the-wait-for-a-locked-library-by-the-clock.md) (2026-12-24)
 - [§1045. A title naming token](notes/1045-a-title-naming-token.md) (2026-12-24)
 - [§1046. The default preset](notes/1046-the-default-preset.md) (2026-12-24)
+- [§1047. A menu shortcut the layout has no key for](notes/1047-a-menu-shortcut-the-layout-has-no-key-for.md) (2026-12-24)
+- [§1048. How the camera was set, on the Info card](notes/1048-how-the-camera-was-set.md) (2026-12-24)

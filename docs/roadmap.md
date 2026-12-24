@@ -12,9 +12,6 @@ are in `docs/backlog.md`: an item moves here when we say yes to it.
 
 0.15.1: fixes for 0.15.0, picked onto its release line.
 
-- [ ] A keyboard layout with no key for a shortcut's letter, Thai among
-      them, closes greycard at its start on Windows (issue 930, PR 936;
-      issue 942 may be the same)
 - [ ] The fixes picked from master onto the release line, built and
       tested there as one: the Fill's memory (§1041), the card's room
       asked before a learned model, the Qualcomm drag (issue 739), the
@@ -33,7 +30,7 @@ are in `docs/backlog.md`: an item moves here when we say yes to it.
       for bodies measured to bake it in, the X-H2 first (issue 944)
 - [ ] The curve's dropper put down on leaving Curves (issue 938)
 - [ ] `.greycard` off the name of an export beside its raw (issue 116)
-- [ ] Pull requests 918, 921, 939, and 940
+- [ ] Pull requests 921 and 939
 
 
 ## Planned
