@@ -5125,6 +5125,8 @@ fn a_paste_carries_the_film_whole() {
     gold.film.paper = "kodak_portra_endura".into();
     gold.film.base = Some(-0.28);
     gold.film.exposure = 0.3;
+    gold.film.set_halation(1.6);
+    gold.film.set_grain(0.4);
     let mut own = Edit::default();
     own.film.enabled = true;
     own.film.negative = "kodak_portra_400".into();

@@ -3027,6 +3027,21 @@ mod tests {
         laid.film = from.film.clone();
         laid.film.filter = crate::LensFilter::None;
         assert!(!back.is_applied(&laid), "the filter is the preset's");
+        // Its amounts too, and over a frame's own: a preset with none,
+        // as one from before them, lays the film's own.
+        from.film.set_halation(0.4);
+        from.film.set_grain(1.75);
+        let amounts = Preset::from_edit("Gold", &from, &[Section::Film]);
+        let back = Preset::from_json(&amounts.to_json()).unwrap();
+        assert_eq!(back, amounts);
+        let mut laid = back.applied(&onto);
+        assert_eq!(laid.film, from.film);
+        laid.film.set_grain(1.5);
+        assert!(!back.is_applied(&laid));
+        let json = whole.to_json();
+        assert!(!json.contains("halation_amount") && !json.contains("grain_amount"));
+        let old = whole.applied(&laid).film;
+        assert_eq!((old.halation_held(), old.grain_held()), (1.0, 0.0));
         assert!(Section::Film.by_default());
     }
 

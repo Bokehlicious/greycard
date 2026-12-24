@@ -663,8 +663,10 @@ pub struct FilmStage {
     pub scan: bool,
     /// The filter in front of the lens.
     pub filter: LensFilter,
-    pub halation: bool,
-    pub grain: bool,
+    /// The film's halation and grain as shares of its own, 0 to 2:
+    /// at 0 the pass is not run.
+    pub halation: f32,
+    pub grain: f32,
     /// The size the print is made at, laid back on the frame's after:
     /// a window's quick round's, about the size it is shown at ([`quick`]);
     /// none for the frame's own.
@@ -736,8 +738,8 @@ pub fn stage_with(
         },
         scan,
         filter: lens_filter(film.filter),
-        halation: film.halation,
-        grain: film.grain,
+        halation: film.halation_held(),
+        grain: film.grain_held(),
         size: None,
     })
 }
@@ -775,12 +777,12 @@ fn film_for(pack: &Arc<Pack>, stage: &FilmStage, w: usize, h: usize) -> Result<F
         .profile(&stage.negative)
         .ok_or_else(|| format!("no stock {}", stage.negative))?;
     let mut sp = SpatialParams::for_film(profile, pixel_um(FORMAT_MM, w, h), SEED);
-    if !stage.halation {
-        sp.halation = None;
-    }
-    if !stage.grain {
-        sp.grain = None;
-    }
+    // At its own amount each is its default to the bit.
+    let at = |amount: f32| (amount > 0.0).then_some(f64::from(amount));
+    sp.halation = sp
+        .halation
+        .and_then(|h| at(stage.halation).map(|a| h.at(a)));
+    sp.grain = sp.grain.and_then(|g| at(stage.grain).map(|a| g.at(a)));
     Film::with_model(model, profile, &p, &sp).map_err(|e| e.to_string())
 }
 

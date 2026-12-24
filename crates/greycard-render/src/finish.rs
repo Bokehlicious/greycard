@@ -2710,10 +2710,11 @@ pub fn masks_act_on_grain(picture: f32, locals: &[Local]) -> bool {
 /// `Edit::film`'s Grain), which stands in for ours (§878); else the
 /// edit's. A mask's Grain is its own and stays.
 pub fn picture_grain(edit: &Edit, source: Source) -> Grain {
-    film_grain(edit.grain, source, edit.film.grain)
+    film_grain(edit.grain, source, edit.film.grain_held() > 0.0)
 }
 
-/// [`picture_grain`] of `grain`, the film's Grain switch `film_grain`.
+/// [`picture_grain`] of `grain`, `film_grain` whether the film lays any
+/// of its own.
 pub fn film_grain(grain: Grain, source: Source, film_grain: bool) -> Grain {
     if source.is_film() && film_grain {
         Grain {
@@ -4393,8 +4394,8 @@ mod tests {
             -1.5
         );
         assert!(!print.agx_railed() && !Source::Film(FilmPrint::default()).is_scene());
-        // The film's grain stands in for ours on its print while its
-        // switch is on; off, or on a scene, ours is the edit's.
+        // The film's grain stands in for ours on its print at any
+        // amount; at none, or on a scene, ours is the edit's.
         let mut grainy = Edit::default();
         grainy.grain.amount = 0.5;
         assert!(grainy.film.grain && grainy.grain.acting() > 0.0);
@@ -4407,7 +4408,12 @@ mod tests {
             0.0
         );
         assert_eq!(picture_grain(&grainy, Source::SCENE), grainy.grain);
-        grainy.film.grain = false;
+        grainy.film.set_grain(0.01);
+        assert_eq!(
+            picture_grain(&grainy, Source::Film(FilmPrint::default())).acting(),
+            0.0
+        );
+        grainy.film.set_grain(0.0);
         assert_eq!(
             picture_grain(&grainy, Source::Film(FilmPrint::default())),
             grainy.grain

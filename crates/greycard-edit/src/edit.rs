@@ -1642,6 +1642,25 @@ mod tests {
             filtered.develop_key_with(&[], None),
             filmed.develop_key_with(&[], None)
         );
+        // So are its amounts, which at none and at the film's own are
+        // the switches as a file from before them wrote them, key and
+        // all.
+        let mut glowing = filmed.clone();
+        glowing.film.set_halation(1.5);
+        glowing.film.set_grain(0.5);
+        let json = glowing.to_json();
+        assert_eq!(Edit::from_json(&json).unwrap(), glowing);
+        assert_ne!(
+            glowing.develop_key_with(&[], None),
+            filmed.develop_key_with(&[], None)
+        );
+        glowing.film.set_halation(1.0);
+        glowing.film.set_grain(1.0);
+        assert_eq!(glowing.to_json(), filmed.to_json());
+        assert_eq!(
+            glowing.develop_key_with(&[], None),
+            filmed.develop_key_with(&[], None)
+        );
         // An empty document is the default edit, made under the first
         // process, at the sharpen's twenty iterations an edit that
         // leaves them out has; unknown fields are ignored.

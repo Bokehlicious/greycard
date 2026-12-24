@@ -1906,6 +1906,9 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] Fill: the memory check sees no cgroup limit and counts no swap, and a small LaMa fill now needs about 1.2 GB available even on the GPU (§1041)
 - [ ] Fill: a memory refusal and a making cut short both show "the fill model failed"; waits on words (§1041)
 - [ ] Fill: one round the whole edge of a 300 MP picture still needs about 32 GB; the crash mark's tests are unrun on Windows and the Mac; nothing tried in the app or on a real card at landing (§1041)
+- [ ] Film: every stock shares one crystal size, and only the layers' curves are the stock's; for the grain rebuild (§1042)
+- [ ] Film: the line saying no black and white paper data exists is stale, since the download holds a Multigrade paper; not rechecked (§1042)
+- [ ] Film: a mask's Grain at -100 does not remove the film's own grain (§1042)
 
 ### Merge: HDR, panorama, and focus stacks
 

@@ -2100,8 +2100,8 @@ export component App inherits Window {
     // The film is a slide, scanned: no paper, its menu stands down.
     in property <bool> film-scanned: false;
     in-out property <float> film-exposure: 0;
-    in-out property <bool> film-halation: true;
-    in-out property <bool> film-grain: true;
+    in-out property <float> film-halation: 1;
+    in-out property <float> film-grain: 1;
     in-out property <string> film-filter: "none";
     in-out property <bool> output-sharpen-enabled: true;
     in-out property <bool> retouch-enabled: true;
@@ -8226,7 +8226,7 @@ export component App inherits Window {
                                     // Its fold is a mask's Grain's too.
                                     opened-alone => { root.alone-with-masks(); }
                                     // The film's own grain stands in for it.
-                                    superseded: root.film-acting && root.film-grain;
+                                    superseded: root.film-acting && round(root.film-grain * 100) > 0;
                                     grain-enabled <=> root.grain-enabled;
                                     collapsed-grain <=> root.collapsed-grain;
                                     grain-amount <=> root.grain-amount;
@@ -8261,7 +8261,7 @@ export component App inherits Window {
                                     reorder-moved(x, y) => { effects-stack.move(x, y); }
                                     reorder-ended(commit) => { return effects-stack.end(commit); }
                                     // The film's own halation stands in for it.
-                                    superseded: root.film-acting && root.film-halation;
+                                    superseded: root.film-acting && round(root.film-halation * 100) > 0;
                                     one-of-panel: !root.grid-open;
                                     has-reset: true;
                                     reset-live: root.section-resets.halation;

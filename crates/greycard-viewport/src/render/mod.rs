@@ -192,7 +192,7 @@ pub struct View {
     pub weigh_share: bool,
     pub vignette: Vignette,
     pub grain: Grain,
-    /// The film's Grain switch (`Edit::film`): on a film's print
+    /// Whether the film lays any grain (`Edit::film`): on a film's print
     /// ([`Source::Film`]) its grain stands in for [`View::grain`]
     /// ([`View::picture_grain`]).
     pub film_grain: bool,
@@ -317,7 +317,7 @@ impl View {
             display_curve: edit.display_curve,
             vignette: edit.vignette,
             grain: edit.grain,
-            film_grain: edit.film.grain,
+            film_grain: edit.film.grain_held() > 0.0,
             output_sharpen: edit.output_sharpen,
             ..View::blank()
         }

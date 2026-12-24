@@ -1774,7 +1774,7 @@ pub fn stages(
     // grain takes our Grain's in the finish (§878).
     let film = film(edit, facts, &mut s);
     let mut effects = edit.effects;
-    if film.as_ref().is_some_and(|f| f.halation) {
+    if film.as_ref().is_some_and(|f| f.halation > 0.0) {
         effects.halation.enabled = false;
     }
     s.op_if(
@@ -3473,8 +3473,8 @@ mod tests {
         let mut switched_off = brighter.clone();
         switched_off.light.enabled = false;
         assert_eq!(stops(&switched_off), stops(&on));
-        // The film's halation stands in for ours while its switch is
-        // on; off, ours runs again, as it does with no film.
+        // The film's halation stands in for ours at any amount of its
+        // own; at none, ours runs again, as it does with no film.
         let halation = |e: &Edit| {
             stages(e, &Purpose::Viewport, &raw(0), None)
                 .ops()
@@ -3489,9 +3489,15 @@ mod tests {
         glowing.effects.halation.amount = 0.4;
         assert!(glowing.film.halation);
         assert!(!halation(&glowing), "the film's stands in");
-        glowing.film.halation = false;
+        glowing.film.set_halation(0.01);
+        assert!(!halation(&glowing), "at any amount");
+        glowing.film.set_halation(0.0);
         assert!(halation(&glowing));
+        // A hand-written switch on over an amount of none, likewise.
         glowing.film.halation = true;
+        glowing.film.halation_amount = 0.0;
+        assert!(halation(&glowing));
+        glowing.film.set_halation(1.0);
         glowing.film.enabled = false;
         assert!(halation(&glowing), "no film, ours");
     }
