@@ -3945,6 +3945,7 @@ fn unread_cell_shows_crop_and_denoise_marks_from_index_row() {
                 cropped: true,
                 denoised: false,
             },
+            owed: false,
         };
         assert!(crate::rows::apply_row(st, 2, &updated));
         super::show_badges(st, &app, 2);

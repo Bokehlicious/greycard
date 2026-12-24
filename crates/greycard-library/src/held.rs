@@ -8,6 +8,7 @@ use std::path::Path;
 use greycard_edit::Sidecar;
 use greycard_edit_io::on_disk::{
     CameraStars, FrameShape, FrameStart, Fresh, Lift, Trouble, load_sidecar_stars,
+    read_sidecar_fresh,
 };
 
 use crate::RowMeta;
@@ -20,6 +21,8 @@ use crate::RowMeta;
 pub struct Knows {
     pub lift: Lift,
     pub stars: CameraStars,
+    /// Its `.gcd` is still to follow it ([`RowMeta::owed`]).
+    pub owed: bool,
 }
 
 impl Knows {
@@ -27,6 +30,7 @@ impl Knows {
     pub const NOTHING: Knows = Knows {
         lift: Lift::Read,
         stars: CameraStars::Read,
+        owed: false,
     };
 }
 
@@ -94,6 +98,9 @@ pub struct FromRow {
     /// The words in the file's packet as the row has them
     /// ([`RowMeta::camera_words`]), taken with the stars.
     pub camera_words: Option<Box<greycard_edit::Meta>>,
+    /// The frame's `.gcd` is still to follow it, as the row has it
+    /// ([`RowMeta::owed`]), kept past the read.
+    pub owed: bool,
 }
 
 impl FromRow {
@@ -116,6 +123,7 @@ impl FromRow {
             start: None,
             camera_stars: None,
             camera_words: None,
+            owed: false,
         }
     }
 
@@ -136,6 +144,7 @@ impl FromRow {
         Knows {
             lift: self.lift(),
             stars: self.stars(),
+            owed: self.owed,
         }
     }
 
@@ -158,6 +167,7 @@ impl FromRow {
             start: row.start,
             camera_stars: row.camera_stars,
             camera_words: row.camera_words.clone(),
+            owed: row.owed,
         }
     }
 
@@ -257,6 +267,7 @@ pub fn from_row(path: &Path, row: &RowMeta, write_sidecars: bool, fresh: Fresh) 
         let knows = Knows {
             lift: row.start.map_or(Lift::Read, Lift::Known),
             stars: stars_of(row.camera_stars, row.camera_words.as_deref()),
+            owed: row.owed,
         };
         return from_disk_knowing(path, None, fresh, |_, _| None, knows);
     }
@@ -295,8 +306,11 @@ pub fn from_disk(
     shape: FrameShape,
     lift: Lift,
 ) -> Held {
-    let stars = CameraStars::Read;
-    from_disk_knowing(path, sidecars, fresh, shape, Knows { lift, stars })
+    let knows = Knows {
+        lift,
+        ..Knows::NOTHING
+    };
+    from_disk_knowing(path, sidecars, fresh, shape, knows)
 }
 
 /// What a read knows of what a frame's file says inside it from a
@@ -327,7 +341,7 @@ pub fn from_disk_knowing(
     shape: FrameShape,
     knows: Knows,
 ) -> Held {
-    let Knows { lift, stars } = knows;
+    let Knows { lift, stars, owed } = knows;
     let Some(placement) = sidecars else {
         // Nothing to read beside it, but what the file says inside it,
         // which the index's row has too: the window shows what a search
@@ -346,10 +360,19 @@ pub fn from_disk_knowing(
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .push(path.to_path_buf());
-    let (sidecar, trouble) = load_sidecar_stars(path, Some(placement), fresh, shape, lift, stars);
+    let (sidecar, trouble) = if owed {
+        // Read with nothing taken: a Lightroom develop written here would
+        // keep the frame's own edit out for good.
+        read_sidecar_fresh(path, fresh, shape, lift)
+    } else {
+        load_sidecar_stars(path, Some(placement), fresh, shape, lift, stars)
+    };
     Held {
         sidecar,
-        from_row: FromRow::read(),
+        from_row: FromRow {
+            owed,
+            ..FromRow::read()
+        },
         id: None,
         trouble,
         gone: false,

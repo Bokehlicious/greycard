@@ -1035,7 +1035,9 @@ const META_COLUMNS: &str = "files.id, files.hash, files.mtime, files.rating, fil
     files.taken_at, CASE WHEN files.edited <> 0 THEN files.sidecar_mtime END, files.shift, \
     files.focus, CASE WHEN files.style_read <> 0 THEN COALESCE(files.camera_frame, '') END, \
     files.lift, files.camera_stars, files.own_render, files.camera_words, files.gps_lat, \
-    files.gps_lon, files.gps_alt, files.sidecar IS NOT NULL, files.edit_marks";
+    files.gps_lon, files.gps_alt, files.sidecar IS NOT NULL, files.edit_marks, \
+    EXISTS (SELECT 1 FROM meta m WHERE m.name = 'owed_sidecar ' || files.id \
+     AND instr(m.value, files.hash))";
 
 /// Whether the learned denoiser's `blend` is what nobody has touched:
 /// the default, or what the first open or export of a raw seeds from
@@ -1638,6 +1640,9 @@ pub struct RowMeta {
     pub gcd: bool,
     /// Crop and learned-denoise flags for the file's edit.
     pub marks: EditMarks,
+    /// The frame moved and its `.gcd` could not follow, and is still to
+    /// come (`index::owed`): no Lightroom develop is taken in its place.
+    pub owed: bool,
 }
 
 /// One version of a file as the index mirrors it from the sidecar: what
@@ -3584,8 +3589,10 @@ impl Library {
     /// over a folder the move emptied takes it for a drive that is
     /// away and marks nothing missing, so the move is never seen. A
     /// row already at `to` is a file that was there once and is not
-    /// now (the move never writes over one), and goes. Whether there
-    /// was a row at `from` to move.
+    /// now (the move never writes over one), and goes. A sidecar the move
+    /// left behind is recorded with it, to be tried again (`index::owed`).
+    /// Whether there was a row at `from` to move
+    /// ([`Library::index_moved`] where there was none).
     pub fn file_moved(&mut self, from: &Path, to: &Path) -> Result<bool> {
         let (from, to) = (canonical_file(from), canonical_file(to));
         let folder = to.parent().unwrap_or(Path::new("."));
@@ -3593,14 +3600,16 @@ impl Library {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
+        // Asked of the disk before the lock is taken.
+        let left = self.left_behind(&from, &to);
         let tx = index::begin(&mut self.conn)?;
         let moved = {
-            let id: Option<i64> = tx
-                .prepare_cached("SELECT id FROM files WHERE path = ?")?
-                .query_row(params![path_bytes(&from)], |r| r.get(0))
+            let row: Option<(i64, String)> = tx
+                .prepare_cached("SELECT id, hash FROM files WHERE path = ?")?
+                .query_row(params![path_bytes(&from)], |r| Ok((r.get(0)?, r.get(1)?)))
                 .optional()?;
-            match id {
-                Some(id) => {
+            match row {
+                Some((id, hash)) => {
                     tx.prepare_cached("DELETE FROM files WHERE path = ? AND id != ?")?
                         .execute(params![path_bytes(&to), id])?;
                     tx.prepare_cached(
@@ -3614,6 +3623,9 @@ impl Library {
                         name,
                         id
                     ])?;
+                    if let Some(seen) = left {
+                        index::owed::record(&tx, id, &hash, &from, seen)?;
+                    }
                     true
                 }
                 None => false,
@@ -3964,6 +3976,7 @@ fn row_meta(row: &rusqlite::Row<'_>, from: usize) -> rusqlite::Result<RowMeta> {
         ),
         gcd: row.get::<_, i64>(from + 26)? != 0,
         marks: EditMarks::unpack(row.get(from + 27)?),
+        owed: row.get(from + 28)?,
     })
 }
 

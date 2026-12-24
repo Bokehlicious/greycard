@@ -4753,6 +4753,7 @@ fn a_row_not_read_for_the_lift_leaves_a_stand_ins_lift() {
         gps: None,
         gcd: false,
         marks: Default::default(),
+        owed: false,
     };
     {
         let mut st = state.borrow_mut();

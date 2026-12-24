@@ -68,7 +68,7 @@ use std::time::{Duration, Instant};
 
 use greycard_edit::baseline::FrameStart;
 use greycard_edit::meta::Meta;
-use greycard_edit::{Placement, Sidecar};
+use greycard_edit::{CopyIs, Placement, Sidecar};
 use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 
 use crate::far::Far;
@@ -76,6 +76,8 @@ use crate::{
     Error, Exif, FileMosaic, Library, Result, StyleTags, canonical, canonical_file, filter, hash,
     mtime_of, now_secs, path_bytes, path_from_bytes, path_text,
 };
+
+pub(crate) mod owed;
 
 /// Files a transaction holds before it is committed.
 pub const BATCH: usize = 50;
@@ -1384,6 +1386,9 @@ impl Library {
         if hidden && !report.stopped {
             (report.sets, report.sets_stale) = self.read_sets(&dir, far);
         }
+        if !report.stopped {
+            self.try_owed(&dir, far, stop, &mut report)?;
+        }
         Ok(report)
     }
 
@@ -2081,6 +2086,18 @@ struct SidecarNow {
     shared: Option<greycard_edit_io::xmp::Shared>,
 }
 
+/// What a carry came to ([`carry_sidecar`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Carry {
+    /// The sidecar is at the new place.
+    carried: bool,
+    /// It could not go and is still to (`owed`).
+    owed: bool,
+    /// One was seen at the old place, not only a place that would not be
+    /// looked at.
+    seen: bool,
+}
+
 /// A raw found moved from `old` to `new` with no sidecar at the new
 /// place: the sidecar it left behind, beside the old path or under the
 /// old folder's hidden `.greycard`, carried to the new folder in the
@@ -2092,16 +2109,26 @@ struct SidecarNow {
 /// the time the move is made. The XMP, a visible file beside the raw,
 /// is left to the hand that moved the raw. Done in the first phase,
 /// before the new place's sidecar is read, so the row's meta is the
-/// carried sidecar's. True when a sidecar was carried. The asides are
-/// found in `listings`, the batch's one listing of the old folder.
-fn carry_sidecar(old: &Path, new: &Path, listings: &mut Listings) -> bool {
+/// carried sidecar's. What could not go is owed, and tried again
+/// ([`owed`]). The asides are found in `listings`, the batch's one
+/// listing of the old folder.
+fn carry_sidecar(old: &Path, new: &Path, listings: &mut Listings) -> Carry {
     disk_call();
-    let Some(from) = Sidecar::find(old) else {
-        return false;
+    let mut owed = Carry {
+        carried: false,
+        owed: true,
+        seen: false,
     };
-    if Sidecar::find(new).is_some() {
-        return false;
-    }
+    // A place that could not be looked at may hold one.
+    let from = match Sidecar::look(old) {
+        Ok(Some(from)) => from,
+        Ok(None) => return Carry::default(),
+        Err(e) => {
+            log::warn!("{}: its sidecar not looked for: {e}", old.display());
+            return owed;
+        }
+    };
+    owed.seen = true;
     let placement = if from.parent().and_then(Path::file_name)
         == Some(std::ffi::OsStr::new(greycard_edit::SIDECAR_FOLDER))
     {
@@ -2110,6 +2137,28 @@ fn carry_sidecar(old: &Path, new: &Path, listings: &mut Listings) -> bool {
         Placement::Beside
     };
     let to = Sidecar::path_in(new, placement);
+    match Sidecar::look(new) {
+        Ok(None) => {}
+        // Cut off as it was written: no edit of the frame's to leave this
+        // one for, nor ours to take away (`owed::Tried::Cut`).
+        Ok(Some(there)) if Sidecar::copy_is(&there) == CopyIs::Broken => return owed,
+        Ok(Some(there)) => {
+            log::info!(
+                "{}: the frame has {}; left where it is",
+                from.display(),
+                there.display()
+            );
+            return Carry::default();
+        }
+        Err(e) => {
+            log::warn!(
+                "{}: sidecar not carried from {}: {e}",
+                new.display(),
+                from.display()
+            );
+            return owed;
+        }
+    }
     if placement == Placement::Folder
         && let Some(folder) = new.parent()
         && let Err(e) = Sidecar::folder_under(folder)
@@ -2119,7 +2168,7 @@ fn carry_sidecar(old: &Path, new: &Path, listings: &mut Listings) -> bool {
             new.display(),
             from.display()
         );
-        return false;
+        return owed;
     }
     // What saves put aside beside it goes along under the new name, so
     // no later frame of the old name takes it for its own.
@@ -2139,7 +2188,10 @@ fn carry_sidecar(old: &Path, new: &Path, listings: &mut Listings) -> bool {
                     ),
                 }
             }
-            true
+            Carry {
+                carried: true,
+                ..Carry::default()
+            }
         }
         Err(e) => {
             log::warn!(
@@ -2147,7 +2199,11 @@ fn carry_sidecar(old: &Path, new: &Path, listings: &mut Listings) -> bool {
                 to.display(),
                 from.display()
             );
-            false
+            // A name taken since the look is the frame's own edit.
+            Carry {
+                owed: e.kind() != std::io::ErrorKind::AlreadyExists,
+                ..owed
+            }
         }
     }
 }
@@ -2542,6 +2598,8 @@ struct Looked<'a> {
     /// The `.gcd` could not be looked at ([`sidecar_of`]): a row with
     /// one on record keeps its meta as it was.
     unlooked: bool,
+    /// What came of carrying the sidecar it left at the move's other end.
+    carry: Carry,
 }
 
 #[cfg(test)]
@@ -2904,7 +2962,7 @@ fn index_paths(
             None => probe(path, report),
         };
         let mut moved = None;
-        let mut carried = false;
+        let mut carry = Carry::default();
         // What the camera's stars are for this file's summary: the
         // probe's, where it was probed.
         let mut stars = Stars::Unprobed;
@@ -2999,19 +3057,19 @@ fn index_paths(
                 }
                 if let Some((_, old)) = &found {
                     let (old, new) = (path_from_bytes(old), path.clone());
-                    carried = match far {
+                    carry = match far {
                         Some(f) => {
                             let mut held = std::mem::take(&mut listings);
-                            let carry = f.one(move || {
+                            let answer = f.one(move || {
                                 #[cfg(any(test, feature = "fixtures"))]
                                 crate::fixture::held_read(&old);
-                                let carried = carry_sidecar(&old, &new, &mut held);
-                                (carried, held)
+                                let carry = carry_sidecar(&old, &new, &mut held);
+                                (carry, held)
                             });
-                            match carry {
-                                Ok((carried, held)) => {
+                            match answer {
+                                Ok((carry, held)) => {
                                     listings = held;
-                                    carried
+                                    carry
                                 }
                                 // Not recorded as a move, or its sidecar
                                 // would be left at the old path for good:
@@ -3029,7 +3087,7 @@ fn index_paths(
                         }
                         None => carry_sidecar(&old, path, &mut listings),
                     };
-                    if carried {
+                    if carry.carried {
                         report.carried += 1;
                     }
                 }
@@ -3039,7 +3097,7 @@ fn index_paths(
         };
         // The sidecar as it is now: read ahead, unless one was carried
         // here since.
-        let (sidecar, summary, kept) = match early.take().filter(|_| !carried) {
+        let (sidecar, summary, kept) = match early.take().filter(|_| !carry.carried) {
             Some(a) => (a.sidecar, a.summary, a.kept),
             None => {
                 let stars = stars.clone();
@@ -3091,13 +3149,24 @@ fn index_paths(
             _ => false,
         };
         // No take over a `.gcd` that could not be looked at: it would
-        // write over what may be there.
+        // write over what may be there. Nor for a frame whose own `.gcd`
+        // is still to come, found so now or on record, under the path its
+        // row has until this pass writes it: the take would stand in its
+        // place for good.
         let (sidecar, summary) = if let Some(placement) = takes
             && unlooked.is_none()
+            && !carry.owed
             && !looked_at
             && !summary.edited
             && summary.versions.is_empty()
-        {
+            && !owed::owes(
+                conn,
+                moved.as_ref().map_or(&key, |(_, old)| old),
+                match &plan {
+                    Plan::Changed { row, hash, exif } if *hash != row.hash => Some(exif),
+                    _ => None,
+                },
+            )? {
             let take = move |p: &Path| {
                 disk_call();
                 if !greycard_edit_io::lightroom::beside::waits(p) {
@@ -3160,6 +3229,7 @@ fn index_paths(
             summary,
             moved,
             unlooked: unlooked.is_some(),
+            carry,
         });
         // The takes out and the reads ahead the pass waits on next, a
         // read at the least while files are left, no more than the reads
@@ -3459,6 +3529,7 @@ fn write_looked(
         summary,
         moved,
         unlooked,
+        carry,
     } in looked.drain(..)
     {
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
@@ -3633,6 +3704,10 @@ fn write_looked(
                     if !(unlooked && had_gcd()?) {
                         write_meta(tx, id, seen)?;
                     }
+                    if carry.owed {
+                        let from = path_from_bytes(&old_path);
+                        owed::record(tx, id, &hash, &from, carry.seen)?;
+                    }
                     // A rename within the folder: the old row is this
                     // one, and is not to be marked missing.
                     existing.remove(&old_path);
@@ -3784,6 +3859,7 @@ fn update_file(
     hash: &str,
     exif: &Exif,
 ) -> Result<()> {
+    owed::rehashed(tx, id, hash, exif)?;
     tx.prepare_cached(
         "UPDATE files SET size = ?, mtime = ?, hash = ?, make = ?, model = ?, \
          camera = ?, lens = ?, iso = ?, focal = ?, aperture = ?, shutter = ?, \
@@ -5439,6 +5515,9 @@ fn write_versions(
 }
 
 #[cfg(test)]
+mod owed_tests;
+
+#[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use crate::fixture::{A7, R5, R6, write_frame};
@@ -5489,7 +5568,7 @@ pub(crate) mod tests {
 
     /// `hold` on every read ahead under `dir` until the result is dropped
     /// ([`crate::fixture::hold_reads`]).
-    fn hold(dir: &Path, hold: crate::fixture::ReadHold) -> crate::fixture::HeldReads {
+    pub(super) fn hold(dir: &Path, hold: crate::fixture::ReadHold) -> crate::fixture::HeldReads {
         crate::fixture::hold_reads(dir, hold)
     }
 
@@ -11723,21 +11802,9 @@ pub(crate) mod tests {
         }
         let mut listings = Listings::default();
         // `b` listed, then `x` carried into it, then on to `c`.
-        assert!(carry_sidecar(
-            &b.join("w.tif"),
-            &c.join("w.tif"),
-            &mut listings
-        ));
-        assert!(carry_sidecar(
-            &a.join("x.tif"),
-            &b.join("y.tif"),
-            &mut listings
-        ));
-        assert!(carry_sidecar(
-            &b.join("y.tif"),
-            &c.join("z.tif"),
-            &mut listings
-        ));
+        assert!(carry_sidecar(&b.join("w.tif"), &c.join("w.tif"), &mut listings).carried);
+        assert!(carry_sidecar(&a.join("x.tif"), &b.join("y.tif"), &mut listings).carried);
+        assert!(carry_sidecar(&b.join("y.tif"), &c.join("z.tif"), &mut listings).carried);
         assert_eq!(
             std::fs::read_to_string(c.join("z.tif.gcd.other")).unwrap(),
             "x.tif.gcd.other"

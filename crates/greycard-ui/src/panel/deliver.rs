@@ -2500,6 +2500,7 @@ fn sidecar_beside(st: &State, source: &Path) -> greycard_edit::Sidecar {
             let knows = greycard_library::held::Knows {
                 lift: Lift::Left,
                 stars: CameraStars::Given(Box::new(inside)),
+                owed: false,
             };
             greycard_library::held::from_disk_knowing(source, None, fresh, |_, _| None, knows)
                 .sidecar

@@ -3330,6 +3330,7 @@ mod camera_frames {
             gps: None,
             gcd: false,
             marks: Default::default(),
+            owed: false,
         }
     }
 

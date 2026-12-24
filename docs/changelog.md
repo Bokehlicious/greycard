@@ -66,6 +66,7 @@ design note behind it.
 - `greycard library index --prune` now keeps the frames of a folder that isn't there, such as an unplugged drive's.
 - A rating or an edit made while a delete runs is saved if the delete fails and the frame stays. Thanks to @Bokehlicious (PR 894, [§1032](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1032-edits-made-while-a-delete-fails.md))!
 - A photo imported under the name of a deleted one no longer opens with that photo's edit and rating, when the library remembers it.
+- An edit left behind when its photo moved is tried again at later looks until it follows.
 
 ### Export
 
@@ -74,6 +75,7 @@ design note behind it.
 - A command-line export now reports a frame whose sidecar can't be read as failed, instead of exporting it undeveloped.
 - `greycard develop --on-exists overwrite` no longer writes over the file it is developing. Thanks to @Bokehlicious (PR 907, [§1031](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1031-a-develop-is-never-written-over-its-source.md))!
 - Exporting the open photo after another photo fails to open no longer writes the failed photo's EXIF.
+- A command-line export fails a moved photo whose edit is still at the old place, instead of exporting it without the edit.
 
 ## 0.15.0, 2026-12-22
 

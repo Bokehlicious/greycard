@@ -57,7 +57,8 @@ pub struct Request {
     pub version_name: Option<String>,
     /// The filter a frame must pass to be in the set, written as in
     /// the filter bar; only the terms a frame's sidecar answers
-    /// (`Term::is_meta`), since an export reads no index.
+    /// (`Term::is_meta`), since an export filters on no index: it asks the
+    /// library only whether an edit is still to follow its moved frame.
     pub filter: Option<String>,
     /// What is laid over the frame opened's edit for this run alone.
     pub overrides: Overrides,
@@ -352,6 +353,16 @@ pub fn plan(
             named_alone.push(canonical(&file));
         }
     }
+    // The library, only to ask it whether a sidecar is still to follow its
+    // moved frame; one there that will not open says nothing.
+    let library = index
+        .as_deref()
+        .filter(|p| write_sidecars && p.is_file())
+        .and_then(|p| {
+            greycard_library::Library::open_read_only(p)
+                .inspect_err(|e| tracing::warn!("the library not asked for moved edits: {e}"))
+                .ok()
+        });
     for &i in &rows {
         let source = files[i].clone();
         // Looked for first: the read takes a look that failed (the hidden
@@ -361,8 +372,22 @@ pub fn plan(
         } else {
             Ok(false)
         };
+        // An edit still where the frame was moved from is the frame's: not
+        // read as none, which would take a Lightroom develop beside it and
+        // write a sidecar where that edit is to go.
+        let left = match (&looked, &library) {
+            (Ok(false), Some(library)) => library.owed_from(&source).unwrap_or_else(|e| {
+                tracing::warn!("{}: {e}", source.display());
+                None
+            }),
+            _ => None,
+        };
         let (mut sidecar, unread) = match looked {
             Err(e) => (greycard_edit::Sidecar::default(), Some(e.to_string())),
+            Ok(_) if let Some(from) = left => (
+                greycard_edit::Sidecar::default(),
+                Some(format!("it is still to follow from {}", from.display())),
+            ),
             Ok(found) => {
                 let held = greycard_library::held::from_disk(
                     &source,
@@ -642,7 +667,7 @@ fn unread_of(found: bool, trouble: Option<greycard_edit_io::on_disk::Trouble>) -
 /// `--filter`'s text as the filter bar reads it, every term one a
 /// frame's sidecar answers: one only the index can (`camera:`, `iso`,
 /// `date`, ...) is refused by name rather than passing every frame or
-/// none, since an export reads no index.
+/// none, since an export filters on no index.
 fn sidecar_filter(text: &str) -> Result<greycard_library::Filter> {
     let filter = greycard_library::Filter::parse(text)?;
     for (term, token) in filter
@@ -3829,6 +3854,96 @@ mod tests {
             ..to(&[&raw], &out)
         };
         let finished = run(plan(&req, &Shared::default(), None, None).unwrap(), lent());
+        assert_eq!(finished.code(), WRITTEN, "{}", finished.line);
+    }
+
+    /// A frame moved while its sidecar could not follow, a Lightroom
+    /// develop beside it: not exported as that develop, and no sidecar is
+    /// written where its own edit is to go, which a later pass then brings.
+    #[cfg(unix)]
+    #[test]
+    fn a_frame_whose_edit_is_still_to_follow_it_is_not_exported_without() {
+        use std::os::unix::fs::PermissionsExt;
+        let scratch = Scratch::new("owed-sidecar");
+        let (from, into) = (scratch.folder("from"), scratch.folder("into"));
+        std::fs::create_dir(&from).unwrap();
+        std::fs::create_dir(&into).unwrap();
+        let (old, raw) = (from.join("a.dng"), into.join("a.dng"));
+        dng(&old, 96, 64);
+        dng(&from.join("b.dng"), 80, 64);
+        dng(&into.join("c.dng"), 64, 96);
+        let mut sidecar = Sidecar::default();
+        sidecar.meta.rating = 3;
+        sidecar
+            .save_unchecked(&old, greycard_edit::Placement::Folder)
+            .unwrap();
+        let hidden = into.join(greycard_edit::SIDECAR_FOLDER);
+        std::fs::create_dir(&hidden).unwrap();
+        let mode = |m| {
+            std::fs::set_permissions(&hidden, std::fs::Permissions::from_mode(m)).unwrap();
+        };
+        let db = scratch.0.join("library.db");
+        let mut library = greycard_library::Library::open(&db).unwrap();
+        for folder in [&from, &into] {
+            library.index_folder(folder, &mut |_| {}).unwrap();
+        }
+        std::fs::rename(&old, &raw).unwrap();
+        mode(0o555);
+        let refuses = std::fs::write(hidden.join("probe"), "").is_err();
+        library.index_folder(&into, &mut |_| {}).unwrap();
+        mode(0o755);
+        // Run as root, the mode stops nothing, and there is nothing to test.
+        if !refuses {
+            return;
+        }
+        let develop = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF
+            xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description
+            rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+            crs:Exposure2012="+1.00" crs:HasSettings="True"/></rdf:RDF></x:xmpmeta>"#;
+        std::fs::write(into.join("a.xmp"), develop).unwrap();
+        let export = |out: &str| {
+            let req = to(&[&raw], &scratch.0.join(out));
+            run(
+                plan(&req, &Shared::default(), None, Some(db.clone())).unwrap(),
+                lent(),
+            )
+        };
+        let finished = export("a.jpg");
+        assert_eq!(finished.code(), FAILED, "{}", finished.line);
+        assert_eq!(finished.line, "export failed: a.dng: sidecar unreadable");
+        assert!(Sidecar::find(&raw).is_none(), "written in its edit's place");
+        // Its old folder there and the edit's own shut: it may be there.
+        let old_hidden = from.join(greycard_edit::SIDECAR_FOLDER);
+        let shut = |m| {
+            std::fs::set_permissions(&old_hidden, std::fs::Permissions::from_mode(m)).unwrap();
+        };
+        shut(0o000);
+        let finished = export("shut.jpg");
+        shut(0o755);
+        assert_eq!(finished.code(), FAILED, "{}", finished.line);
+        // The old folder gone, or there and empty: nothing to wait for, and
+        // a filter does not stop the run for it.
+        let aside = scratch.0.join("aside");
+        std::fs::rename(&from, &aside).unwrap();
+        for out in ["gone.jpg", "empty.jpg"] {
+            let req = Request {
+                filter: Some("flag!=reject".into()),
+                ..to(&[&raw], &scratch.0.join(out))
+            };
+            let planned = plan(&req, &Shared::default(), None, Some(db.clone())).unwrap();
+            let finished = run(planned, lent());
+            assert_eq!(finished.code(), WRITTEN, "{}", finished.line);
+            std::fs::remove_file(Sidecar::find(&raw).unwrap()).unwrap();
+            if out == "gone.jpg" {
+                std::fs::create_dir(&from).unwrap();
+            }
+        }
+        std::fs::remove_dir(&from).unwrap();
+        std::fs::rename(&aside, &from).unwrap();
+        // Its edit there, it goes.
+        library.index_folder(&into, &mut |_| {}).unwrap();
+        assert_eq!(Sidecar::load_as_file(&raw).unwrap().unwrap().meta.rating, 3);
+        let finished = export("b.jpg");
         assert_eq!(finished.code(), WRITTEN, "{}", finished.line);
     }
 
