@@ -1848,6 +1848,19 @@ pub fn may_reduce_held(edit: &Edit) -> bool {
     !edit.film.acts() && edit.detail_wants() == greycard_edit::DetailWants::default()
 }
 
+/// What a held Detail slider's develop of `edit` is for: reduced on a
+/// view at `fit`, its zoom there, that shows the picture small enough
+/// ([`held_factor`]) where the edit lets it ([`may_reduce_held`]); the
+/// viewport's own, in full, otherwise. `reduces` is false on a device
+/// that computes the Detail section wrongly at the reduced size
+/// (`greycard_gpu::held_reduce_faulty`), which is always given the
+/// viewport's.
+pub fn held_purpose(edit: &Edit, fit: Option<f32>, reduces: bool) -> Purpose {
+    fit.filter(|_| reduces && may_reduce_held(edit))
+        .and_then(held_factor)
+        .map_or(Purpose::Viewport, Purpose::Held)
+}
+
 /// The film stage `edit` asks for on the frame `facts` describes, or
 /// none, with why in `s`'s skips when it asks and cannot have one.
 fn film(edit: &Edit, facts: &Facts, s: &mut Steps) -> Option<crate::film::FilmStage> {

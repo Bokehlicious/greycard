@@ -995,9 +995,12 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] The four package workflows are about three quarters copied
       from `release.yml`: one reusable workflow (an outside review,
       2026-12-21)
-- [ ] On a Qualcomm Adreno, Clarity and Structure draw a checkered
-      pattern while held at fit, from the reduced picture (§934), gone
-      at 1:1: skip the reduced picture there (issue 739)
+- [ ] On a Qualcomm Adreno, the wide filter of Clarity and Structure is
+      still computed wrongly at small sizes: a held drag at fit now
+      develops in full to avoid it, slower there, but a picture about
+      1400 to 2800 px long could still show it at rest or in an export;
+      untried on the hardware, and `GREYCARD_HELD_REDUCE` turns the
+      switch either way (issue 739)
 - [ ] On a Mac, the folder chooser's button named for what it does: Move
       to folder shows the system's Open, and rfd has no way to set it
       (issue 932)

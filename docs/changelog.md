@@ -57,6 +57,7 @@ design note behind it.
 - Reset to original, an undo, or leaving the editor now stops a Fill being made, rather than waiting for it.
 - A Fill too large for the computer's memory is left unmade, and its export fails, rather than ending greycard.
 - A Fill that crashed greycard now waits for a press on its row, rather than starting at each open.
+- On a Qualcomm Adreno GPU, Clarity and Structure no longer show a checkered pattern while you drag them at fit (issue 739).
 
 ### Library
 

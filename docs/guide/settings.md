@@ -554,6 +554,12 @@ shader rather than the quicker ones built for each kind of edit. Set
 it to tell whether those are behind a freeze or a crash on your
 graphics driver.
 
+`GREYCARD_HELD_REDUCE=0` develops the whole picture while you hold
+Texture, Clarity, Structure, or Dehaze with the picture at fit, rather
+than the smaller one that keeps up with the drag. Set it if a pattern
+shows only while you drag. On a Qualcomm Adreno this is already so, and
+`GREYCARD_HELD_REDUCE=1` brings the smaller picture back.
+
 On Linux under Wayland, `WGPU_BACKEND=gl` in the environment is set
 aside for the run, since the window cannot start on it there, and the
 log says so. Other values, and other systems, are left alone.
