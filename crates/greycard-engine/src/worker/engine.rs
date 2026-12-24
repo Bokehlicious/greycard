@@ -1793,9 +1793,6 @@ pub(super) fn run(
                             .as_deref()
                             .or(m.exif.create_date.as_deref())
                             .and_then(greycard_library::normalize_taken);
-                        // The leaving frame's, shelved with its base.
-                        let left_metadata = metadata.replace(m);
-                        let left_ends = std::mem::replace(&mut ends, coming_ends);
                         let blend = match &opened {
                             Input::Raw(f) if seed_blend => Some(Noise::blend_for_iso(f.shot.iso)),
                             _ => None,
@@ -1892,17 +1889,21 @@ pub(super) fn run(
                             super::shelf::Gpu::of(gpu.as_ref()),
                             super::shelf::Uses::of_frame(&edit, &opened.walked().facts(0)),
                         );
-                        let left_decode = input.clone().zip(left_metadata).zip(left_ends).map(
-                            |((input, metadata), ends)| Decoded {
-                                input,
-                                metadata,
-                                ends,
-                            },
-                        );
+                        // Copies of the leaving frame's: what the worker
+                        // holds stays that frame's until all of it is
+                        // this one's, below.
+                        let left_decode =
+                            input.clone().zip(metadata.clone()).zip(ends.clone()).map(
+                                |((input, metadata), ends)| Decoded {
+                                    input,
+                                    metadata,
+                                    ends,
+                                },
+                            );
                         swap_base_decoded(
                             &mut base,
                             on_shelf,
-                            (opened_file.take(), coming.as_ref().map(|k| (k, &opened))),
+                            (opened_file.clone(), coming.as_ref().map(|k| (k, &opened))),
                             left_decode,
                             (&edit, turn, &|e: &Edit, x| stands_in(&ai, e, x)),
                             gpu.as_ref(),
@@ -1912,10 +1913,26 @@ pub(super) fn run(
                         // at before its develop begins.
                         let switched = opened_path.as_ref() != Some(&path);
                         ai.forget(Some(path.clone()));
+                        #[cfg(test)]
+                        if lock
+                            .lock()
+                            .expect("worker queue")
+                            .open_panics_by_test
+                            .take_if(|at| *at == super::OpenPanic::Taking)
+                            .is_some()
+                        {
+                            panic!("a test's open, its base swapped");
+                        }
                         // The file is the worker's before the develop, so
                         // a panic in the develop leaves the worker and the
-                        // UI, which has its Opened, on the same file.
+                        // UI, which has its Opened, on the same file. All
+                        // of it here, with nothing between that can panic:
+                        // an open that panics above leaves the frame
+                        // before whole, its pixels never beside this
+                        // file's EXIF.
                         input = Some(opened);
+                        metadata = Some(m);
+                        ends = coming_ends;
                         prefetch::opened(&mut opened_path, &mut left_path, path);
                         opened_version = version;
                         opened_file = coming;

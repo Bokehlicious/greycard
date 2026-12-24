@@ -9824,6 +9824,95 @@ fn an_open_that_panics_after_its_read_is_a_failed_open() {
     crate::testing::remove_dir_retry(&dir);
 }
 
+/// An open that panics just before its file is the worker's leaves the
+/// worker all of the frame before: an export of that frame has its own
+/// pixels and its own EXIF, and so has one of the frame that failed.
+#[test]
+fn an_export_after_an_open_that_panicked_has_its_own_files_exif() {
+    let dir = crate::testing::scratch_dir("open-panic-exif");
+    let frames = [("ex-A.dng", "Cam A", 64, 48), ("ex-B.dng", "Cam B", 96, 80)];
+    let paths = frames.map(|(name, model, width, height)| {
+        let path = dir.join(name);
+        crate::testing::linear_dng(&path, width, height, "Test", model);
+        path
+    });
+    enum Heard {
+        Developed(u64),
+        Failed(u64, String),
+        Exported(crate::queue::Done),
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let tx = Mutex::new(tx);
+    let worker = Worker::new(move |o| {
+        let heard = match o {
+            Outcome::Developed { generation, .. } => Heard::Developed(generation),
+            Outcome::Failed {
+                generation,
+                message,
+            } => Heard::Failed(generation, message),
+            Outcome::SetFrameDone { done, .. } => Heard::Exported(done),
+            _ => return,
+        };
+        let _ = tx.lock().unwrap().send(heard);
+    });
+    let next = || {
+        rx.recv_timeout(std::time::Duration::from_secs(120))
+            .expect("the worker says it")
+    };
+    worker.send(open_of(&paths[0], Edit::default(), 1));
+    assert!(matches!(next(), Heard::Developed(1)));
+    worker.open_panics_by_test(super::OpenPanic::Taking);
+    worker.send(open_of(&paths[1], Edit::default(), 2));
+    let Heard::Failed(2, message) = next() else {
+        panic!("the open fails");
+    };
+    assert_eq!(message, panicked_with("a test's open, its base swapped"));
+
+    for (path, (name, model, width, height)) in paths.iter().zip(frames) {
+        let out = dir.join(name).with_extension("jpg");
+        worker.send(Job::ExportSet {
+            set: Arc::new(crate::queue::Set::new(
+                1,
+                None,
+                greycard_render::export::Settings::default(),
+                greycard_render::export::OnExists::Increment,
+            )),
+            frames: vec![crate::queue::Frame {
+                source: path.clone(),
+                edit: Edit::default(),
+                version: None,
+                turn: 0,
+                time_shift: 0,
+                said: Default::default(),
+                read_position: false,
+                seed_blend: false,
+                ours: None,
+                ours_beside: Vec::new(),
+                out: out.clone(),
+                moved_from: None,
+            }],
+        });
+        let Heard::Exported(done) = next() else {
+            panic!("the export of {name} is answered");
+        };
+        assert!(
+            matches!(done, crate::queue::Done::Exported { .. }),
+            "{done:?}"
+        );
+        let (input, metadata) = open(&out).unwrap();
+        let Input::Picture { image, .. } = &input else {
+            panic!("a JPEG is a picture");
+        };
+        assert_eq!(
+            (image.width, image.height, metadata.model.as_str()),
+            (width, height, model),
+            "{name}"
+        );
+    }
+    worker.stop();
+    crate::testing::remove_dir_retry(&dir);
+}
+
 /// The failure of an open is remembered for the frame until it opens:
 /// its file written again and read again (the window's re-read, an
 /// open of the same file) clears it, and the frame develops.

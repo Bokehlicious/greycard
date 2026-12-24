@@ -1150,14 +1150,15 @@ struct Queue {
     settle_fails_by_test: Option<Job>,
 }
 
-/// Where a test has an open panic: in the read of its file, or once it
-/// has read it and taken in any develop asked meanwhile, before the
-/// file is the worker's.
+/// Where a test has an open panic: in the read of its file, once it
+/// has read it and taken in any develop asked meanwhile, or last of all
+/// before the file is the worker's, the frame left on the shelf.
 #[cfg(test)]
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum OpenPanic {
     Reading,
     Landing,
+    Taking,
 }
 
 /// The words a job that panicked fails with: the window's, for the

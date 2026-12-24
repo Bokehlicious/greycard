@@ -73,6 +73,7 @@ design note behind it.
 - An export no longer writes through a link found at its name: the link counts as a file greycard did not make, and **Overwrite** replaces the link itself ([§1028](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1028-a-path-in-an-opened-folder.md)).
 - A command-line export now reports a frame whose sidecar can't be read as failed, instead of exporting it undeveloped.
 - `greycard develop --on-exists overwrite` no longer writes over the file it is developing. Thanks to @Bokehlicious (PR 907, [§1031](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1031-a-develop-is-never-written-over-its-source.md))!
+- Exporting the open photo after another photo fails to open no longer writes the failed photo's EXIF.
 
 ## 0.15.0, 2026-12-22
 
