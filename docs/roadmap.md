@@ -106,6 +106,9 @@ What we mean to build, in no order within a theme.
       check compares names by case, so every fit is refused with
       "permission denied" (found reviewing §793). The check should
       compare as the file system does
+- [ ] A Fujifilm white balance shift counts in the camera match on
+      every body but those on a short list measured to bake it into
+      the raw's gains, the X-H2 first (issue 944)
 
 ### Raw development: cameras, lenses, and image quality
 
@@ -315,6 +318,9 @@ What we mean to build, in no order within a theme.
       edge, made from the picture, where they are black today (§844)
 - [ ] A phone's embedded depth read in place of the model's
       estimate, where the file carries one (issue 217)
+- [ ] A Heal's or Clone's two pins shown as soon as it is made, not
+      only once it is chosen in the list; and the source set by a
+      second click after the repair is placed (issue 233)
 
 ### Develop tools and film
 
@@ -515,7 +521,11 @@ What we mean to build, in no order within a theme.
 - [ ] A folder emptied on a local disk told from an unmounted drive:
       the mount points recorded when indexed, as a share's are (§771),
       and only those kept when empty (issue 430)
-- [ ] Camera tethering
+- [ ] Camera tethering. First a followed folder: each new frame opens
+      as it lands, with a preset if chosen, and a raw half written
+      waits; the watch works today, the follow does not. Then our own
+      PTP layer in Rust, with a transport for each system and no C
+      library; a prototype for Canon is unlanded and has met no camera
 - [ ] A root on a bare mount point dimmed in the window: its look
       has no connection to the library's recorded mount points
       (§771, issue 231)
@@ -532,6 +542,11 @@ What we mean to build, in no order within a theme.
 - [ ] Hierarchical keywords, what is left after the slash paths: a
       tree view of keywords, and a place to rename and move them
       (issue 505, §973)
+- [ ] A rating or label changed on a JPEG or TIFF written into the XMP
+      inside the file, when asked, for library tools that ignore
+      sidecars (issue 768, PR 891)
+- [ ] New folder in the right-click menu of a folder in the tree,
+      making a subfolder on disk (issue 636, PR 931)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -582,6 +597,12 @@ What we mean to build, in no order within a theme.
       §1024. First what still rests on the tag: plain Overwrite, an
       export with Metadata None (§972), and whether One frame under
       Raw + JPEG folds such an export under its raw (issue 469)
+- [ ] Several export presets checked at once in the Export menu, in
+      groups that check together, each written as its own set on the
+      selection (discussion 774, PR 908)
+- [ ] JPEG XL: exports written with jixel, and `.jxl` files opened as
+      JPEGs and TIFFs are, with jxl-rs, which matched the reference
+      where jxl-oxide drew one file badly wrong (issue 421)
 
 ### Speed and memory
 
@@ -811,6 +832,10 @@ What we mean to build, in no order within a theme.
 - [ ] `GREYCARD_TEXT_SNAP` removed, now that the text fix is confirmed
       on Windows (§773, issue 271); the fix reported to Slint, and the
       copy under `vendor/` dropped when a release carries it
+- [ ] A "Which file do I want?" table at the top of each release's
+      notes, a direct link a row, and how to tell an Apple silicon Mac
+      from an Intel one and an ARM PC from an x64 one, there and in
+      the guide (issue 480)
 
 ### The interface
 
@@ -902,6 +927,17 @@ What we mean to build, in no order within a theme.
       is, so the section is a row shorter
 - [ ] Shortcuts under the Korean input: a table from the 2-set letters
       to the keys under them (issue 720)
+- [ ] A Favorites tab: a star in a section's heading puts it in a tab
+      of the user's own, in an order of its own, remembered between
+      sessions (discussion 771, PR 776)
+- [ ] Sections switched off in Settings: a list of the Develop panel's
+      sections, each shown or hidden, so the panel stays short as more
+      are added. A hidden section's values still apply to a frame that
+      has them, and the panel says so (discussion 788, PR 856)
+- [ ] One held key stepping through a list of sliders the user picks
+      and orders in Settings, the slider's name shown over the
+      picture, beside a key a slider and chosen in place of it (issue
+      375; after PR 821)
 
 ## Waiting
 
