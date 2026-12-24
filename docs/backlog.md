@@ -1841,7 +1841,14 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       filtered out meanwhile, Compare opens afresh, steps to the next
       frame, and leaves the selection at that one frame; the zoom is
       still kept in several forms
-- [ ] An XMP owed to a frame, not written because another program held it, is forgotten at the quit
+- [ ] An XMP owed to a frame is owed only in memory: rate a photo while its XMP is held, have another program add a tag, restart, and the read takes the old rating over ours; keep what the XMP said, or an owed flag, in the `.gcd`
+- [ ] A moved photo's owed edit is never given up when its old folder is gone for good, which keeps a Lightroom develop out in the window; a deleted folder cannot be told from a drive not mounted
+- [ ] An XMP orientation that mirrors the photo is written over by our save, unlogged: leave the property when it cannot be compared, or log it
+- [ ] An XMP that is not UTF-8 is never written into, but a read of it still loses its accented letters in our title and keywords
+- [ ] A turn another program made on the open photo shows only when the photo is next opened
+- [ ] An older build that rewrites a `.gcd` while another program's turn waits drops the mark, and our next save goes over the turn
+- [ ] An aside left behind by a move, and a copy cut by a crash (a temporary name, then a rename that replaces nothing), are not tried again as a sidecar now is
+- [ ] Hand tests owed for the XMP merge and the sidecar retry, with darktable or digiKam on copies; nothing was run on Windows or macOS
 - [ ] A folder opened through a link while frames move into it shows a moved frame's old edit until reread; the edit is still written
 - [ ] A new photo imported under a name a deleted frame's sidecar still holds opens with that edit and rating when the index is off or the old photo is forgotten; a camera JPEG beside a deleted JPEG's sidecar and the import's backup copy are unchecked; a raw whose bytes changed after indexing comes back from the card with a new name
 - [ ] While another program holds a frame's XMP open, the frame's edit is not saved either: chosen, and waits on a decision before it changes
