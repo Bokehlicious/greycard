@@ -54,6 +54,7 @@ design note behind it.
 - A pipe or device where a sidecar should be is refused at once, and no longer hangs the folder.
 - A Lightroom catalog holding a text that inflates without end no longer fills the memory.
 - A Lightroom catalog whose keywords or collection sets loop back on themselves no longer hangs the import.
+- - A frame no longer disappears from the library when its disk fails to answer for it once during a scan.
 
 ### Export
 

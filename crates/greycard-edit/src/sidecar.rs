@@ -704,14 +704,25 @@ pub const SIDECAR_FOLDER: &str = ".greycard";
 
 /// Whether a look's error says the file is not there: not found, a
 /// folder on its way that is a file, or a name too long for any file
-/// to have.
+/// to have. Windows has errors of its own for a drive letter, a server,
+/// or a share that is not there, which std calls "not found" too: they
+/// say nothing of the file.
 pub fn looked_not_there(e: &std::io::Error) -> bool {
-    matches!(
-        e.kind(),
-        std::io::ErrorKind::NotFound
-            | std::io::ErrorKind::NotADirectory
-            | std::io::ErrorKind::InvalidFilename
-    )
+    not_there(e.kind(), e.raw_os_error(), cfg!(windows))
+}
+
+/// [`looked_not_there`] of an error's kind and number, on Windows or
+/// not, so a test can ask it as Windows would.
+fn not_there(kind: std::io::ErrorKind, code: Option<i32>, windows: bool) -> bool {
+    // ERROR_INVALID_DRIVE, ERROR_BAD_NETPATH, and ERROR_BAD_NET_NAME.
+    let away = windows && matches!(code, Some(15 | 53 | 67));
+    !away
+        && matches!(
+            kind,
+            std::io::ErrorKind::NotFound
+                | std::io::ErrorKind::NotADirectory
+                | std::io::ErrorKind::InvalidFilename
+        )
 }
 
 impl Sidecar {
@@ -2307,6 +2318,20 @@ mod tests {
     use super::*;
     use crate::testing::scratch;
     use crate::{Adjustment, Snapshot, geometry, preset};
+
+    /// Windows' errors for a drive or a share that went, which std calls
+    /// "not found", are not a file not there; its plain one is, and the
+    /// same numbers elsewhere are other errors.
+    #[test]
+    fn a_share_gone_is_not_a_file_not_there() {
+        use std::io::ErrorKind::NotFound;
+        for code in [15, 53, 67] {
+            assert!(!not_there(NotFound, Some(code), true), "{code}");
+        }
+        assert!(not_there(NotFound, Some(2), true));
+        assert!(not_there(NotFound, Some(2), false));
+        assert!(not_there(NotFound, None, true));
+    }
 
     /// A staged write's temporary name is hidden and never AppleDouble's
     /// `._`, a name starting with `_` included; this build's and the one
