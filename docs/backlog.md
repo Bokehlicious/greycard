@@ -90,6 +90,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A soft shoulder when Exposure is raised on a JPEG, PNG, or TIFF,
       which clips at white today (§152); an unedited file stays as it is
       (discussion 926)
+- [ ] A Fujifilm white balance shift counts in the camera match on every
+      body but those measured to bake it into the raw's gains, the X-H2
+      first; a GFX 50R leaves it out (issue 944)
 
 ### Raw development: cameras, lenses, and image quality
 
@@ -165,6 +168,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       (pixls 61420, 2026-12-10)
 - [ ] A Lightroom preset's Color noise reduction brought across, onto a
       color strength of the profiled denoise once it has one (issue 420)
+- [ ] A raw that records no as-shot white balance, such as a Canon G3's
+      CRW shot on Auto, opened at a daylight balance and not refused;
+      the Auto levels read upstream in rawler (issue 937)
 
 ### Masks, fill, and models
 
@@ -481,6 +487,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
       a stock on hover in its menu (asked 2026-12-21).
 - [ ] A film reference white balance beside As shot, so the film's own
       daylight balance sets the white (issue 255)
+- [ ] The curve's dropper put down when Curves folds or a control in
+      another section is used, as the grading wheels are (issue 938)
 
 ### Library, sidecars, culling, and search
 
@@ -738,6 +746,12 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A file's size and its pixel dimensions in the tip over a grid
       picture, and as an optional line on the thumbnail; the index holds
       the size and not the dimensions (issue 928)
+- [ ] The Loupe and Compare on Camera JPEG beside a strip that shows the
+      edit read as a lost edit: an edited frame shown with its edit
+      there too, or Developed as the default; open which (issue 933)
+- [ ] An import on All files copies videos and other files greycard
+      cannot open too, beside the frames of their day, or the choice is
+      named for what it does (issue 946)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -872,6 +886,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       offers Files or Photos (issue 834)
 - [ ] A mask marked to be left out of an export, so one frame exports
       with and without it (issue 875)
+- [ ] Month and weekday names in a {date:FMT} token, full and short, in
+      an import's folders and in names; open: the window's language or
+      English (issue 935)
 
 ### Speed and memory
 
