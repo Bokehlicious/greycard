@@ -41,6 +41,7 @@ design note behind it.
 - **Show mask** stays off once it is turned off: a slider crossing neutral, a reset, or a learned mask finishing no longer brings the red back ([§1026](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1026-show-mask-stays-off.md)).
 - A generative fill checks the graphics card's free memory before loading each model, and steps down or stops with a message where it used to crash ([§1027](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1027-the-cards-memory-asked-before-each-load.md)).
 - A Fast fill on a nearly full graphics card that reports its free memory runs on the processor where it used to crash ([§1029](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1029-lama-asks-the-card-too.md)).
+- - On the CPU, the profiled denoise's wavelets take over a quarter less time, and the non-local means 4 to 8.5% less. Thanks to @Ragua1 (PR 912, [§1035](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1035-the-denoise-loops-in-avx2.md))!
 
 ### Library
 

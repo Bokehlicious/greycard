@@ -1,4 +1,6 @@
-# The profiled denoise's loops in AVX2
+# §1035. The profiled denoise's loops in AVX2 (2026-12-23)
+
+*2026-12-23*
 
 On an x86-64 processor with AVX2, `develop::denoise`'s `tap` now runs a
 copy of itself compiled for AVX2, picked at run time as the means'
