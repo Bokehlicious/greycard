@@ -2281,6 +2281,8 @@ impl Ai {
             #[cfg(any(test, feature = "testing"))]
                 fill_by_test: _,
             #[cfg(any(test, feature = "testing"))]
+                ram_by_test: _,
+            #[cfg(any(test, feature = "testing"))]
                 f16_by_test: _,
             #[cfg(any(test, feature = "testing"))]
             free_memory_by_test,
@@ -2437,6 +2439,8 @@ impl Ai {
                 scene_runs: _,
             #[cfg(any(test, feature = "testing"))]
                 fill_by_test: _,
+            #[cfg(any(test, feature = "testing"))]
+                ram_by_test: _,
             #[cfg(any(test, feature = "testing"))]
                 f16_by_test: _,
             #[cfg(any(test, feature = "testing"))]

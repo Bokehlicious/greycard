@@ -1,4 +1,5 @@
 use super::*;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::SeqCst};
 
 /// A kept fill is served shared at the half precision it is kept at,
 /// and blended from there: the picture is the one its values rounded
@@ -170,7 +171,9 @@ fn the_engine_is_chosen_by_the_store_the_providers_and_the_window() {
             NoFill::Missing(m) => m.id,
             NoFill::NoGpu => "no GPU",
             NoFill::Failed(why) => panic!("{why}"),
-            NoFill::Card { .. } | NoFill::TooLarge { .. } => panic!("engine_for asks no card"),
+            NoFill::Memory | NoFill::Card { .. } | NoFill::TooLarge { .. } => {
+                panic!("engine_for asks for no room")
+            }
             NoFill::Later | NoFill::GivenUp => panic!("engine_for never defers"),
         })
     };
@@ -297,7 +300,7 @@ fn a_failed_fill_is_not_run_again() {
         &patch,
         window,
         (image.width, image.height),
-        "the card answered garbage".into(),
+        NoFill::Failed("the card answered garbage".into()),
     );
     assert!(!ai.could_fill_more(&retouch(&patch), &image));
     match ai.fill(&patch, &region, &image) {
@@ -329,7 +332,7 @@ fn a_failed_fill_is_not_run_again() {
         &patch,
         window,
         (image.width, image.height),
-        "refused".into(),
+        NoFill::Failed("refused".into()),
     );
     assert_eq!(ai.fills_unmade(&both, &image), 1);
     // On a picture the fill was not made from, the fill is ahead
@@ -1019,11 +1022,72 @@ fn round_the_edge() -> (Patch, Arc<Region>, WorkingImage) {
     (patch, region, image)
 }
 
+/// A fill whose window's pictures the system cannot give the memory for
+/// is refused before a model is loaded, not asked again each round, and
+/// made once it is asked for again with the room. A session already
+/// loaded is not asked for twice.
+#[test]
+fn a_fill_past_the_system_s_memory_is_refused() {
+    let (patch, region, image) = round_the_edge();
+    let (window, _) = window_for(&region, image.width, image.height);
+    assert_eq!((window.width, window.height), (2400, 1200));
+    let needs = fill_ram(window, Engine::Lama, false);
+    assert!(fill_ram(window, Engine::Lama, true) < needs);
+    let mut ai = Ai::for_test(Store::at("no-store"), vec![Provider::Cpu]);
+    ai.fill_by_test = Some(0.5);
+    let free = Arc::new(AtomicU64::new(needs - 1));
+    ai.ram_by_test = Some(free.clone());
+    let refused = ai.fill(&patch, &region, &image);
+    assert!(matches!(refused, Err(NoFill::Memory)));
+    free.store(needs, SeqCst);
+    assert!(ai.failed_before(&patch, &region, &image).is_some());
+    let kept = ai.fill_or_run(
+        &patch,
+        &region,
+        &image,
+        |_| panic!("asked again"),
+        &mut |_, _| {},
+    );
+    assert!(matches!(kept, Err(NoFill::Memory)));
+    ai.try_fill_again(patch.id);
+    ai.fill(&patch, &region, &image)
+        .expect("made with the room");
+}
+
+/// A fill the system is short of has the shelf let go of what is
+/// missing first, and is made where that is enough.
+#[test]
+fn the_shelf_goes_before_a_fill_is_refused() {
+    let (patch, region, image) = round_the_edge();
+    let (window, _) = window_for(&region, image.width, image.height);
+    let needs = fill_ram(window, Engine::Lama, false);
+    let asked = Arc::new(AtomicU64::new(0));
+    for (on_shelf, made) in [(1000, true), (999, false)] {
+        let mut ai = Ai::for_test(Store::at("no-store"), vec![Provider::Cpu]);
+        ai.fill_by_test = Some(0.5);
+        let free = Arc::new(AtomicU64::new(needs - 1000));
+        ai.ram_by_test = Some(free.clone());
+        let asked_of = asked.clone();
+        ai.set_shelf_let_go(Some(Box::new(move |bytes| {
+            asked_of.store(bytes, SeqCst);
+            free.fetch_add(on_shelf, SeqCst);
+            (1, on_shelf)
+        })));
+        // Left for the round after, it asks nothing of the shelf, which
+        // is lent for that round.
+        asked.store(0, SeqCst);
+        let later = ai.fill_or_run(&patch, &region, &image, |_| false, &mut |_, _| {});
+        assert!(matches!(later, Err(NoFill::Later)));
+        assert_eq!(asked.load(SeqCst), 0);
+        assert_eq!(ai.fill(&patch, &region, &image).is_ok(), made);
+        assert_eq!(asked.load(SeqCst), 1000);
+    }
+}
+
 /// A fill whose patch goes from the edit in its making ends at the next
 /// tile, keeps nothing, and is no failure: asked for again, it is made.
 #[test]
 fn a_fill_given_up_part_way_keeps_nothing() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     let (patch, region, image) = round_the_edge();
     greycard_ai::fill::load_by_test();
     let dir = crate::testing::scratch_dir("fill-given-up");
@@ -1031,14 +1095,12 @@ fn a_fill_given_up_part_way_keeps_nothing() {
     // Wanted at the start and for two tiles, and not after.
     let asked = Arc::new(AtomicUsize::new(0));
     let asks = asked.clone();
-    ai.set_fill_wanted(Some(Arc::new(move |_| {
-        asks.fetch_add(1, Ordering::SeqCst) < 3
-    })));
+    ai.set_fill_wanted(Some(Arc::new(move |_| asks.fetch_add(1, SeqCst) < 3)));
     assert!(matches!(
         ai.fill(&patch, &region, &image),
         Err(NoFill::GivenUp)
     ));
-    assert_eq!(asked.load(Ordering::SeqCst), 4);
+    assert_eq!(asked.load(SeqCst), 4);
     assert!(!ai.fill_kept(&patch, &region, &image));
     assert!(ai.failed_before(&patch, &region, &image).is_none());
     ai.set_fill_wanted(None);

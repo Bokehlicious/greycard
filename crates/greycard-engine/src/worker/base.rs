@@ -575,6 +575,11 @@ impl WorkerModels<'_> {
                     }
                     self.fills.failed.push((patch.name(), why));
                 }
+                Some(NoFill::Memory) => {
+                    self.fills
+                        .failed
+                        .push((patch.name(), NoFill::MEMORY.into()));
+                }
                 Some(NoFill::Later | NoFill::GivenUp) | None => {}
             }
         }
@@ -780,18 +785,23 @@ impl crate::walk::Models for WorkerModels<'_> {
             .give_back_for_film(&mut self.others, machine, (pixels, self.open_beside), need);
     }
 
-    // Only for a fill still to come: one failed or refused is said so,
-    // and the patch is left as it was.
+    // Only for a fill still to come, or LaMa's from before the remove
+    // took its window where the remove's is refused for what may pass,
+    // in the window alone: any other failed or refused is said so, and
+    // the patch is left as it was.
     fn stand_in(
         &mut self,
         patch: &Patch,
         region: &Region,
         picture: &WorkingImage,
     ) -> Option<crate::ai::FillValues> {
-        if !self.fills.pending.contains(&patch.id) {
-            return None;
+        if self.fills.pending.contains(&patch.id) {
+            return self.ai.stand_in(patch, region, picture).map(Into::into);
         }
-        self.ai.stand_in(patch, region, picture).map(Into::into)
+        if !self.patient && self.ai.refused_for_now(patch) {
+            return self.ai.earlier_fill(patch, region, picture).map(Into::into);
+        }
+        None
     }
 
     fn fill(
@@ -855,6 +865,8 @@ impl crate::walk::Models for WorkerModels<'_> {
         let short = matches!(fill, Err(NoFill::Failed(_)))
             .then(|| self.ai.take_short())
             .flatten();
+        // One refused for the system's memory ran nothing either.
+        kept |= matches!(fill, Err(NoFill::Memory));
         if !kept
             && short.is_none()
             && let Some(b) = self.budget.as_mut()
@@ -942,6 +954,17 @@ impl crate::walk::Models for WorkerModels<'_> {
                     self.fills.never.push(patch.name());
                 }
                 self.fills.failed.push((patch.name(), why));
+                None
+            }
+            // The system short of its memory, an export of it fails
+            // rather than write the picture without it.
+            Err(NoFill::Memory) => {
+                if self.patient {
+                    self.short = Some(format!("fill {}: {}", patch.name(), NoFill::MEMORY));
+                }
+                self.fills
+                    .failed
+                    .push((patch.name(), NoFill::MEMORY.into()));
                 None
             }
             Err(NoFill::Later) => {

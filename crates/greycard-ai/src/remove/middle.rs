@@ -855,6 +855,40 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_box_past_a_tile_is_evened_as_one_is() {
+        // A line longer than a tile, so its box is cut at the size the
+        // editor cuts at.
+        let (w, h) = (TILE + 300, 120);
+        let sky = |i: usize| {
+            let (x, y) = ((i % w) as f32, (i / w) as f32);
+            to_srgb(0.3 + 0.1 * y / h as f32 + 0.05 * x / w as f32)
+        };
+        let truth = Rgbf::new(w, h, (0..w * h * 3).map(|i| sky(i / 3)).collect());
+        let hole: Vec<f32> = (0..w * h)
+            .map(|i| {
+                let (x, y) = (i % w, i / w);
+                f32::from(u8::from((52..68).contains(&y) && (20..w - 20).contains(&x)))
+            })
+            .collect();
+        let mut fill = truth.clone();
+        for (i, v) in fill.data.iter_mut().enumerate() {
+            if hole[i / 3] > 0.0 {
+                *v *= 1.01 + 0.01 * (i / 3 % w) as f32 / w as f32;
+            }
+        }
+        let (whole, one) = evened_in(&truth, &hole, &fill, w);
+        let (tiled, many) = evened(&truth, &hole, &fill);
+        assert!(one.is_some() && many.is_some(), "{one:?} {many:?}");
+        let off = whole
+            .data
+            .iter()
+            .zip(&tiled.data)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        assert!(off < 1e-6, "off by {off}");
+    }
+
     /// The mean of `a` over `b` in linear light, per channel, over the
     /// pixels where `keep` says.
     fn ratio(a: &Rgbf, b: &Rgbf, keep: impl Fn(usize) -> bool) -> [f64; 3] {

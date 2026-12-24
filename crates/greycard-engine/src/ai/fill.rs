@@ -14,6 +14,9 @@ pub enum NoFill {
     NoGpu,
     /// It could not run.
     Failed(String),
+    /// Its pictures would not fit in what the system could give
+    /// ([`fill_ram`]). Passing: an export asks again.
+    Memory,
     /// A removal on a card whose whole memory is under the remove's
     /// need ([`FillNotHere::Card`]): the need and the card, bytes.
     Card { need: u64, have: u64 },
@@ -29,6 +32,37 @@ pub enum NoFill {
     /// Given up before it was made, its patch gone from the edit since
     /// ([`Ai::set_fill_wanted`]). Not a failure, and nothing is kept.
     GivenUp,
+}
+
+/// The system's memory a fill's own pictures take, bytes a pixel of its
+/// window at their most: the window encoded and its answer, the tiles
+/// blended or the level's reads, the region's values, and the grain put
+/// back. Measured, with the two below, on windows of 0.4 to 54
+/// megapixels, and rounded up.
+const WINDOW_BYTES: u64 = 100;
+
+/// What the evening of LaMa's fill takes besides
+/// ([`greycard_ai::remove::evened`]), bytes a pixel of the one tile it
+/// works on at a time, and that tile's pixels.
+const EVENED_BYTES: u64 = 200;
+const EVENED_PIXELS: u64 = 2128 * 2128;
+
+/// What LaMa's session takes on the CPU, loaded and run, bytes.
+const LAMA_BYTES: u64 = 1_100_000_000;
+
+/// The bytes of the system's memory a fill by `engine` in `window` asks
+/// for: its own pictures, and LaMa's session as on the CPU unless it is
+/// `loaded`. The remove's has its own room ([`Ai::fit_removal`]).
+pub(crate) fn fill_ram(window: Window, engine: Engine, loaded: bool) -> u64 {
+    let pixels = window.width as u64 * window.height as u64;
+    let pictures = pixels * WINDOW_BYTES;
+    match engine {
+        Engine::Remove => pictures,
+        Engine::Lama => {
+            let session = if loaded { 0 } else { LAMA_BYTES };
+            pictures + pixels.min(EVENED_PIXELS) * EVENED_BYTES + session
+        }
+    }
 }
 
 /// Asked in the making of a fill whether its patch is still in the
@@ -64,6 +98,12 @@ pub enum FillValues {
     Reduced(Vec<f32>),
 }
 
+impl NoFill {
+    /// Why, for the log and a report, of a refusal for the system's
+    /// memory.
+    pub(crate) const MEMORY: &str = "not enough memory for a fill this large";
+}
+
 impl From<FillData> for FillValues {
     fn from(data: FillData) -> Self {
         Self::Kept(data)
@@ -88,7 +128,7 @@ impl greycard_core::develop::retouch::Replacement for FillValues {
 
 /// A fill that failed: the patch and window it was asked for, what the
 /// crop hid of the window ([`crate::shown::fingerprint`]), and why.
-pub(super) type FillFailed = (Patch, Window, Option<u64>, String);
+pub(super) type FillFailed = (Patch, Window, Option<u64>, NoFill);
 
 /// Which model makes a Fill.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -445,12 +485,7 @@ fn regrains(engine: Engine, scale: f32) -> bool {
 /// region covers, at the picture's own pixels
 /// ([`greycard_ai::fill::window`]).
 pub(crate) fn window_for(region: &Region, width: usize, height: usize) -> (Window, f32) {
-    let hole: Vec<f32> = region
-        .cover
-        .iter()
-        .map(|&c| if c > 0.0 { 1.0 } else { 0.0 })
-        .collect();
-    let depth = greycard_ai::fill::depth(&hole, region.width, region.height);
+    let depth = greycard_ai::fill::depth(&region.cover, region.width, region.height);
     let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0, 0);
     for y in 0..region.height {
         for x in 0..region.width {
@@ -633,7 +668,7 @@ impl Ai {
     ) -> Option<NoFill> {
         let (window, _) = self.window_of(patch, region, image);
         if let Some(why) = self.failed_before(patch, region, image) {
-            return Some(NoFill::Failed(why));
+            return Some(why);
         }
         if let Some((need, have)) = self.never_on_card(patch, window) {
             return Some(NoFill::Card { need, have });
@@ -686,20 +721,72 @@ impl Ai {
         why
     }
 
-    /// Why the patch's fill failed when its model last ran on it as it
-    /// is now, if it did.
+    /// Why the patch's fill failed when it was last asked for as it is
+    /// now, if it did. A refusal for the system's memory does not stand
+    /// for an export, patient, which asks the system again.
     pub(crate) fn failed_before(
         &mut self,
         patch: &Patch,
         region: &Region,
         image: &WorkingImage,
-    ) -> Option<String> {
+    ) -> Option<NoFill> {
         let (window, _) = self.window_of(patch, region, image);
         let hidden = self.hidden_key(window, (image.width, image.height));
         self.failed
             .get(&(patch.id, patch.seed))
             .filter(|(p, w, k, _)| same_fill(p, patch) && *w == window && *k == hidden)
             .map(|(_, _, _, why)| why.clone())
+            .filter(|why| self.patience.is_none() || !matches!(why, NoFill::Memory))
+    }
+
+    /// What the system could give now without swapping, none where it
+    /// does not say ([`greycard_ai::ram::measured_available`]), or a
+    /// test's figure; a test build reads no system's.
+    fn ram_available(&self) -> Option<u64> {
+        #[cfg(any(test, feature = "testing"))]
+        {
+            use std::sync::atomic::Ordering::SeqCst;
+            self.ram_by_test
+                .as_ref()
+                .map(|by_test| by_test.load(SeqCst))
+        }
+        #[cfg(not(any(test, feature = "testing")))]
+        greycard_ai::ram::measured_available()
+    }
+
+    /// Whether the system can give the pictures of `patch`'s fill by
+    /// `engine` in `window` their memory. Short, the shelf's oldest bases
+    /// go first where it is lent ([`Ai::set_shelf_let_go`]), and the
+    /// system is asked again. Past what it can give, the system ends the
+    /// editor, and does again at each open of the frame, whose edit has
+    /// the fill.
+    fn ram_holds(&mut self, patch: &Patch, window: Window, engine: Engine) -> bool {
+        let needs = fill_ram(window, engine, self.fill.is_some());
+        let short = |ai: &Self| ai.ram_available().filter(|have| *have < needs);
+        let Some(have) = short(self) else {
+            return true;
+        };
+        if let Some(let_go) = self.shelf_let_go.as_mut() {
+            let (went, bytes) = let_go(needs - have);
+            tracing::info!(
+                "fill {}: {} GiB of memory short: {went} of the shelf's bases let go, {} GiB",
+                patch.name(),
+                gib_said(needs - have),
+                gib_said(bytes)
+            );
+        }
+        let Some(have) = short(self) else {
+            return true;
+        };
+        tracing::info!(
+            "fill {}: not made: a window of {}x{} takes {} GiB of memory, and the system can give {}",
+            patch.name(),
+            window.width,
+            window.height,
+            gib_said(needs),
+            gib_said(have)
+        );
+        false
     }
 
     /// The patch's fill, as it is now, failed with `why` in `window`
@@ -710,14 +797,14 @@ impl Ai {
         patch: &Patch,
         window: Window,
         size: (usize, usize),
-        why: String,
+        why: NoFill,
     ) -> NoFill {
         let hidden = self.hidden_key(window, size);
         self.failed.insert(
             (patch.id, patch.seed),
             (patch.clone(), window, hidden, why.clone()),
         );
-        NoFill::Failed(why)
+        why
     }
 
     /// Whether the patch's fill is made already and kept, so asking
@@ -826,6 +913,31 @@ impl Ai {
             self.superseded(patch, window, &print)
                 .map(|(.., data)| Arc::clone(data))
         })
+    }
+
+    /// Whether the patch's fill was refused for what may pass, and not
+    /// asked for again yet ([`NoFill::Memory`]).
+    pub(crate) fn refused_for_now(&self, patch: &Patch) -> bool {
+        self.failed
+            .get(&(patch.id, patch.seed))
+            .is_some_and(|(p, .., why)| same_fill(p, patch) && matches!(why, NoFill::Memory))
+    }
+
+    /// LaMa's fill of the patch, kept from before the remove took its
+    /// window ([`Ai::superseded`]), where the remove's is refused; made
+    /// under this crop, as another showed it what this one hides.
+    pub(crate) fn earlier_fill(
+        &mut self,
+        patch: &Patch,
+        region: &Region,
+        image: &WorkingImage,
+    ) -> Option<FillData> {
+        let (window, _) = self.window_of(patch, region, image);
+        let print = window_print(image, region, window);
+        let hidden = self.hidden_key(window, (image.width, image.height));
+        self.superseded(patch, window, &print)
+            .filter(|(_, _, k, ..)| *k == hidden)
+            .map(|(.., data)| Arc::clone(data))
     }
 
     /// The engine the patch's fill is made by here, or why it is left
@@ -1078,7 +1190,7 @@ impl Ai {
             return Ok((data, engine));
         }
         if let Some(why) = self.failed_before(patch, region, image) {
-            return Err(NoFill::Failed(why));
+            return Err(why);
         }
         // A card under the remove's need never holds it, as the panel
         // greys it: refused at once, before its model is asked for (it is
@@ -1148,6 +1260,15 @@ impl Ai {
                 window.height
             );
             return Err(NoFill::Later);
+        }
+        // Sure to start, the system's memory is asked for before anything
+        // is made, and the refusal kept as a failure is, so it is asked
+        // again from the patch's row. An export's is its own alone.
+        if !self.ram_holds(patch, window, engine) {
+            if self.patience.is_some() {
+                return Err(NoFill::Memory);
+            }
+            return Err(self.remember_failure(patch, window, size, NoFill::Memory));
         }
         // Sure to start, the card is asked: given back on a short, and
         // waited on as an export's [`Patience`] says ([`Ai::room`]). What
@@ -1333,7 +1454,12 @@ impl Ai {
                     Err(greycard_ai::runtime::Error::Stopped) => return given_up(),
                     Err(e) => {
                         tracing::debug!("fill: {e}");
-                        return Err(self.remember_failure(patch, window, size, e.to_string()));
+                        return Err(self.remember_failure(
+                            patch,
+                            window,
+                            size,
+                            NoFill::Failed(e.to_string()),
+                        ));
                     }
                 };
                 let fill = self.fill.as_ref().expect("LaMa, loaded above");
@@ -1416,7 +1542,12 @@ impl Ai {
                         tracing::info!("fill {}: the remove failed ({e}); LaMa's", patch.name());
                         return self.lama_instead(patch, region, image, window, told);
                     }
-                    return Err(self.remember_failure(patch, window, size, e.to_string()));
+                    return Err(self.remember_failure(
+                        patch,
+                        window,
+                        size,
+                        NoFill::Failed(e.to_string()),
+                    ));
                 }
                 let said = self.shorts_said();
                 let made = self.run_removal(patch, window, (side, last), (&input, &hole), told);
@@ -1456,7 +1587,12 @@ impl Ai {
                         if short {
                             return Err(NoFill::Failed(e.to_string()));
                         }
-                        return Err(self.remember_failure(patch, window, size, e.to_string()));
+                        return Err(self.remember_failure(
+                            patch,
+                            window,
+                            size,
+                            NoFill::Failed(e.to_string()),
+                        ));
                     }
                 };
                 let remove = self.remove.as_ref().expect("the remove, loaded above");

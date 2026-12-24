@@ -7068,7 +7068,12 @@ fn a_fill_that_did_not_run_says_so_on_every_develop() {
     let patch = edit.retouch.patches[0].clone();
     let region = patch.region(256, 256).expect("a region");
     let (window, _) = ai.window_of(&patch, &region, &image);
-    ai.remember_failure(&patch, window, (256, 256), "bad input".into());
+    ai.remember_failure(
+        &patch,
+        window,
+        (256, 256),
+        crate::ai::NoFill::Failed("bad input".into()),
+    );
     let failed = develop(&edit, &mut ai);
     assert_eq!(
         failed.failed,
@@ -7102,7 +7107,12 @@ fn a_fills_try_again_of_a_frame_left_is_let_go() {
     let region = patch.region(256, 256).expect("a region");
     let mut ai = Ai::for_test(greycard_ai::Store::at("no-store"), Vec::new());
     let (window, _) = ai.window_of(&patch, &region, &image);
-    ai.remember_failure(&patch, window, (256, 256), "bad input".into());
+    ai.remember_failure(
+        &patch,
+        window,
+        (256, 256),
+        crate::ai::NoFill::Failed("bad input".into()),
+    );
     let (a, b) = (std::path::Path::new("a.CR3"), std::path::Path::new("b.CR3"));
     super::engine::fill_again(&mut ai, 1, Some(a), Some(b));
     assert!(
@@ -7110,7 +7120,10 @@ fn a_fills_try_again_of_a_frame_left_is_let_go() {
         "another frame's failure kept"
     );
     super::engine::fill_again(&mut ai, 1, Some(b), Some(b));
-    assert_eq!(ai.failed_before(&patch, &region, &image), None, "let go");
+    assert!(
+        ai.failed_before(&patch, &region, &image).is_none(),
+        "let go"
+    );
 }
 
 /// A removal remade for a crop on a card that refuses it each round:
@@ -7910,6 +7923,48 @@ fn an_export_fails_its_item_on_a_card_short_of_a_fill() {
     .expect("written");
 }
 
+/// An export whose fill the system has not the memory for fails its
+/// item rather than write the picture without it, and asks the system
+/// again though the window was refused the same fill before.
+#[test]
+fn an_export_fails_its_item_on_a_system_short_of_a_fill() {
+    use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
+    let (input, edit, _) = three_fills();
+    let mut ai = Ai::for_test(greycard_ai::Store::at("no-store"), Vec::new());
+    ai.fill_by_test = Some(0.9);
+    let free = Arc::new(AtomicU64::new(1 << 20));
+    ai.ram_by_test = Some(free.clone());
+    let deliver: Deliver = Arc::new(|_| {});
+    let settings = greycard_render::export::Settings::default();
+    // The window's develop, its fills refused and kept as such.
+    let patch = &edit.retouch.patches[0];
+    let base = WorkingImage::new(256, 256);
+    let region = patch.region(256, 256).expect("a region");
+    let refused = ai.fill(patch, &region, &base);
+    assert!(matches!(refused, Err(crate::ai::NoFill::Memory)));
+    assert!(ai.failed_before(patch, &region, &base).is_some());
+
+    ai.set_patience(Some(crate::ai::Patience::of(1)));
+    assert!(ai.failed_before(patch, &region, &base).is_none());
+    let export = |ai: &mut Ai| {
+        super::export::walk_export(
+            input.clone(),
+            &edit,
+            0,
+            &mut WorkerModels::new(ai, None, &deliver, 0),
+            None,
+            &mut None,
+            &settings,
+        )
+    };
+    assert_eq!(
+        export(&mut ai).err().as_deref(),
+        Some("fill Fill 1: not enough memory for a fill this large; not written")
+    );
+    free.store(1 << 40, SeqCst);
+    export(&mut ai).expect("written");
+}
+
 /// A fill in hand is given up as the editor leaves, whatever develop
 /// waits.
 #[test]
@@ -7919,6 +7974,67 @@ fn a_fill_is_not_wanted_once_the_editor_leaves() {
     assert!(super::engine::still_wanted(&queue, patch));
     queue.lock().unwrap().stopping = true;
     assert!(!super::engine::still_wanted(&queue, patch));
+}
+
+/// A removal the system is short of the memory for shows LaMa's fill of
+/// it from before the remove took its window, in the window alone and
+/// under the crop it was made under. An export of it is refused, and the
+/// refusal not kept as the window's.
+#[test]
+fn a_removal_refused_for_memory_shows_lamas_from_before() {
+    use crate::walk::Models;
+    use greycard_ai::Provider;
+    let dir = crate::testing::scratch_dir("fill-refused-older");
+    let patch = greycard_edit::retouch::Patch {
+        id: 1,
+        method: greycard_edit::retouch::Method::Fill,
+        points: vec![[0.03, 0.1], [0.97, 0.1]],
+        radius: 0.05,
+        remove: true,
+        ..Default::default()
+    };
+    let image = WorkingImage::new(5200, 1200);
+    let region = patch.region(image.width, image.height).unwrap();
+    let mut ai = Ai::for_test_on_disk(greycard_ai::Store::at(dir.join("models")));
+    let file = PathBuf::from("open.CR3");
+    ai.forget(Some(file.clone()));
+    // Made with no WebGPU, so by LaMa.
+    ai.set_providers_by_test(vec![Provider::Cpu]);
+    ai.fill_by_test = Some(0.3);
+    let (older, engine) = ai.fill(&patch, &region, &image).expect("LaMa's");
+    assert_eq!(engine, crate::ai::Engine::Lama);
+    ai.forget(Some(file));
+    ai.set_providers_by_test(vec![Provider::WebGpu, Provider::Cpu]);
+    ai.unet_held_by_test = Some(false);
+    ai.fill_by_test = Some(0.5);
+    ai.ram_by_test = Some(Arc::new(std::sync::atomic::AtomicU64::new(1)));
+    let deliver: Deliver = Arc::new(|_| {});
+    let shown = |fill: Option<crate::ai::FillValues>| matches!(fill, Some(crate::ai::FillValues::Kept(data)) if data == older);
+    ai.set_patience(Some(crate::ai::Patience::of(1)));
+    {
+        let mut models = WorkerModels::new(&mut ai, None, &deliver, 0);
+        models.patient = true;
+        assert!(models.fill(&patch, &region, &image).is_none());
+        assert!(models.short.is_some(), "the export fails");
+        assert!(models.stand_in(&patch, &region, &image).is_none());
+    }
+    ai.set_patience(None);
+    assert!(!ai.refused_for_now(&patch), "the export's own");
+    let mut models = WorkerModels::new(&mut ai, None, &deliver, 0);
+    assert!(models.fill(&patch, &region, &image).is_none());
+    assert_eq!(models.fills.failed.len(), 1, "still said");
+    assert!(shown(models.stand_in(&patch, &region, &image)));
+    let cropped = greycard_edit::Geometry {
+        crop: Some(greycard_edit::geometry::Crop::of([0.0, 0.0, 0.8, 1.0])),
+        ..Default::default()
+    };
+    let crop = crate::shown::Shown::of(&cropped, 5200.0, 1200.0, None).expect("a crop");
+    models.shown(Some(&crop));
+    assert!(models.fill(&patch, &region, &image).is_none());
+    assert!(
+        models.stand_in(&patch, &region, &image).is_none(),
+        "made under another crop"
+    );
 }
 
 /// A set met short is remembered by the set itself: not by another

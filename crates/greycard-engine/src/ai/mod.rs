@@ -338,6 +338,10 @@ pub struct Ai {
     /// fails as a model that will not load fails, not remembered.
     #[cfg(any(test, feature = "testing"))]
     pub fill_by_test: Option<f32>,
+    /// What the system says it could give, for a test of a fill too
+    /// large for it ([`fill_ram`]).
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) ram_by_test: Option<Arc<std::sync::atomic::AtomicU64>>,
     /// Whether the adapter's shaders take 16-bit floats, as a test has
     /// it, in place of the adapter's answer; `None` asks the adapter.
     #[cfg(any(test, feature = "testing"))]
@@ -600,6 +604,8 @@ impl Ai {
             scene_runs: 0,
             #[cfg(any(test, feature = "testing"))]
             fill_by_test: None,
+            #[cfg(any(test, feature = "testing"))]
+            ram_by_test: None,
             #[cfg(any(test, feature = "testing"))]
             f16_by_test: None,
             #[cfg(any(test, feature = "testing"))]

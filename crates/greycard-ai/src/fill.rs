@@ -102,13 +102,15 @@ fn span(start: usize, len: usize, margin: usize, frame: usize) -> (usize, usize)
 /// edge counts as neither, so a hole at the frame's edge is as deep as
 /// its distance from the known side.
 pub fn depth(hole: &[f32], width: usize, height: usize) -> f32 {
-    // Steps of 3 straight and 4 diagonal, a third of a pixel each.
-    const FAR: u32 = u32::MAX / 2;
-    let mut d: Vec<u32> = hole
+    // Steps of 3 straight and 4 diagonal, a third of a pixel each, in 16
+    // bits, as a panorama's hole has hundreds of megapixels: a hole
+    // deeper than 21,000 pixels reads as one with no known pixel.
+    const FAR: u16 = u16::MAX;
+    let mut d: Vec<u16> = hole
         .iter()
         .map(|&h| if h > 0.0 { FAR } else { 0 })
         .collect();
-    let at = |d: &[u32], x: isize, y: isize| -> u32 {
+    let at = |d: &[u16], x: isize, y: isize| -> u16 {
         if x < 0 || y < 0 || x >= width as isize || y >= height as isize {
             FAR
         } else {
@@ -121,10 +123,9 @@ pub fn depth(hole: &[f32], width: usize, height: usize) -> f32 {
             if d[i] == 0 {
                 continue;
             }
-            let best = (at(&d, x - 1, y) + 3)
-                .min(at(&d, x, y - 1) + 3)
-                .min(at(&d, x - 1, y - 1) + 4)
-                .min(at(&d, x + 1, y - 1) + 4);
+            let straight = at(&d, x - 1, y).min(at(&d, x, y - 1));
+            let across = at(&d, x - 1, y - 1).min(at(&d, x + 1, y - 1));
+            let best = straight.saturating_add(3).min(across.saturating_add(4));
             d[i] = d[i].min(best);
         }
     }
@@ -134,18 +135,17 @@ pub fn depth(hole: &[f32], width: usize, height: usize) -> f32 {
             if d[i] == 0 {
                 continue;
             }
-            let best = (at(&d, x + 1, y) + 3)
-                .min(at(&d, x, y + 1) + 3)
-                .min(at(&d, x + 1, y + 1) + 4)
-                .min(at(&d, x - 1, y + 1) + 4);
+            let straight = at(&d, x + 1, y).min(at(&d, x, y + 1));
+            let across = at(&d, x + 1, y + 1).min(at(&d, x - 1, y + 1));
+            let best = straight.saturating_add(3).min(across.saturating_add(4));
             d[i] = d[i].min(best);
         }
     }
     // No known pixel at all: as deep as the window is long.
-    if d.iter().any(|&v| v >= FAR) {
+    if d.contains(&FAR) {
         return width.max(height) as f32;
     }
-    d.iter().copied().max().unwrap_or(0) as f32 / 3.0
+    f32::from(d.iter().copied().max().unwrap_or(0)) / 3.0
 }
 
 /// The scale a hole `depth` deep is filled at: the picture's own

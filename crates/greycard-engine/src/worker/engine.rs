@@ -1246,6 +1246,9 @@ pub(super) fn run(
             // Taken before the walk reads anything it names: a file
             // that changes after is then a fingerprint that differs.
             let print = crate::fingerprint::of(&set, &frame, lens_name.as_deref());
+            // The shelf lent to the frame's fills, which may need the
+            // memory of its bases.
+            let lent = Arc::new(Mutex::new(shelf.take()));
             let mut work = || {
                 // The name the policy chose, which the status line says:
                 // the one written, not the one asked for; taken once a
@@ -1285,6 +1288,7 @@ pub(super) fn run(
                         ai.free_memory_by_test = free_by_test_at;
                     }
                     ai.set_card_release(release);
+                    ai.set_shelf_let_go(Some(unified::shelf_let_go(&lent, opened_path.clone())));
                     // A step-down an earlier job met is not this try's.
                     ai.take_stepped_down();
                     if let Some(o) = set_ai.as_mut() {
@@ -1357,6 +1361,10 @@ pub(super) fn run(
                             other.set_cpu_fallback(fall);
                             other.set_fill_fallback(fall);
                             other.set_card_release(gpu.as_ref().map(card_release));
+                            other.set_shelf_let_go(Some(unified::shelf_let_go(
+                                &lent,
+                                opened_path.clone(),
+                            )));
                             ai.lend_parts(other);
                             let written = export_other(
                                 &frame,
@@ -1400,8 +1408,10 @@ pub(super) fn run(
                         }
                     }));
                     ai.set_card_release(None);
+                    ai.set_shelf_let_go(None);
                     if let Some(o) = set_ai.as_mut() {
                         o.set_card_release(None);
+                        o.set_shelf_let_go(None);
                     }
                     let short = ai.short_failed() || set_ai.as_ref().is_some_and(Ai::short_failed);
                     if !tried_again
@@ -1455,6 +1465,7 @@ pub(super) fn run(
             } else {
                 work()
             };
+            shelf = unified::take_lent(&lent);
             // The frame's depth map, made for its lens blur: the
             // thumbnails the reduced develop made without it are made
             // again with it.
@@ -3070,7 +3081,7 @@ struct Newer<'a>(&'a Mutex<Queue>);
 /// Whether `patch`'s fill, being made, is still in the edit the window
 /// last asked for: no develop waits, or the one that does has it too.
 /// An open of another frame leaves the fill to finish, which is kept for
-/// the frame's return.
+/// the frame's return. None is once the editor is leaving.
 pub(super) fn still_wanted(queue: &Mutex<Queue>, patch: &greycard_edit::retouch::Patch) -> bool {
     let q = queue.lock().expect("worker queue");
     if q.stopping {
