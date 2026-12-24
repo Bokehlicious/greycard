@@ -15,7 +15,9 @@ are in `docs/backlog.md`: an item moves here when we say yes to it.
 - [ ] The fixes picked from master onto the release line, built and
       tested there as one: the Fill's memory (§1041), the card's room
       asked before a learned model, the Qualcomm drag (issue 739), the
-      locked library's wait (PR 925), and Rust 1.101's lints
+      locked library's wait (PR 925), the menu on a keyboard layout
+      without a shortcut's key (issue 930, PR 936), and Rust 1.101's
+      lints
 - [ ] The Mac and Windows checks of `docs/release-checks.md`
 
 0.16.0

@@ -1104,6 +1104,10 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] The menu bar shows a shortcut on a single key without taking the
       key from the window, and one the user gave to an entry that has
       none wired, such as Grid or Side by side (§993, discussion 902)
+- [ ] An open choice list shows a scroll bar when it holds more than it
+      shows, and so does a menu taller than the window: Aspect shows
+      ten entries and Custom is the eleventh, with nothing to say it
+      is there; Scroll bars: Stay reaches neither (issue 934)
 
 ## Leftovers
 
@@ -2093,6 +2097,10 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] Once a damaged list of the library's folders is replaced by a
       saved one with only some folders put back, a prune protects only
       those
+- [ ] The guide says an edited frame shows its edit in the Loupe
+      (culling.md, Culling mode; library.md, Thumbnails show the
+      edit) without saying Picture is on Camera JPEG by default; the
+      reporter was told it would be corrected (issue 933)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -2635,6 +2643,9 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] Hand test owed on Windows: the window moved between a 200% and a
       100% monitor (Win+Shift+Arrow, maximized and not) keeps its size
       and its maximize; §1030 landed untried there (issue 839)
+- [ ] `ci.yml`'s comment above FILTERSET says none() skips the build
+      and the tests and clippy still runs, which is not so on the Mac
+      (found reading issue 956)
 
 ### The interface
 
