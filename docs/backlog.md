@@ -914,6 +914,43 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] FlashRaw's decode timed against rawler's on our sample raws, for
       speed, memory, and the same pixels; rawler stays for the rest
       (issue 927)
+- [ ] A lens, profiled noise, defringe, or demosaic move remakes the
+      base from the raw samples: a kept point before the lens would
+      about halve a lens move, 0.38 s at 24 MP (audit, 2026-12-22)
+- [ ] Each GPU stage before the base uploads its input and reads its
+      result back, 53 ms a trip at 24 MP and 129 at 45: kept on the
+      card between stages, about 0.1 s of a 0.35 s base (audit,
+      2026-12-22)
+- [ ] Film falls to the CPU when a kept learned model holds the card:
+      16 s against 1 s at 102 MP, for 0.1 GiB short; let go of the
+      model's session for it (audit, 2026-12-22)
+- [ ] GPU pipelines are built on the worker at a control's first use,
+      so the first develop is 0.96 s against 0.34 with a new driver
+      cache, likely far more on DX12: build the common sets ahead on a
+      thread after the first picture (audit, 2026-12-22)
+- [ ] A film move takes the picture down, up, down, and up again, 0.08
+      of 0.27 s at 24 MP (audit, 2026-12-22)
+- [ ] A thumbnail decodes the camera's full-size JPEG, 57 to 78 ms of
+      71 a file: a decode at a quarter or an eighth would make them two
+      to three times as fast (audit, 2026-12-22)
+- [ ] With Sharpen off the viewport's half floats are made on the CPU,
+      26 ms against 14 with it on at 24 MP (audit, 2026-12-22)
+- [ ] A mask's Clarity is made on the CPU the first time on a frame,
+      0.15 s at 24 MP, then 12 to 58 ms (audit, 2026-12-22)
+- [ ] A second lens correction is a second trip to the card, 0.1 s a
+      move at 45 MP (audit, 2026-12-22)
+- [ ] The export's finish costs more on pictures with strong colors,
+      likely the gamut roll's powf and log2f; the highlight inpaint
+      copies the whole mosaic when nothing is clipped; the lens lookup
+      runs twice a develop; Clarity with Dehaze on remakes the dehaze
+      (audit, 2026-12-22)
+- [ ] The test process crashes at exit after a learned model has run on
+      the GPU, 8 of 8 runs; not tried in the app or the command line
+      (audit, 2026-12-22)
+- [ ] Our pinned rawler decodes a Panasonic S5 II RW2 about 20 to 30%
+      slower than rawler 0.8.0 on one thread; one Huffman stream decoded
+      on all cores, NEF first, would be a speed-up to send upstream
+      (issue 927, 2026-12-24)
 
 ### Platforms, packaging, and code health
 
