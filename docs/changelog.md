@@ -59,6 +59,7 @@ design note behind it.
 - - A frame no longer disappears from the library when its disk fails to answer for it once during a scan.
 - - `greycard library index --prune` now keeps the frames of a folder that isn't there, such as an unplugged drive's.
 - - A rating or an edit made while a delete runs is saved if the delete fails and the frame stays. Thanks to @Bokehlicious (PR 894, [§1032](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1032-edits-made-while-a-delete-fails.md))!
+- - A photo imported under the name of a deleted one no longer opens with that photo's edit and rating, when the library remembers it.
 
 ### Export
 

@@ -2170,25 +2170,57 @@ impl Run<'_> {
 
     /// `planned`, or `-1`, `-2` after it until the name is neither
     /// on disk nor given in this run; and whether a file that was on
-    /// disk before this run moved it.
-    fn free_name(&mut self, planned: &Path, reserve: usize) -> (PathBuf, bool) {
+    /// disk before this run moved it. A name with a sidecar and no
+    /// picture is taken when the library knows that another picture had
+    /// it: the frame would open with that one's edit and rating. When it
+    /// does not know, the sidecar may be the frame's own, restored
+    /// without its picture, and the name is free.
+    fn free_name(
+        &mut self,
+        planned: &Path,
+        reserve: usize,
+        card: &mut CardFile<'_>,
+    ) -> (PathBuf, bool) {
         let mut out = planned.to_path_buf();
         let mut n = 1;
         let mut moved = false;
         loop {
             let on_disk = std::fs::symlink_metadata(&out).is_ok();
             let ours = self.given.contains(&key(&out));
-            if !on_disk && !ours {
+            // One this run brought in (an XMP beside the frame it came
+            // with) is no deleted frame's.
+            let leftover = (!on_disk && !ours)
+                .then(|| crate::archive::sidecar_there(&out))
+                .flatten()
+                .filter(|s| !self.given.contains(&key(s)) && self.was_anothers(card, &out));
+            if let Some(sidecar) = &leftover {
+                tracing::warn!(
+                    "import: {} is another picture's; its name is not given to {}",
+                    sidecar.display(),
+                    card.path.display()
+                );
+            }
+            if !on_disk && !ours && leftover.is_none() {
                 break;
             }
             // A name this run gave another frame is not "another
             // file's"; one that was there before it is.
-            moved |= on_disk && !ours;
+            moved |= (on_disk || leftover.is_some()) && !ours;
             out = numbered(planned, n, reserve);
             n += 1;
         }
         self.given.insert(key(&out));
         (out, moved)
+    }
+
+    /// Whether the library's row at `path` is of another picture than the
+    /// card file, by its size and its head's hash. Not with no library,
+    /// no row, or no answer.
+    fn was_anothers(&self, card: &mut CardFile<'_>, path: &Path) -> bool {
+        let Some(Ok(Some(row))) = self.library.as_ref().map(|lib| lib.by_path(path)) else {
+            return false;
+        };
+        row.size != card.size || card.head().is_ok_and(|head| head != row.hash)
     }
 
     /// The library's copy of the card file, if it holds one with the
@@ -2635,7 +2667,7 @@ fn import_one(
             }
             let rel = relative_within(opts, &item.file, &fields, reserve)?;
             let planned = opts.destination.join(&rel);
-            let (to, moved) = run.free_name(&planned, reserve);
+            let (to, moved) = run.free_name(&planned, reserve, &mut card);
             if moved {
                 tracing::warn!(
                     "import: {} is another file; {} goes in as {}",

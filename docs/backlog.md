@@ -1838,8 +1838,6 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       last retry of a failed save and a followed frame's write
 - [ ] Read 2026-12-22, not reproduced: moving rejects, Move back, moves,
       deletes, and a look's rename wait on a hung share with no limit
-- [ ] Read 2026-12-22, not reproduced: an import landing on an orphaned
-      sidecar opens with the old edit
 - [ ] Read 2026-12-22, not reproduced: Forget missing drops collection
       references to frames on an unplugged drive that is not a root; it
       wants the prune's rule for a drive away against a folder deleted
@@ -1852,7 +1850,7 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       still kept in several forms
 - [ ] An XMP owed to a frame, not written because another program held it, is forgotten at the quit
 - [ ] A folder opened through a link while frames move into it shows a moved frame's old edit until reread; the edit is still written
-- [ ] A new photo imported under a name a deleted frame's sidecar still holds opens with that edit and rating; a fix is built and waits on the rule for a frame the library does not know, and a camera JPEG beside a deleted JPEG's sidecar and the import's backup copy are unchecked
+- [ ] A new photo imported under a name a deleted frame's sidecar still holds opens with that edit and rating when the index is off or the old photo is forgotten; a camera JPEG beside a deleted JPEG's sidecar and the import's backup copy are unchecked; a raw whose bytes changed after indexing comes back from the card with a new name
 - [ ] While another program holds a frame's XMP open, the frame's edit is not saved either: chosen, and waits on a decision before it changes
 - [ ] A quit while another program holds the library's lock leaves a move or delete unwritten; a frame moved out of a folder left empty then keeps its old row, and the next launch adds a second
 - [ ] A saved frame's row that the library's lock keeps out for five seconds is only logged, and waits for the next pass over its folder
