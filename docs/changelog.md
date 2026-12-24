@@ -54,6 +54,7 @@ design note behind it.
 - A Depth mask in an export no longer crashes when the graphics card fills up between frames.
 - `greycard develop --ai-denoise` no longer crashes on a nearly full graphics card: it uses smaller tiles, or the CPU.
 - A Fill along a panorama's edge takes about a third of the memory it did, and large ones finish ([§1041](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1041-a-fill-on-a-very-large-picture.md)).
+- Reset to original, an undo, or leaving the editor now stops a Fill being made, rather than waiting for it.
 
 ### Library
 

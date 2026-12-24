@@ -2474,6 +2474,13 @@ pub(super) fn run(
                     let release =
                         release.or_else(|| fills_release_by_test.clone().map(|r| r.release()));
                     ai.set_card_release(release);
+                    // A fill whose patch a newer develop of the frame no
+                    // longer has (a reset, an undo) is given up between
+                    // its parts, rather than hold the window to work
+                    // nobody asks for. Any other develop waits for it, as
+                    // its edit keeps the fill.
+                    let asked = Arc::clone(&queue);
+                    ai.set_fill_wanted(Some(Arc::new(move |patch| still_wanted(&asked.0, patch))));
                     // The frame's depth first, which this round's walk
                     // reads from the cache.
                     if due.depth {
@@ -2511,6 +2518,7 @@ pub(super) fn run(
                         &Newer(lock),
                     );
                     ai.set_card_release(None);
+                    ai.set_fill_wanted(None);
                     ai.set_fill_fallback(false);
                     ai.set_fill_room(None);
                     ai.set_fill_available(None);
@@ -2529,7 +2537,8 @@ pub(super) fn run(
                         q.rooms_by_test.append(&mut ai.rooms_by_test);
                     }
                     // Given way to a newer develop in the making of its
-                    // highlight fill: nothing kept, nothing delivered,
+                    // highlight fill, or of a fill that develop no longer
+                    // has: nothing kept, nothing delivered,
                     // and the newer develop's rounds take over.
                     if round.gave_way {
                         return;
@@ -3057,6 +3066,26 @@ fn not_held(of: Option<&super::DevelopOf>, opened: Option<&std::path::Path>) {
 /// highlight fill gives way to. A develop aside does not: it leaves the
 /// fills due as they are.
 struct Newer<'a>(&'a Mutex<Queue>);
+
+/// Whether `patch`'s fill, being made, is still in the edit the window
+/// last asked for: no develop waits, or the one that does has it too.
+/// An open of another frame leaves the fill to finish, which is kept for
+/// the frame's return.
+pub(super) fn still_wanted(queue: &Mutex<Queue>, patch: &greycard_edit::retouch::Patch) -> bool {
+    let q = queue.lock().expect("worker queue");
+    if q.stopping {
+        return false;
+    }
+    match &q.develop {
+        Some(Job::Develop { edit, .. } | Job::DevelopHeld { edit, .. }) => {
+            edit.retouch.enabled
+                && edit.retouch.patches.iter().any(|p| {
+                    p.id == patch.id && p.seed == patch.seed && crate::ai::same_fill(p, patch)
+                })
+        }
+        _ => true,
+    }
+}
 
 impl Newer<'_> {
     fn asked(&self) -> bool {
@@ -3653,6 +3682,7 @@ fn open_frame_masks_done(ai: &mut Ai) {
     ai.set_cpu_fallback(false);
     ai.set_fill_fallback(false);
     ai.set_card_release(None);
+    ai.set_fill_wanted(None);
     ai.set_on_cpu(None);
 }
 

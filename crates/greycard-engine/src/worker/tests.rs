@@ -7321,6 +7321,84 @@ fn the_worker_makes_a_develops_fills_after_it_and_a_new_develop_takes_them_over(
     crate::testing::remove_dir_retry(&dir);
 }
 
+/// What a worker says with [`three_fills`]'s edit open and `then`
+/// asked for as its first fill starts.
+fn asked_as_a_fill_starts(what: &str, then: Edit, count: usize) -> Vec<String> {
+    let (dir, paths) = dngs(what, &[&format!("{what}.dng")], 128, 96);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();
+    let hold = Mutex::new((tx, Some(go_rx)));
+    let worker = Worker::new(move |o| {
+        let mut hold = hold.lock().unwrap();
+        match o {
+            Outcome::Developed {
+                generation, fills, ..
+            } => hold
+                .0
+                .send(format!("developed {generation}: {:?}", fills.pending))
+                .unwrap(),
+            Outcome::Filling {
+                generation, name, ..
+            } => {
+                hold.0
+                    .send(format!("filling {generation}: {name}"))
+                    .unwrap();
+                if let Some(go) = hold.1.take() {
+                    go.recv().unwrap();
+                }
+            }
+            Outcome::Failed { message, .. } => panic!("{message}"),
+            _ => {}
+        }
+    });
+    worker.fill_by_test(0.9);
+    worker.send(open_with_fills(&paths[0]));
+    let wait = std::time::Duration::from_secs(60);
+    let mut said: Vec<String> = (0..2)
+        .map(|_| rx.recv_timeout(wait).expect("the worker says"))
+        .collect();
+    worker.send(Job::Develop {
+        edit: then,
+        generation: 2,
+        turn: 0,
+        of: None,
+    });
+    go_tx.send(()).unwrap();
+    said.extend((2..count).map(|_| rx.recv_timeout(wait).expect("the worker says")));
+    worker.stop();
+    crate::testing::remove_dir_retry(&dir);
+    said
+}
+
+/// Reset to original while a fill is made: the fill is given up, its
+/// picture never delivered, and the reset's comes next. A fill of a
+/// panorama that takes the machine's memory is so left at once.
+#[test]
+fn a_reset_gives_up_the_fill_being_made() {
+    assert_eq!(
+        asked_as_a_fill_starts("fill-given-up", Edit::default(), 3),
+        [
+            "developed 1: [1, 2, 3]",
+            "filling 1: Fill 1",
+            "developed 2: []"
+        ]
+    );
+}
+
+/// A develop whose edit still has the fill waits for it, as before.
+#[test]
+fn a_develop_that_keeps_the_fill_waits_for_it() {
+    assert_eq!(
+        asked_as_a_fill_starts("fill-kept-on", three_fills().1, 4),
+        [
+            "developed 1: [1, 2, 3]",
+            "filling 1: Fill 1",
+            "developed 1: [2, 3]",
+            "developed 2: [2, 3]"
+        ]
+    );
+}
+
 /// A worker on a raw with [`three_fills`]'s edit, its fills made with
 /// no model of `value`: what it says, in order (each develop's
 /// generation and the fills it left, each fill started, each mask
@@ -7830,6 +7908,17 @@ fn an_export_fails_its_item_on_a_card_short_of_a_fill() {
         &settings,
     )
     .expect("written");
+}
+
+/// A fill in hand is given up as the editor leaves, whatever develop
+/// waits.
+#[test]
+fn a_fill_is_not_wanted_once_the_editor_leaves() {
+    let queue = Mutex::new(Queue::default());
+    let patch = &three_fills().1.retouch.patches[0];
+    assert!(super::engine::still_wanted(&queue, patch));
+    queue.lock().unwrap().stopping = true;
+    assert!(!super::engine::still_wanted(&queue, patch));
 }
 
 /// A set met short is remembered by the set itself: not by another

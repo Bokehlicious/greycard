@@ -1319,6 +1319,14 @@ impl Ai {
         self.card_release = release;
     }
 
+    /// What says, as a fill is made, whether its patch is still in the
+    /// edit: the worker sets it for a round of fills, and a fill whose
+    /// patch has gone is given up between its parts
+    /// ([`NoFill::GivenUp`]).
+    pub fn set_fill_wanted(&mut self, wanted: Option<super::fill::FillWanted>) {
+        self.fill_wanted = wanted;
+    }
+
     /// Whether a release is set ([`Ai::set_card_release`]), for a test
     /// that it is cleared after its job.
     #[cfg(test)]
@@ -2305,6 +2313,7 @@ impl Ai {
             fill_short: _,
             mask_short: _,
             card_release: _,
+            fill_wanted: _,
             on_cpu: _,
             mask_cpu: _,
             stepped_down: _,
@@ -2461,6 +2470,7 @@ impl Ai {
             fill_short: _,
             mask_short: _,
             card_release: _,
+            fill_wanted: _,
             on_cpu: _,
             mask_cpu: _,
             stepped_down: _,

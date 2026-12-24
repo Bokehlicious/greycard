@@ -401,6 +401,9 @@ pub(super) struct WorkerModels<'a> {
     /// ([`Models::denoise_steps`]).
     denoise_steps: StepTimes,
     pub fills: FillReport,
+    /// A fill was given up in its making, its patch gone from the edit
+    /// ([`Models::fill_given_up`]).
+    given_up: bool,
     /// Each learned mask not made, in words.
     pub masks: Vec<String>,
     /// Run the retouch again over fills a kept point left unmade rather
@@ -462,6 +465,7 @@ impl<'a> WorkerModels<'a> {
             learned: LearnedReport::Off,
             denoise_steps: Vec::new(),
             fills: FillReport::default(),
+            given_up: false,
             masks: Vec::new(),
             run_unmade: false,
             patient: false,
@@ -571,7 +575,7 @@ impl WorkerModels<'_> {
                     }
                     self.fills.failed.push((patch.name(), why));
                 }
-                Some(NoFill::Later) | None => {}
+                Some(NoFill::Later | NoFill::GivenUp) | None => {}
             }
         }
     }
@@ -804,6 +808,9 @@ impl crate::walk::Models for WorkerModels<'_> {
         // past it.
         // A patient walk stops asking at its first short: the export
         // fails on it.
+        if self.given_up {
+            return None;
+        }
         if let Some(why) = &self.short {
             self.fills.failed.push((patch.name(), why.clone()));
             return None;
@@ -941,7 +948,15 @@ impl crate::walk::Models for WorkerModels<'_> {
                 self.fills.pending.push(patch.id);
                 None
             }
+            Err(NoFill::GivenUp) => {
+                self.given_up = true;
+                None
+            }
         }
+    }
+
+    fn fill_given_up(&self) -> bool {
+        self.given_up
     }
 
     /// A walk that may make a fill goes back over the retouch for the

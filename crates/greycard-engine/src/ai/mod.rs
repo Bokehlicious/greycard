@@ -425,6 +425,9 @@ pub struct Ai {
     /// What the worker lets go of the card when a learned mask or a
     /// removal is short of it ([`Ai::set_card_release`]).
     card_release: Option<CardRelease>,
+    /// Asked in the making of a fill whether its patch is still wanted
+    /// ([`Ai::set_fill_wanted`]).
+    fill_wanted: Option<fill::FillWanted>,
     /// Told before a learned mask's run on the CPU for the card's
     /// memory ([`Ai::set_on_cpu`]).
     on_cpu: Option<OnCpu>,
@@ -630,6 +633,7 @@ impl Ai {
             fill_short: false,
             mask_short: false,
             card_release: None,
+            fill_wanted: None,
             on_cpu: None,
             mask_cpu: false,
             stepped_down: false,

@@ -652,7 +652,24 @@ impl Fill {
     /// [`Fill::fill`] for a window of any size and a hole `depth` deep
     /// ([`filled`]), in tiles over [`MAX`].
     pub fn fill_window(&mut self, image: &Rgbf, hole: &[f32], depth: f32) -> Result<Filled> {
-        filled(image, hole, depth, MAX, |tile, part| self.fill(tile, part))
+        self.fill_window_until(image, hole, depth, &|| false)
+    }
+
+    /// [`Fill::fill_window`], with `stop` asked before each tile: a yes
+    /// ends it in [`Error::Stopped`].
+    pub fn fill_window_until(
+        &mut self,
+        image: &Rgbf,
+        hole: &[f32],
+        depth: f32,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Filled> {
+        filled(image, hole, depth, MAX, |tile, part| {
+            if stop() {
+                return Err(Error::Stopped);
+            }
+            self.fill(tile, part)
+        })
     }
 }
 

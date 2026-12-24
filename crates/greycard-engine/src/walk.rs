@@ -494,6 +494,13 @@ pub trait Models {
         picture: &WorkingImage,
     ) -> Option<crate::ai::FillValues>;
 
+    /// Whether a fill asked for in this walk was given up in its making,
+    /// its patch gone from the edit since: the walk gives way there, as
+    /// its picture is no longer asked for.
+    fn fill_given_up(&self) -> bool {
+        false
+    }
+
     /// What stands in for a fill [`Models::fill`] left to be made later
     /// because the crop changed what its window sees: the fill made for
     /// the same patch, window, and picture under the crop before, so a
@@ -3507,6 +3514,9 @@ fn cpu_op(
                     Fills::Read { .. } => None,
                 }
             });
+            if models.fill_given_up() {
+                return Err(Retry::Stop(Stopped::GaveWay(stage.name())));
+            }
             st.retouch = Some(Applied {
                 retouch: applied,
                 unmade,

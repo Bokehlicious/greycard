@@ -171,7 +171,7 @@ fn the_engine_is_chosen_by_the_store_the_providers_and_the_window() {
             NoFill::NoGpu => "no GPU",
             NoFill::Failed(why) => panic!("{why}"),
             NoFill::Card { .. } | NoFill::TooLarge { .. } => panic!("engine_for asks no card"),
-            NoFill::Later => panic!("engine_for never defers"),
+            NoFill::Later | NoFill::GivenUp => panic!("engine_for never defers"),
         })
     };
     assert_eq!(
@@ -1003,6 +1003,46 @@ fn lama_store(dir: &std::path::Path) -> Store {
         file.set_len(f.bytes).unwrap();
     }
     store
+}
+
+/// A stroke round a picture's edge, its window the whole picture.
+fn round_the_edge() -> (Patch, Arc<Region>, WorkingImage) {
+    let image = WorkingImage::new(2400, 1200);
+    let patch = Patch {
+        id: 1,
+        method: greycard_edit::retouch::Method::Fill,
+        points: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 0.5], [0.0, 0.5], [0.0, 0.0]],
+        radius: 0.02,
+        ..Default::default()
+    };
+    let region = patch.region(2400, 1200).unwrap();
+    (patch, region, image)
+}
+
+/// A fill whose patch goes from the edit in its making ends at the next
+/// tile, keeps nothing, and is no failure: asked for again, it is made.
+#[test]
+fn a_fill_given_up_part_way_keeps_nothing() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let (patch, region, image) = round_the_edge();
+    greycard_ai::fill::load_by_test();
+    let dir = crate::testing::scratch_dir("fill-given-up");
+    let mut ai = Ai::for_test(lama_store(&dir), vec![Provider::Cpu]);
+    // Wanted at the start and for two tiles, and not after.
+    let asked = Arc::new(AtomicUsize::new(0));
+    let asks = asked.clone();
+    ai.set_fill_wanted(Some(Arc::new(move |_| {
+        asks.fetch_add(1, Ordering::SeqCst) < 3
+    })));
+    assert!(matches!(
+        ai.fill(&patch, &region, &image),
+        Err(NoFill::GivenUp)
+    ));
+    assert_eq!(asked.load(Ordering::SeqCst), 4);
+    assert!(!ai.fill_kept(&patch, &region, &image));
+    assert!(ai.failed_before(&patch, &region, &image).is_none());
+    ai.set_fill_wanted(None);
+    ai.fill(&patch, &region, &image).expect("made");
 }
 
 /// The process's peak memory over a fill, by the picture's size, the

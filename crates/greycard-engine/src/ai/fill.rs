@@ -26,7 +26,14 @@ pub enum NoFill {
     /// shows its picture first and makes its fills after, one at a
     /// time.
     Later,
+    /// Given up before it was made, its patch gone from the edit since
+    /// ([`Ai::set_fill_wanted`]). Not a failure, and nothing is kept.
+    GivenUp,
 }
+
+/// Asked in the making of a fill whether its patch is still in the
+/// edit ([`Ai::set_fill_wanted`]).
+pub type FillWanted = Arc<dyn Fn(&Patch) -> bool + Send + Sync>;
 
 /// A fill made: the patch, window and engine it was made for, what
 /// the crop hid of the window ([`crate::shown::fingerprint`]), the
@@ -321,7 +328,7 @@ pub(super) fn remove_seed(patch: &Patch) -> u64 {
 /// Whether a kept fill was made for this patch as it is now: its
 /// opacity is applied afterwards and does not count, and its seed is
 /// the cache's key.
-pub(super) fn same_fill(a: &Patch, b: &Patch) -> bool {
+pub(crate) fn same_fill(a: &Patch, b: &Patch) -> bool {
     a.points == b.points
         && a.radius == b.radius
         && a.more == b.more
@@ -1208,6 +1215,17 @@ impl Ai {
             self.removes_ran = true;
             self.fit_removal(patch, side);
         }
+        // Asked between the parts of the making: a patch taken out of the
+        // edit since (a reset, an undo) has its fill given up there.
+        let wanted = self.fill_wanted.clone();
+        let gone = || wanted.as_ref().is_some_and(|w| !w(patch));
+        let given_up = || {
+            tracing::info!("fill {}: given up, its patch gone", patch.name());
+            Err(NoFill::GivenUp)
+        };
+        if gone() {
+            return given_up();
+        }
         #[cfg(any(test, feature = "testing"))]
         if let Some(v) = self.fill_by_test.filter(|_| engine != Engine::Remove) {
             if v < 0.0 {
@@ -1310,8 +1328,9 @@ impl Ai {
                     }
                 }
                 let fill = self.fill.as_mut().expect("LaMa, loaded above");
-                let made = match fill.fill_window(&input, &hole, lama_depth) {
+                let made = match fill.fill_window_until(&input, &hole, lama_depth, &gone) {
                     Ok(f) => f,
+                    Err(greycard_ai::runtime::Error::Stopped) => return given_up(),
                     Err(e) => {
                         tracing::debug!("fill: {e}");
                         return Err(self.remember_failure(patch, window, size, e.to_string()));
@@ -1325,13 +1344,22 @@ impl Ai {
                 let mut made = made;
                 let surface;
                 (made.image, surface) = greycard_ai::remove::surfaced(&input, &hole, &made.image);
+                if gone() {
+                    return given_up();
+                }
                 // LaMa's answer sits a little off the picture's level
                 // too, across a wide hole; matched across the edge as
                 // the remove's is.
                 let under;
                 (made.image, under) = greycard_ai::remove::matched(&input, &hole, &made.image);
+                if gone() {
+                    return given_up();
+                }
                 let evened;
                 (made.image, evened) = greycard_ai::remove::evened(&input, &hole, &made.image);
+                if gone() {
+                    return given_up();
+                }
                 tracing::info!(
                     "fill {}: LaMa, a window of {ww}x{wh} at {:.2} ({}x{}), {} tile(s) of up to {} on {}, {:.2}s",
                     patch.name(),
@@ -1379,6 +1407,10 @@ impl Ai {
                 // the sizes the machine's memory allows.
                 let remove = self.remove.as_mut().expect("the remove, loaded above");
                 remove.hold_unet(self.fills_queued);
+                remove.stop_when(wanted.clone().map(|w| -> greycard_ai::remove::StopWhen {
+                    let patch = patch.clone();
+                    Box::new(move || !w(&patch))
+                }));
                 if let Err(e) = remove.set_steps(steps_for(patch)) {
                     if past_four(window) {
                         tracing::info!("fill {}: the remove failed ({e}); LaMa's", patch.name());
@@ -1388,12 +1420,19 @@ impl Ai {
                 }
                 let said = self.shorts_said();
                 let made = self.run_removal(patch, window, (side, last), (&input, &hole), told);
+                if let Some(remove) = self.remove.as_mut() {
+                    remove.stop_when(None);
+                }
                 // Whether its context outlived it, for the next removal.
                 self.note_context();
                 let made = match made {
                     Ok((f, at)) => {
                         lesser |= at < side;
                         f
+                    }
+                    Err(greycard_ai::runtime::Error::Stopped) => {
+                        self.say_shorts(said);
+                        return given_up();
                     }
                     Err(e) => {
                         tracing::debug!("remove: {e}");
