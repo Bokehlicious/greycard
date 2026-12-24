@@ -171,6 +171,12 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A raw that records no as-shot white balance, such as a Canon G3's
       CRW shot on Auto, opened at a daylight balance and not refused;
       the Auto levels read upstream in rawler (issue 937)
+- [ ] The infrared channel of a four-channel film scan kept, not dropped
+      at the read, and used to find dust on dye films (research,
+      2026-12-23)
+- [ ] A TIFF scan gets no denoise of any kind; grain wants our wavelets
+      in density with thresholds from the frame's own grain (research,
+      2026-12-23)
 
 ### Masks, fill, and models
 
@@ -258,6 +264,11 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A Luminance shape's Low and High as one two-handle range slider,
       as Depth's Near and Far are, the part the mask takes filled
       between them and its fades visible (issue 885, §975)
+- [ ] A mask over a sky's edge changes only the sky's share of each
+      pixel, by the sky color nearby: in the pilot this did more than a
+      truer matte, which alone made the picture no better. It helps
+      today's matte when darkening and hurts it when lifting (research,
+      2026-12-23)
 
 ### Develop tools and film
 
@@ -489,6 +500,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       daylight balance sets the white (issue 255)
 - [ ] The curve's dropper put down when Curves folds or a control in
       another section is used, as the grading wheels are (issue 938)
+- [ ] One scratch clicked and traced along its line, before finding them
+      all; dust found in density ahead of the Negative stage, small
+      spots healed there (research, 2026-12-23)
 
 ### Library, sidecars, culling, and search
 
@@ -752,6 +766,22 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] An import on All files copies videos and other files greycard
       cannot open too, beside the frames of their day, or the choice is
       named for what it does (issue 946)
+- [ ] Files kept online only by OneDrive or iCloud are likely downloaded
+      when their folder is indexed: list them without opening them
+      (Windows and Mac read, 2026-12-22)
+- [ ] Stop during a Lightroom import's write: each frame is whole on its
+      own and a second import leaves finished frames alone; needs words
+      (§1040)
+- [ ] JPEG XL files opened as JPEGs and TIFFs are, with jxl-rs, which
+      matched the reference where jxl-oxide drew one file badly wrong
+      (research, 2026-12-24)
+- [ ] Tethering, first a followed folder: each new frame opens as it
+      lands, with a preset if chosen, and a raw half written waits; the
+      watch works today, the follow does not (research, 2026-12-23)
+- [ ] Tethering, then our own PTP layer in Rust with a transport for
+      each system and no C library; a prototype for Canon exists in a
+      worktree, unlanded, and no camera has been near it (research,
+      2026-12-23)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -887,6 +917,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] Month and weekday names in a {date:FMT} token, full and short, in
       an import's folders and in names; open: the window's language or
       English (issue 935)
+- [ ] A 16-bit TIFF export is 8% larger than its raw samples; Deflate in
+      place of LZW would save about 22% (research, 2026-12-24)
 
 ### Speed and memory
 
@@ -951,6 +983,11 @@ Requests nobody has agreed to yet. A line here is not a promise.
       slower than rawler 0.8.0 on one thread; one Huffman stream decoded
       on all cores, NEF first, would be a speed-up to send upstream
       (issue 927, 2026-12-24)
+- [ ] The first index of a local folder reads its files one after
+      another, about 1 ms a raw: several at once, as on a share (§1040;
+      audit, 2026-12-22)
+- [ ] A Vulkan pipeline cache kept on disk, for drivers that keep none
+      of their own (research, 2026-12-22)
 
 ### Platforms, packaging, and code health
 
@@ -1062,6 +1099,22 @@ Requests nobody has agreed to yet. A line here is not a promise.
       tests its branch already passed. 75 of 929 Mac jobs were refused
       in the 30 days to 2026-12-24; held by the owner, and our own Mac
       for release and master jobs is the other option
+- [ ] The log tells of a window that stops answering for over a second,
+      from a thread of its own, and times the GPU's setup, the sharpen's
+      and dehaze's first builds, and any save step over 100 ms on the
+      window's thread (research, 2026-12-22)
+- [ ] The Windows uninstall deletes only the files greycard put there,
+      not the whole folder (decided-list digest, 2026-12-23; the owner's
+      yes is still owed)
+- [ ] A hidden flag that runs the local contrast at reduced sizes
+      against the CPU, by kernel kind and submission split, and logs
+      what differs, to name what an Adreno computes wrongly (issue 739)
+- [ ] The log's first line gives the time of day, so a log can be set
+      against the system's own (issue 897)
+- [ ] CI's Mac tests tried on another image for a few days, and GitHub
+      asked about the refusals since 2026-12-22 (CI report, 2026-12-24)
+- [ ] Mac tests on pull requests only when asked for, always on master,
+      if reruns are not enough (CI report, 2026-12-24)
 
 ### The interface
 
@@ -1320,7 +1373,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] An icon's tip placed clear of the pointer, which covers its first
       letters today: it sits 2 px under the icon, at its left edge
       (issue 923)
-
+- [ ] A history step under the pointer that changes film, denoise, or
+      Detail shown as it would be, by a develop that gives way; today
+      the old develop stays up with a note (research, 2026-12-23)
 ## Leftovers
 
 What a landing or a review left behind, too fine to plan from alone. Read a theme's list before working in that theme, and take what the work passes.
@@ -1383,6 +1438,15 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       width through `finish::render` would keep both (the render
       already takes a picture smaller than its frame); no caller reads
       either today
+- [ ] A sky with noise over about 35% a pixel brings part of the ridge's
+      light band back (§1043)
+- [ ] The light sliders' new guide is untried on a real HDR DNG, on the
+      finished edit that showed the fault, and by eye in the window
+      (§1043)
+- [ ] §879 says a Fujifilm white balance shift is baked into the raw's
+      gains, true of the X-H2 and wrong as a rule: a new section
+      corrects it. A RAF's tag 0xc000 holds the unshifted gains, so one
+      file can tell a body (issue 944)
 
 ### Raw development: cameras, lenses, and image quality
 
@@ -1554,6 +1618,23 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       since only the embedded JPEG's EXIF is fetched and the rest
       reads as zeros; and a Panasonic maker note that sits only in
       that JPEG is still not taken (issue 800)
+- [ ] The highlight fill's retraining, where it stands: keep hl-1.
+      Retuned whole-region weights win on simulated clips and not on
+      real brackets, and their hard edge needs training, not tuning; a
+      coarse light field and training on real brackets or HDR sources
+      are untried (research, 2026-12-23)
+- [ ] The highlight fill's validation set held frames that leaked from
+      training; score the next round on the cleaned set (research,
+      2026-12-23)
+- [ ] A Bayer CA fit from votes on a small patch can still pass as a
+      lens, with shifts up to 3.9 px in a random test (§1039)
+- [ ] The CA's lens shape has no tilt, so a lens softer on one side is
+      fitted only on average (§1039)
+- [ ] Why RawTherapee's automatic CA strays less than ours did, from the
+      same polynomial, is not known; the solver is ruled out (§1039)
+- [ ] jxl-oxide, which decodes a DNG's JPEG XL tiles, drew blocks of one
+      good file black and white: report it with a synthetic file
+      (research, 2026-12-24)
 
 ### Masks, fill, and models
 
@@ -1650,6 +1731,41 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       first (§1027), with no room kept beyond the need by the owner's
       choice; a runtime kept in a process of its own would survive
       the rest
+- [ ] A kept fill served again when the new crop only shows more of the
+      same picture (fill report, 2026-12-22)
+- [ ] The log says which part of a kept fill's key differed when the
+      fill is made again (fill report, 2026-12-22)
+- [ ] A panic in a retouched picture's masks leaves the wrong cache slot
+      in use for the next ask (read 2026-12-22, not reproduced)
+- [ ] A mask that fails for a tile is noted under the edit it was asked
+      for, not the one read, so the newer edit's tile stays behind with
+      no mark (read 2026-12-22, not reproduced)
+- [ ] A frame can start waiting for a model just after it arrived, and
+      then waits for the next fetch or a restart (read 2026-12-22, not
+      reproduced)
+- [ ] Kept masks and fills are named by the standard library's hasher,
+      which promises nothing between Rust releases: use the denoise
+      cache's hash at the next version bump (audit, 2026-12-22)
+- [ ] Subject asks 6.5 GiB free, so an 8 GB card with a photo open often
+      runs it on the CPU, about 14 s: profile its 5.9 GiB peak and
+      shrink it (research, 2026-12-22; issue 889)
+- [ ] A brush mask's radius does not follow a quarter turn of the frame
+      as a repair's stroke does (format read, 2026-12-22)
+- [ ] The learned X-Trans denoiser's loads on the card are asked for by
+      figures not measured on it (§1029)
+- [ ] A Fast fill can stay on the CPU for a card that is short only of
+      memory greycard itself holds (§1029)
+- [ ] Subject's edge through hair: the second pass at full resolution
+      was tried and is worse, about 20% more error, so line 208's cure
+      is out; HR-matting is a possible teacher for a small edge model,
+      waiting on the blind page (research, 2026-12-23)
+- [ ] The evening of a large fill reads its box twice, so it is slower
+      there; not timed on a quiet machine (§1041)
+- [ ] A pointer resting on a history step can start a mask's model, and
+      drops the edit's own learned masks where the step lacks them
+      (research, 2026-12-23)
+- [ ] The command line can warn that it denoises on the CPU when the
+      answer comes from the cache; check since 3abea5896 (§1029)
 
 ### Develop tools and film
 
@@ -1739,6 +1855,23 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] The Temperature's value on a picture is cut short at its end ("+70 mir...") in the panel.
 - [ ] A TIFF has no stand-in while it develops, so the frame before it stays up under the new frame's name until the develop lands; its kept edited picture could stand in, or an empty ground.
 - [ ] Film on a frame Negative converts prints the picture a second time; the guide says so, and nothing in the panel does (the owner held standing it down, 2026-12-22).
+- [ ] A preset holds no feature level, so an older greycard drops a
+      newer field without a word, as it does the film's amounts (§1042;
+      format read, 2026-12-22)
+- [ ] Dehaze turning a picture blue on a Qualcomm Adreno: ours by design
+      or the same fault, not settled (issue 739)
+- [ ] Hand tests owed for the default preset: an AgX default over an
+      open folder, back to None, an import preset on top, `greycard
+      export` against the window's, and a slow default (§1046)
+- [ ] Hand tests owed for Film's Halation and Grain on real frames,
+      among them a contrasty black and white print, whose midtones Grain
+      at 200 can brighten (§1042)
+- [ ] The film format line is out of date: only one of the grain's blurs
+      is really in pixels, and it should stay so (research, 2026-12-23)
+- [ ] A film print draws a thin light rim along a dark ridge by itself,
+      with Highlights at zero (§1043)
+- [ ] A Heal's source picked by us is dropped if the repair changed
+      meanwhile, which may be why some are saved with none (issue 861)
 
 ### Library, sidecars, culling, and search
 
@@ -1976,6 +2109,87 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] A window export records an unedited raw's start, so it no longer follows the default preset or the lens switch, though it counts as unedited (§1046)
 - [ ] A preset renamed by hand on the disk, or on another machine, is no longer the default one: the setting names its file (§1046)
 - [ ] The engine's `the_fill_round_holds_less_than_a_walk_from_the_decode` failed once in a full gates run by 5 KB in 27.9 MB, the round against one walk, and passed three times alone; its margin is too thin under load (gates 588)
+- [ ] A rejects folder already named `Rejects` is not recognized on
+      Windows or macOS, so Move back refuses its frames (read
+      2026-12-22, not reproduced)
+- [ ] A move whose source will not go can leave a second name for the
+      file, unsaid, on a volume with no rename that refuses to replace
+      (read 2026-12-22, not reproduced)
+- [ ] A list refreshed during a drag drops the drag, leaves its badge
+      up, and refuses Back and Forward until Esc (read 2026-12-22, not
+      reproduced)
+- [ ] A pass over a local folder can wait without limit on a hung share,
+      when it asks whether a moved file's old copy still exists there
+      (read 2026-12-22, not reproduced)
+- [ ] A prune removes the frames' rows but leaves the archive writes
+      owed to them (audit, 2026-12-22)
+- [ ] A Lightroom catalog's damaged metadata table is read short,
+      unsaid, so some titles and lens tilts are missing (audit,
+      2026-12-22)
+- [ ] A Lightroom import that fails after the sidecars, on one
+      collection's file say, loses its report and skips the collections,
+      stacks, and roots left: count the failure and go on (audit,
+      2026-12-22)
+- [ ] A frame can end up in two stacks after a rename inside its folder
+      (read 2026-12-22, not reproduced)
+- [ ] Swapping a version while the filter hides the frame on screen may
+      leave Develop with no current frame (read 2026-12-22, not
+      reproduced)
+- [ ] A followed frame's second save, waiting behind a slow archive, is
+      neither written nor noted if its list is left and greycard quits
+      (read 2026-12-22, not reproduced)
+- [ ] A look's rename can put an older copy of a sidecar over a rating
+      given in the same moment, once the list was left (read 2026-12-22,
+      not reproduced)
+- [ ] A followed frame's save is dropped without a word when the index
+      has no row for it (read 2026-12-22, not reproduced)
+- [ ] Move back does not say when the reject flag could not be written,
+      so the frame goes out again at the next move of the rejects
+      (audit, 2026-12-22)
+- [ ] A followed frame's local sidecar is caught up once a return, and
+      not tried again when that write fails (§244; audit, 2026-12-22)
+- [ ] Sidecar small ends: our own queued file kept as another program's
+      copy; temporary names not opened as new only; a failed look for a
+      sidecar taken as none when copying; a permanent delete that leaves
+      a sidecar says so only in the log; Back up chooses the newer XMP
+      by file time (audit, 2026-12-22)
+- [ ] Move to the trash on a Windows drive with no Recycle Bin, a share
+      or a USB stick: find out whether it refuses or deletes for good,
+      and offer only the permanent delete there (Windows read,
+      2026-12-22)
+- [ ] The folder watch may stop Windows from ejecting a drive that holds
+      a root (Windows read, 2026-12-22)
+- [ ] Card times on FAT and exFAT move by an hour with the clocks on
+      Windows, so a whole drive is hashed again (Windows read,
+      2026-12-22)
+- [ ] A drive that comes back under another name or letter is a new one
+      to the library (Windows and Mac read, 2026-12-22)
+- [ ] A share mounted inside a local folder is read with no time limit
+      on Windows and macOS (Windows and Mac read, 2026-12-22)
+- [ ] A photo moved with no row, and not read before a quit, is not
+      remembered as owing its sidecar (0.15.1 review)
+- [ ] Two photos of the same second, camera, and settings cannot be told
+      apart when an owed edit looks for its frame, and a corrected
+      camera clock makes one photo two (0.15.1 review)
+- [ ] A moved photo that cannot be read for ten minutes is indexed with
+      no edit owed to it (0.15.1 review)
+- [ ] A photo rewritten in place that holds no capture time drops the
+      edit owed to it (0.15.1 review)
+- [ ] A program that clears an XMP field by leaving it out cannot clear
+      ours, and a label given while XMP writing was off can be replaced
+      (§1038)
+- [ ] The XMP merge reads each marked photo's XMP once more; not timed
+      on a share (§1038)
+- [ ] Two failures to put files back in the archive's rejects are said
+      only in the log (0.15.1 review)
+- [ ] A Lightroom import's Write reads and counts the catalog again
+      after Check, 9 s at 200,000 images (§1040)
+- [ ] The index pass writes more than its share as a library grows: 1.8
+      GB at 50,000 files and 9 to 10 GB at 200,000 (§1040)
+- [ ] A shoot folder that is itself a link into a share is taken for a
+      local one, so sixteen sidecars go to the share at once (§1040)
+- [ ] Two machines with different default presets that each first edit
+      their own copy of a frame join as two versions (§1046)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -2059,6 +2273,28 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] `greycard export` under Overwrite if changed adds a copy at each
       run that keeps no record (`--no-sidecars`, or a setting in place
       of the frame's edit); a refusal needs its words agreed (§1024)
+- [ ] Edit in with a TIFF says nothing in the window when the other app
+      does not start; only the log does (read 2026-12-22, not
+      reproduced)
+- [ ] Two export names that differ only in how an accent is stored count
+      as two in a set and are one file on a Mac: under Overwrite the
+      second replaces the first (read 2026-12-22, not reproduced)
+- [ ] A long name pattern with a long version name passes 255 bytes and
+      the export fails: cut the joined name (read 2026-12-22, not
+      reproduced)
+- [ ] An exported version with no usable name is numbered by its place
+      in the set, so its file name changes with the selection (audit,
+      2026-12-22)
+- [ ] Edit in cannot start a program given as a Windows shortcut or a
+      batch file (Windows read, 2026-12-22)
+- [ ] After a panic while a file opens, the export queue's lens and look
+      are still the failed file's (0.15.1 review)
+- [ ] JPEG XL's line is out of date: a permissive pure-Rust encoder
+      exists, jixel, lossy and lossless, at about 0.42 of our JPEG and
+      0.60 of our 16-bit TIFF (issue 421)
+- [ ] While a photo's edit is owed from a folder that is gone for good,
+      every command-line export of it fails, and the log does not say
+      how to clear it (0.15.1 review)
 
 ### Speed and memory
 
@@ -2172,6 +2408,27 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       picture before the paste
 - [ ] The masks cache on disk has no limit (§425), and cut-off
       `.partial` cache files are left behind
+- [ ] A tile whose develop panics is not marked failed, so each scroll
+      past decodes and panics again (read 2026-12-22, not reproduced)
+- [ ] Leaving three edited frames quickly can drop the second's kept
+      picture, which is then developed twice (read 2026-12-22, not
+      reproduced)
+- [ ] Fills are held in memory for each variation tried until another
+      file opens (audit, 2026-12-22)
+- [ ] A shader variant's build catches validation errors only: one that
+      runs out of memory is failed for the session, and in the
+      build-at-once mode panics the window's thread (audit, 2026-12-22)
+- [ ] A held lens or noise slider gets no reduced develop, as the Detail
+      sliders do (audit, 2026-12-22)
+- [ ] Subject took 2.5 s every time on one 61 MP frame; not looked into
+      (audit, 2026-12-22)
+- [ ] Thumbnails were quicker on 16 threads than on the 8 we choose, on
+      one 32-thread machine (audit, 2026-12-22)
+- [ ] A GPU lost across a sleep leaves greycard on the CPU until a
+      restart (Windows and Mac read, 2026-12-22)
+- [ ] A frame of the viewport takes about 1 s on a Qualcomm Adreno under
+      Vulkan: a cheaper view while a slider is held, if DX12 is as slow
+      (issue 739)
 
 ### Platforms, packaging, and code health
 
@@ -2344,6 +2601,77 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       the session's saves, where a short retry would do. The files
       beside it (roots, filter presets, the export queue) are
       unchecked for the same
+- [ ] README and `where-greycard-fits.md` still count German among the
+      unread drafts, and the second still names the editor's `--export`
+      where `greycard export` is meant (docs audit, 2026-12-22)
+- [ ] The guide names no list of the raw extensions that open, and does
+      not say that every export is marked 300 pixels per inch (docs
+      audit, 2026-12-22)
+- [ ] Command-line parts no guide page covers: `info`, `register`,
+      `merge hdr --deghost`, `library index --tree` and `--prune`,
+      `library list --sort`, `--count`, and `--paths`, `develop --dng
+      --ai-denoise`, and the editor's `--grid`, `--zoom`,
+      `--hide-panels`, and display profile flags (docs audit,
+      2026-12-22)
+- [ ] The README's picture of the window dates from November, before the
+      strips and the top bar (docs audit, 2026-12-22)
+- [ ] The published 0.15.0 changelog says "catalog sheet" for the import
+      menu, is loose on when `--version-name` exits 2, and leaves out
+      that Compare on Developed now develops unedited frames (docs
+      audit, 2026-12-22)
+- [ ] The ignored test `a_thousand_frames_for_the_numbers` prints its
+      numbers, then fails removing its folder with the database open
+      (audit, 2026-12-22)
+- [ ] A folder macOS refuses greycard looks empty: usage texts in
+      Info.plist, and the root says why (Mac read, 2026-12-22)
+- [ ] Paths over 260 characters on Windows are untried in open, export,
+      reveal, and trash (Windows read, 2026-12-22)
+- [ ] Two reports owed upstream: Slint losing a pixel turning a size to
+      logical and back (issue 848), and winit stopping halfway when a
+      window moves between scales (issue 839)
+- [ ] Hand tests to add to `release-checks.md`: Windows at 175%, trash
+      from a share and a stick, Safely Remove, a long path, folder
+      access refused on a Mac, letters through a resize, an online-only
+      folder, and sleep and wake (Windows and Mac read, 2026-12-22)
+- [ ] About 60 hand-offs back to the window are replaced in the tests,
+      so a lost landing passes them all: one shared helper, and one test
+      through a real event loop for a save, a delete, and a move (test
+      audit, 2026-12-22)
+- [ ] Tests for a full disk, a read-only destination, and an export
+      folder that goes mid-set: the old file whole, nothing partial
+      left, and the reason said (test audit, 2026-12-22)
+- [ ] Tests for a failed save tried again at the close, a hung save
+      beside work in another folder, and Forget missing on a drive never
+      added (test audit, 2026-12-22)
+- [ ] Bloom, halation, a negative, and film each exported to a file and
+      held to the CPU's render; none is today (test audit, 2026-12-22)
+- [ ] CI installs exiv2 and libheif, and a test whose tool is absent
+      fails there; today about a dozen pass without running (test audit,
+      2026-12-22)
+- [ ] The Mac and Windows CI legs fail when every GPU test was skipped
+      (test audit, 2026-12-22)
+- [ ] AMaZE's GPU test allows 0.1 of scale: bound the count in any 16 by
+      16 block too (test audit, 2026-12-22)
+- [ ] Tests that measure 50 ms to 2 s of wall time, and tests that sleep
+      and then assert that nothing happened: count the work instead
+      (test audit, 2026-12-22)
+- [ ] Tests that check fields or a counter where their name promises a
+      file: preset save, the Lightroom write, Overwrite if changed, Keep
+      both, version delete, and hot pixels (test audit, 2026-12-22)
+- [ ] The ignored real-frame GPU tests go into `release-checks.md`;
+      about 90 ignored tests give no reason (test audit, 2026-12-22)
+- [ ] CI never compiles the tests with `nikon-he`, nor runs them in
+      release mode (test audit, 2026-12-22)
+- [ ] The reduced picture taken back on Qualcomm (`held_reduce_faulty`)
+      once the driver or our shader is right; the vendor id under DX12
+      is from memory (issue 739)
+- [ ] No test covers the one line that turns the held sliders' reduce
+      off for the window's own adapter (issue 739)
+- [ ] The guide says how to overexpose film and print it back down,
+      Light's Exposure up and Film's down, and that a mask's Grain lies
+      over the film's (research, 2026-12-23)
+- [ ] `a_zoom_glides_to_its_level_and_a_wheel_takes_over` failed once on
+      a slow Mac runner, with no fix since (CI report, 2026-12-24)
 
 ### The interface
 
@@ -2479,3 +2807,13 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       frame, so another cause could blank the window; the Develop
       view's texture takes its size through the same cast and can be a
       pixel short; the least size set inside a scale change (issue 839)
+- [ ] The camera JPEG setting's hover text says "marked +JPEG"; the
+      thumbnail reads "CR3 + JPG" (docs audit, 2026-12-22)
+- [ ] The letters' atlas is cleared after a lost frame only on the paths
+      we know of (§1018); clear it after any failed frame (issue 876)
+- [ ] The German glossary disagrees with its catalog, and the Korean
+      catalog's word for a panic wants a native reader (translation
+      review, 2026-12-22)
+- [ ] The note under a hovered history step leaves out film, effects,
+      lens blur, Negative, hot pixels, and the highlight fill, so such a
+      step looks wrong and nothing says so (research, 2026-12-23)
