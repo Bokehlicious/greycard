@@ -51,6 +51,7 @@ design note behind it.
 - Automatic chromatic aberration on Bayer raws no longer draws green and red fringes along distant ridges under a smooth sky ([§1039](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1039-a-lens-shaped-ca-fit-on-bayer.md)).
 - The learned denoiser no longer crashes greycard when it loads onto a nearly full graphics card.
 - The Fast and Balanced learned denoisers keep their full tile size on graphics cards with less free memory.
+- A Depth mask in an export no longer crashes when the graphics card fills up between frames.
 
 ### Library
 

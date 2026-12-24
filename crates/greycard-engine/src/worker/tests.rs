@@ -10040,7 +10040,7 @@ fn white_at(temperature: f64) -> Edit {
 
 /// The sidecar of `raw` written beside it, its own line under `edit`
 /// and the frame at `turn`.
-fn write_sidecar(raw: &std::path::Path, edit: Edit, turn: u8) {
+pub(super) fn write_sidecar(raw: &std::path::Path, edit: Edit, turn: u8) {
     let mut sidecar = greycard_edit::Sidecar {
         line: greycard_edit::Line::of(edit, 0).unwrap(),
         turn,

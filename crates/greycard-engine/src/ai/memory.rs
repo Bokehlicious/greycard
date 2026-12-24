@@ -246,19 +246,16 @@ pub enum MaskModel {
 /// 0.8. One figure for all four would refuse the Sky on a card with
 /// room for it, so each asks for its own.
 ///
-/// The Depth model (DA3 Metric Large, fp32) is not measured on a card:
-/// its figure is the CPU's resident peak, `mask_peak` with
-/// `GREYCARD_PEAK_ON=cpu`, the process's resident memory over what it
-/// held before the load: 2.23 GiB at a 3:2 input (504 by 336, 864
-/// tokens) and 2.27 at a square one (504 by 504, about 1.5 times the
-/// tokens), the larger rounded up. A card's run is unmeasured.
+/// The Depth model (DA3 Metric Large, fp32) took 1.90 GiB at a square
+/// input (504 by 504), its largest, and 1.89 at a 3:2 one, its load and
+/// warm-up all of it; what a run adds after is [`depth_adds`]'s.
 const fn mask_peak(model: MaskModel) -> u64 {
     let tenths = match model {
         MaskModel::Sky => 9,
         MaskModel::Subject => 60,
         MaskModel::Sam => 25,
         MaskModel::People => 45,
-        MaskModel::Depth => 23,
+        MaskModel::Depth => 20,
     };
     tenths * TENTH_GIB
 }
@@ -429,6 +426,22 @@ pub(super) fn denoise_load_needs(model: &Model, whole: Option<usize>) -> u64 {
 /// The card's free memory a learned mask's model needs.
 pub fn mask_needs(model: MaskModel) -> u64 {
     mask_peak(model) + CARD_MARGIN
+}
+
+/// What a run of the Depth model adds to a session held whose largest
+/// input was smaller: at most 0.57 GiB (504 square after 504 by 14).
+/// Measured as [`mask_peak`]'s figures are, on one card, so asked with
+/// 0.2 over: short of it a frame takes a second on the CPU.
+const DEPTH_GROWS: u64 = 8 * TENTH_GIB;
+
+/// The card's free memory a run of the Depth model on an input of
+/// `input` pixels adds to its session held there, `largest` the pixels
+/// of the largest it has run. One no larger adds nothing, in any order,
+/// the provider keeping the largest input's buffers, and ran with 51 MiB
+/// free. Asked without the whole [`CARD_MARGIN`], as a removal running
+/// asks ([`load_asks`]): the load asked for that.
+pub(super) fn depth_adds(largest: usize, input: usize) -> u64 {
+    if input > largest { DEPTH_GROWS } else { 0 }
 }
 
 /// Who holds the memory a run is short of, as its refusal says it

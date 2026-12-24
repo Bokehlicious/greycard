@@ -1254,8 +1254,8 @@ impl Ai {
     }
 
     /// The learned masks' sessions on the card dropped, by each one's
-    /// own provider: SAM's, the People model's, Subject's, and the sky
-    /// model's. What they made is kept.
+    /// own provider: SAM's, the People model's, Subject's, the sky
+    /// model's, and the Depth model's. What they made is kept.
     fn drop_card_masks(&mut self) {
         let on_card = |p: Provider| p != Provider::Cpu;
         if self.sam.as_ref().is_some_and(|s| on_card(s.providers().0)) {
@@ -1269,6 +1269,13 @@ impl Ai {
         }
         if self.sky.as_ref().is_some_and(|s| on_card(s.provider())) {
             self.sky = None;
+        }
+        if self
+            .depth_session
+            .as_ref()
+            .is_some_and(|s| on_card(s.provider()))
+        {
+            self.depth_session = None;
         }
     }
 
