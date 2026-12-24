@@ -985,68 +985,6 @@ fn import_looked(
             {
                 report.old_process += 1;
             }
-            match image
-                .develop
-                .as_deref()
-                .map(|t| lightroom::read_table(t, ""))
-            {
-                Some(Ok(imported)) => {
-                    // The crop is the frame's, carried beside the
-                    // mapper's preset where the file says its size; one
-                    // that does not read is not, and stays named. A
-                    // Transform is carried with it where a turn and
-                    // tilts come near, and stays named where none do.
-                    let words = image
-                        .develop
-                        .as_deref()
-                        .map(crate::lightroom_exports::words)
-                        .unwrap_or_default();
-                    let unread = Crop::unreadable(&words);
-                    let transformed = would_carry(&words, &image.shape) == Transformed::Carried;
-                    if transformed {
-                        report.transforms += 1;
-                        report.transforms_found += usize::from(found);
-                    }
-                    for name in imported
-                        .unmapped
-                        .into_iter()
-                        .filter(|n| n != "crop" || unread)
-                        .filter(|n| !transformed || !lightroom::transform::is_transform_key(n))
-                    {
-                        *report.not_carried.entry(name).or_default() += 1;
-                    }
-                }
-                _ => report.unreadable_develop += 1,
-            }
-        } else if let Some(settings) = image.develop.as_deref() {
-            // Only cropped ([`crop_of`]): counted as the write lays it
-            // ([`developed`]), the crop and the Transform it was drawn
-            // over, and named as an edit's are where not carried.
-            let words = crate::lightroom_exports::words(settings);
-            let unread = Crop::unreadable(&words);
-            if Crop::of(&words).is_some() || unread {
-                if unread {
-                    *report.not_carried.entry("crop".into()).or_default() += 1;
-                }
-                if would_carry(&words, &image.shape) == Transformed::Carried {
-                    report.transforms += 1;
-                    report.transforms_found += usize::from(found);
-                } else if let Ok(imported) = lightroom::read_table(settings, "") {
-                    for name in imported
-                        .unmapped
-                        .into_iter()
-                        .filter(|n| lightroom::transform::is_transform_key(n))
-                    {
-                        *report.not_carried.entry(name).or_default() += 1;
-                    }
-                }
-            }
-        }
-        // A frame Lightroom counts as undeveloped may still be cropped
-        // ([`crop_of`]).
-        if crop_of(image).is_some() {
-            report.crops += 1;
-            report.crops_found += usize::from(found);
         }
         if let Some(code) = image.shape.orientation.as_deref().map(str::trim) {
             report.oriented += 1;
@@ -1087,6 +1025,13 @@ fn import_looked(
         }
     }
     report.keywords = keywords.len();
+    let develops = Develops::of(&catalog.images, at);
+    report.transforms = develops.transforms;
+    report.transforms_found = develops.transforms_found;
+    report.crops = develops.crops;
+    report.crops_found = develops.crops_found;
+    report.unreadable_develop = develops.unreadable;
+    report.not_carried = develops.not_carried;
 
     // The collections, under the set named for the catalog.
     let top = match &options.set {
@@ -1410,6 +1355,132 @@ fn import_looked(
     );
     report.written = Some(written);
     Ok((report, look))
+}
+
+/// What the report counts of the images' develop settings: what each
+/// would carry, and by name what it would not.
+#[derive(Debug, Default, PartialEq)]
+struct Develops {
+    transforms: usize,
+    transforms_found: usize,
+    crops: usize,
+    crops_found: usize,
+    unreadable: usize,
+    not_carried: BTreeMap<String, usize>,
+}
+
+/// The images one thread counts at a time ([`Develops::of`]).
+const COUNTED_AT_ONCE: usize = 256;
+
+impl Develops {
+    /// The counts over `images`, each found when it is in `at`. Every
+    /// image's settings are read as the write will read them, some
+    /// kilobytes of text each, which is most of a dry run's work: so on
+    /// a few threads, whose counts are sums and add up in any order.
+    fn of(images: &[Image], at: &HashMap<i64, PathBuf>) -> Develops {
+        use std::sync::atomic::AtomicUsize;
+        let parts: Vec<&[Image]> = images.chunks(COUNTED_AT_ONCE).collect();
+        let threads = std::thread::available_parallelism()
+            .map_or(1, |n| n.get())
+            .min(8)
+            .min(parts.len());
+        let next = AtomicUsize::new(0);
+        let count = || {
+            let mut counts = Develops::default();
+            while let Some(part) = parts.get(next.fetch_add(1, Ordering::Relaxed)) {
+                for image in *part {
+                    counts.count(image, at.contains_key(&image.id));
+                }
+            }
+            counts
+        };
+        std::thread::scope(|s| {
+            let running: Vec<_> = (0..threads).map(|_| s.spawn(count)).collect();
+            running
+                .into_iter()
+                .map(|t| t.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+                .fold(Develops::default(), Develops::and)
+        })
+    }
+
+    fn and(mut self, other: Develops) -> Develops {
+        self.transforms += other.transforms;
+        self.transforms_found += other.transforms_found;
+        self.crops += other.crops;
+        self.crops_found += other.crops_found;
+        self.unreadable += other.unreadable;
+        for (name, n) in other.not_carried {
+            *self.not_carried.entry(name).or_default() += n;
+        }
+        self
+    }
+
+    fn count(&mut self, image: &Image, found: bool) {
+        if image.edited {
+            match image
+                .develop
+                .as_deref()
+                .map(|t| lightroom::read_table(t, ""))
+            {
+                Some(Ok(imported)) => {
+                    // The crop is the frame's, carried beside the
+                    // mapper's preset where the file says its size; one
+                    // that does not read is not, and stays named. A
+                    // Transform is carried with it where a turn and
+                    // tilts come near, and stays named where none do.
+                    let words = image
+                        .develop
+                        .as_deref()
+                        .map(crate::lightroom_exports::words)
+                        .unwrap_or_default();
+                    let unread = Crop::unreadable(&words);
+                    let transformed = would_carry(&words, &image.shape) == Transformed::Carried;
+                    if transformed {
+                        self.transforms += 1;
+                        self.transforms_found += usize::from(found);
+                    }
+                    for name in imported
+                        .unmapped
+                        .into_iter()
+                        .filter(|n| n != "crop" || unread)
+                        .filter(|n| !transformed || !lightroom::transform::is_transform_key(n))
+                    {
+                        *self.not_carried.entry(name).or_default() += 1;
+                    }
+                }
+                _ => self.unreadable += 1,
+            }
+        } else if let Some(settings) = image.develop.as_deref() {
+            // Only cropped ([`crop_of`]): counted as the write lays it
+            // ([`developed`]), the crop and the Transform it was drawn
+            // over, and named as an edit's are where not carried.
+            let words = crate::lightroom_exports::words(settings);
+            let unread = Crop::unreadable(&words);
+            if Crop::of(&words).is_some() || unread {
+                if unread {
+                    *self.not_carried.entry("crop".into()).or_default() += 1;
+                }
+                if would_carry(&words, &image.shape) == Transformed::Carried {
+                    self.transforms += 1;
+                    self.transforms_found += usize::from(found);
+                } else if let Ok(imported) = lightroom::read_table(settings, "") {
+                    for name in imported
+                        .unmapped
+                        .into_iter()
+                        .filter(|n| lightroom::transform::is_transform_key(n))
+                    {
+                        *self.not_carried.entry(name).or_default() += 1;
+                    }
+                }
+            }
+        }
+        // A frame Lightroom counts as undeveloped may still be cropped
+        // ([`crop_of`]).
+        if crop_of(image).is_some() {
+            self.crops += 1;
+            self.crops_found += usize::from(found);
+        }
+    }
 }
 
 /// How many of the images found (`at`), each its id and its catalog

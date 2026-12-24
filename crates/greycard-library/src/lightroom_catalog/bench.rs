@@ -270,6 +270,69 @@ fn an_import_writes_what_it_wrote_before_from_fewer_reads() {
     }
 }
 
+/// The settings counted on a few threads are the counts of one image
+/// after another, and the report says them: over several parts' worth of
+/// images, some of their files gone, some of their settings unreadable,
+/// some with a crop or a Transform, and some with what is not carried.
+#[test]
+fn settings_counted_side_by_side_are_the_counts_one_by_one() {
+    let dir = scratch("lrcat-counts").keep();
+    let (catalog, here) = (dir.join("Archive.lrcat"), dir.join("photos"));
+    archive(
+        &catalog,
+        &here,
+        &dngs(&dir),
+        COUNTED_AT_ONCE * 3 + 7,
+        Fill::Real,
+    );
+    // Texts of our own over the first images': one that does not read,
+    // and one with a Transform that is carried.
+    let db = Connection::open(&catalog).unwrap();
+    for (from, text) in [
+        (0, "s = { Exposure2012 = "),
+        (90, "s = { Exposure2012 = 0.5, PerspectiveRotate = 5 }"),
+    ] {
+        let set = db
+            .execute(
+                "UPDATE Adobe_imageDevelopSettings SET text = ?1 WHERE image IN \
+                 (SELECT id_local FROM Adobe_images ORDER BY id_local LIMIT 90 OFFSET ?2)",
+                rusqlite::params![text, from],
+            )
+            .unwrap();
+        assert!(set > 0);
+    }
+    drop(db);
+    let options = Options {
+        roots: vec![("D:/Archive".into(), here.clone())],
+        library: dir.join("library").join("library.sqlite"),
+        ..Options::default()
+    };
+    let never = AtomicBool::new(false);
+    let (report, look) = import_from(&catalog, &options, None, &mut |_| {}, &never).unwrap();
+    let images = read(&catalog).unwrap().images;
+    assert!(images.len() > COUNTED_AT_ONCE * 3);
+    let mut one_by_one = Develops::default();
+    for image in &images {
+        one_by_one.count(image, look.at.contains_key(&image.id));
+    }
+    assert_eq!(Develops::of(&images, &look.at), one_by_one);
+    let said = Develops {
+        transforms: report.transforms,
+        transforms_found: report.transforms_found,
+        crops: report.crops,
+        crops_found: report.crops_found,
+        unreadable: report.unreadable_develop,
+        not_carried: report.not_carried.clone(),
+    };
+    assert_eq!(said, one_by_one, "{report}");
+    // Each of the counts has something to say.
+    let c = &one_by_one;
+    assert!(c.unreadable > 0 && !c.not_carried.is_empty(), "{c:?}");
+    assert!(c.crops > c.crops_found && c.crops_found > 0, "{c:?}");
+    assert!(c.transforms > 0 && c.transforms_found > 0, "{c:?}");
+    greycard_core::testing::remove_dir_retry(&dir);
+}
+
 /// The hash a frame's read gives is the library's own of the file, for
 /// a raw shorter than the head the hash reads, one just at it, one just
 /// past it, and one well past it.
