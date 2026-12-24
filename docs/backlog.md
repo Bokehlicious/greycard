@@ -384,13 +384,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       194)
 - [ ] Saturation in the shadows or the highlights alone, with the
       hue held (pixls, 2026-10-24)
-- [ ] A default preset applied to every frame on its first open, so
-      the tools a user never wants start off (pixls, 2026-10-24;
-      asked again as a saved baseline, discussion 59, 2026-10-30).
-      The display curve with it, so AgX can be someone's default
-      before it is everyone's: an edit then has to write its curve
-      from the first change, and a sidecar without one stays per
-      channel (2026-11-14)
 - [ ] The parametric curve's three dividers show where they sit as
       numbers and take a typed value, beside the drag on the graph
       (2026-11-14)
