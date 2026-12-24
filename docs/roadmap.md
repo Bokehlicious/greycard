@@ -10,11 +10,31 @@ are in `docs/backlog.md`: an item moves here when we say yes to it.
 
 ## Next
 
-0.15.1: what a review of 0.15.0 found, fixed.
+0.15.1: fixes for 0.15.0, picked onto its release line.
 
 - [ ] A keyboard layout with no key for a shortcut's letter, Thai among
       them, closes greycard at its start on Windows (issue 930, PR 936;
       issue 942 may be the same)
+- [ ] The fixes picked from master onto the release line, built and
+      tested there as one: the Fill's memory (§1041), the card's room
+      asked before a learned model, the Qualcomm drag (issue 739), the
+      locked library's wait (PR 925), and Rust 1.101's lints
+- [ ] The Mac and Windows checks of `docs/release-checks.md`
+
+0.16.0
+
+- [ ] JPEG XL, opened and exported (issue 421)
+- [ ] The default preset, tried by hand (§1046), and the film's
+      Halation and Grain amounts (§1042)
+- [ ] The Highlights and Shadows guide at an edge (§1043) and the
+      lens-shaped CA fit (§1039), both process 18, and the XMP kept at
+      a save (§1038), tried by hand
+- [ ] A Fujifilm white balance shift counted in the camera match
+      (issue 944)
+- [ ] The curve's dropper put down on leaving Curves (issue 938)
+- [ ] `.greycard` off the name of an export beside its raw (issue 116)
+- [ ] Pull requests 918, 921, 939, and 940
+
 
 ## Planned
 
