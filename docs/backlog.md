@@ -1572,8 +1572,9 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] The corner fill trial's result: the plain model fills a 5 degree
       turn's corners in 2 to 6 s and holds at web size, soft on grass,
       water, and brick at 100%; the three repairs above come first,
-      then the Past the edge switch filling, off by default (report
-      and prototype with the kept data, 2026-12-24)
+      then the Past the edge switch filling, off by default; the
+      owner said to continue, with no mark in an export's metadata for
+      now (report and prototype with the kept data, 2026-12-24)
 
 ### Develop tools and film
 
