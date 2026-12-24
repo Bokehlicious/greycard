@@ -87,6 +87,9 @@ and the rating in the sidecar.
   link's other names are not followed.
 - A frame with no capture time in its EXIF sorts by its file's time,
   which the write moves.
+- An exported JPEG rated in greycard is no longer the bytes its export
+  recorded, so the next export under Overwrite if changed takes it for
+  another's file and does not write over it unasked.
 - The camera's JPEG that goes with a raw as one frame is not written.
 - Keywords, title, and caption are not written into the file.
 - The change could go into the archive's copy too, which would keep the

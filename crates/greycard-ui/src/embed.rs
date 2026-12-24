@@ -22,6 +22,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use greycard_edit::Sidecar;
 use greycard_edit::meta::Meta;
 use greycard_edit_io::embedded::{self, Put};
 use greycard_library::{Library, Roots};
@@ -87,20 +88,34 @@ struct Job {
 /// owed the change. Before the save is made, which takes the new ones
 /// for what is known.
 pub(crate) fn note(st: &mut State, file: usize) {
-    if !st.window.embed_ratings {
-        return;
-    }
     let (Some(path), Some(sidecar)) = (st.files.get(file), st.sidecars.get(file)) else {
         return;
     };
+    if let Some(meta) = owed_by(st, path, sidecar) {
+        let path = path.clone();
+        st.work.embeds.owed.insert(path, meta);
+    }
+}
+
+/// [`note`] of the frame at `path` with the `sidecar` about to be saved,
+/// for one no longer listed.
+pub(crate) fn note_detached(st: &mut State, path: &Path, sidecar: &Sidecar) {
+    if let Some(meta) = owed_by(st, path, sidecar) {
+        st.work.embeds.owed.insert(path.to_path_buf(), meta);
+    }
+}
+
+/// What the picture at `path` is owed by a save of `sidecar`, if anything.
+fn owed_by(st: &State, path: &Path, sidecar: &Sidecar) -> Option<Meta> {
+    if !st.window.embed_ratings {
+        return None;
+    }
     let marks = |m: &Meta| (m.rating, m.label);
     let known = sidecar.baseline.as_ref().map(|b| marks(&b.meta));
     // One owed already is owed what the frame has now.
     let owed = st.work.embeds.owed.contains_key(path);
-    if (owed || known.unwrap_or_default() != marks(&sidecar.meta)) && embedded::takes_marks(path) {
-        let (path, meta) = (path.clone(), sidecar.meta.clone());
-        st.work.embeds.owed.insert(path, meta);
-    }
+    let changed = owed || known.unwrap_or_default() != marks(&sidecar.meta);
+    (changed && embedded::takes_marks(path)).then(|| sidecar.meta.clone())
 }
 
 /// The save of the frame at `path` is on disk: its picture's turn, when
@@ -281,7 +296,6 @@ pub(crate) fn finish(st: &mut State, stall: Option<Duration>) {
 mod tests {
     use super::*;
     use crate::testing::{state_for, window};
-    use greycard_edit::Sidecar;
     use greycard_edit::meta::Label;
     use greycard_edit_io::on_disk::inside_read;
     use greycard_library::fixture::write_jpeg_with_packet;
@@ -369,6 +383,32 @@ mod tests {
         st.sidecars[0].meta.set_title("Low tide");
         crate::sidecars::write_file(&mut st, 0);
         assert_eq!(std::fs::read(&file).unwrap(), before);
+        drop(st);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// A rating held while its frame is moved or deleted is in the file
+    /// too once it is saved, though another folder be open by then.
+    #[test]
+    fn a_rating_saved_after_its_folder_was_left_is_in_the_file() {
+        use crate::panel::move_frames::{flush_detached_save, snapshot};
+        let dir = scratch("detached");
+        let files = [dir.join("a.jpg"), dir.join("b.jpg")];
+        for f in &files {
+            write_jpeg_with_packet(f, None);
+        }
+        let app = window(FILES);
+        let (state, _worker) = state_for(&app, vec![files[0].clone()]);
+        let mut st = state.borrow_mut();
+        st.window.write_sidecars = true;
+        st.window.embed_ratings = true;
+        st.sidecars[0].meta.set_rating(4);
+        let held = snapshot(&mut st, 0).unwrap();
+        st.files[0] = files[1].clone();
+        st.sidecars[0] = Sidecar::default();
+        flush_detached_save(&mut st, &files[0], held);
+        assert_eq!((rated(&files[0]), stars(&files[0])), (4, Some(4)));
+        assert_eq!(stars(&files[1]), None);
         drop(st);
         crate::testing::remove_dir_retry(&dir);
     }
