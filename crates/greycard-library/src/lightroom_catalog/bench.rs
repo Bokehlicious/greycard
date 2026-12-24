@@ -270,6 +270,112 @@ fn an_import_writes_what_it_wrote_before_from_fewer_reads() {
     }
 }
 
+/// A catalog's stack that names one frame thousands of times over, and
+/// a hundred stacks after it that share that frame: counted as a scan
+/// counts them, and at once. The write has no stop, so what a catalog
+/// can make it do is bounded by the catalog's size, not its square.
+#[test]
+fn a_frame_named_over_and_over_in_a_stack_does_not_hold_the_write() {
+    let dir = scratch("lrcat-one-frame-stack").keep();
+    let (catalog, here) = (dir.join("Archive.lrcat"), dir.join("photos"));
+    archive(&catalog, &here, &dngs(&dir), 120, Fill::Small);
+    let mut c = read(&catalog).unwrap();
+    c.images.retain(|i| i.master.is_none());
+    let at: HashMap<i64, PathBuf> = c
+        .images
+        .iter()
+        .filter_map(|i| Some((i.id, under(&here, &i.relative)?)))
+        .filter(|(_, p)| p.is_file())
+        .collect();
+    // Three frames of one folder, and none of them the same file.
+    let beside = |a: &i64, b: &i64| a != b && at[a].parent() == at[b].parent() && at[a] != at[b];
+    let ids: Vec<i64> = c
+        .images
+        .iter()
+        .map(|i| i.id)
+        .filter(|i| at.contains_key(i))
+        .collect();
+    let (one, two, three) = ids
+        .windows(3)
+        .find(|w| beside(&w[0], &w[1]) && beside(&w[1], &w[2]) && beside(&w[0], &w[2]))
+        .map(|w| (w[0], w[1], w[2]))
+        .unwrap();
+    const OVER: usize = 4_000;
+    let stack = |images: Vec<i64>| CatalogStack {
+        images,
+        collapsed: false,
+    };
+    let mut over = vec![one; OVER];
+    over.push(three);
+    c.stacks = vec![stack(over)];
+    // Fifty that share its frame and hold another, and fifty all of
+    // whose frames it holds.
+    c.stacks.extend((0..50).map(|_| stack(vec![one, two])));
+    c.stacks.extend((0..50).map(|_| stack(vec![one, three])));
+    let into = dir.join("library").join(collections::DIR);
+    for (made, there) in [(1, 50), (0, 51)] {
+        let mut written = Written::default();
+        let started = Instant::now();
+        write_stacks(
+            &c,
+            &at,
+            &HashMap::new(),
+            (&mut HashMap::new(), &mut crate::KeyPaths::default()),
+            (&into, 4),
+            &mut written,
+        )
+        .unwrap();
+        let took = started.elapsed();
+        assert_eq!((written.stacks, written.stacks_there), (made, there));
+        let shared = "a frame of it in another stack already";
+        assert_eq!(written.stacks_not_written.get(shared), Some(&50));
+        assert!(took < std::time::Duration::from_secs(5), "{took:?}");
+    }
+    greycard_core::testing::remove_dir_retry(&dir);
+}
+
+/// Files written side by side: every one of them, no more at once than
+/// asked for; and one that fails ends it with its own error, those not
+/// begun by then left alone.
+#[test]
+fn a_file_that_fails_ends_those_written_beside_it() {
+    use std::sync::atomic::AtomicUsize;
+    let files: Vec<usize> = (0..200).collect();
+    let (now, most) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let done = Mutex::new(Vec::new());
+    let write = |n: &usize| {
+        most.fetch_max(now.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        now.fetch_sub(1, Ordering::SeqCst);
+        done.lock().unwrap().push(*n);
+        Ok(())
+    };
+    side_by_side(&files, 4, write).unwrap();
+    let mut all = std::mem::take(&mut *done.lock().unwrap());
+    all.sort();
+    assert_eq!(all, files);
+    let most = most.load(Ordering::SeqCst);
+    assert!((2..=4).contains(&most), "{most} at once");
+
+    for at_once in [1, 4] {
+        let begun = AtomicUsize::new(0);
+        let said = side_by_side(&files, at_once, |n| {
+            begun.fetch_add(1, Ordering::SeqCst);
+            if *n == 10 {
+                return Err(std::io::Error::other("no room for the tenth"));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            Ok(())
+        });
+        assert_eq!(said.unwrap_err().to_string(), "no room for the tenth");
+        let begun = begun.into_inner();
+        assert!(
+            (11..100).contains(&begun),
+            "{begun} begun, {at_once} at once"
+        );
+    }
+}
+
 /// The settings counted on a few threads are the counts of one image
 /// after another, and the report says them: over several parts' worth of
 /// images, some of their files gone, some of their settings unreadable,
@@ -330,6 +436,96 @@ fn settings_counted_side_by_side_are_the_counts_one_by_one() {
     assert!(c.unreadable > 0 && !c.not_carried.is_empty(), "{c:?}");
     assert!(c.crops > c.crops_found && c.crops_found > 0, "{c:?}");
     assert!(c.transforms > 0 && c.transforms_found > 0, "{c:?}");
+    greycard_core::testing::remove_dir_retry(&dir);
+}
+
+/// Which of a catalog's stacks are made, found there already, and
+/// passed over is as a scan of every stack before each one says, for
+/// stacks that share frames, stacks within a stack, and a second import.
+#[test]
+fn stacks_are_made_as_a_scan_of_each_would_make_them() {
+    let dir = scratch("lrcat-stacks").keep();
+    let (catalog, here) = (dir.join("Archive.lrcat"), dir.join("photos"));
+    archive(&catalog, &here, &dngs(&dir), 120, Fill::Small);
+    let read_now = || {
+        let mut c = read(&catalog).unwrap();
+        c.images.retain(|i| i.master.is_none());
+        c
+    };
+    let first = read_now();
+    let at: HashMap<i64, PathBuf> = first
+        .images
+        .iter()
+        .filter_map(|i| Some((i.id, under(&here, &i.relative)?)))
+        .filter(|(_, p)| p.is_file())
+        .collect();
+    // Runs of two to four frames, many over one another.
+    let mut c = first;
+    let mut r = Rng(0x51ac);
+    let ids: Vec<i64> = c.images.iter().map(|i| i.id).collect();
+    c.stacks = (0..90)
+        .map(|_| {
+            let from = r.below(ids.len() as u64 - 4) as usize;
+            CatalogStack {
+                images: ids[from..from + 2 + r.below(3) as usize].to_vec(),
+                collapsed: r.chance(50),
+            }
+        })
+        .collect();
+    let into = dir.join("library").join(collections::DIR);
+    let mut scanned: Vec<Vec<String>> = Vec::new();
+    for run in ["first", "again"] {
+        let (mut there, mut elsewhere, mut made) = (0, 0, 0);
+        for st in &c.stacks {
+            let found: Vec<&PathBuf> = st.images.iter().filter_map(|i| at.get(i)).collect();
+            let one_folder = found.windows(2).all(|w| w[0].parent() == w[1].parent());
+            if found.len() < 2 || !one_folder {
+                continue;
+            }
+            let hints: Vec<String> = found
+                .iter()
+                .map(|p| collections::hint_of(&crate::key_path(p)))
+                .collect();
+            if scanned.iter().any(|t| hints.iter().all(|h| t.contains(h))) {
+                there += 1;
+            } else if scanned.iter().any(|t| hints.iter().any(|h| t.contains(h))) {
+                elsewhere += 1;
+            } else {
+                scanned.push(hints);
+                made += 1;
+            }
+        }
+        let mut written = Written::default();
+        write_stacks(
+            &c,
+            &at,
+            &HashMap::new(),
+            (&mut HashMap::new(), &mut crate::KeyPaths::default()),
+            (&into, 4),
+            &mut written,
+        )
+        .unwrap();
+        assert_eq!(
+            (written.stacks, written.stacks_there),
+            (made, there),
+            "{run}"
+        );
+        let said = written
+            .stacks_not_written
+            .get("a frame of it in another stack already");
+        assert_eq!(said.copied().unwrap_or(0), elsewhere, "{run}");
+        assert!(there > 0 && elsewhere > 0, "{run}: {there}, {elsewhere}");
+        let mut on_disk: Vec<Vec<String>> =
+            stacks::read_folder(&stacks::dir_in(&into), stacks::VERSION)
+                .list
+                .iter()
+                .map(|s| s.refs.iter().map(|r| r.hint.clone()).collect())
+                .collect();
+        on_disk.sort();
+        let mut expected = scanned.clone();
+        expected.sort();
+        assert_eq!(on_disk, expected, "{run}");
+    }
     greycard_core::testing::remove_dir_retry(&dir);
 }
 

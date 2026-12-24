@@ -1203,6 +1203,9 @@ fn import_looked(
     let dir = collections::dir_beside(&options.library);
     let mut there = collections::read_folder(&dir, collections::VERSION);
     let mut keys = crate::KeyPaths::default();
+    // Those made or added to, by their places in the list, each written
+    // once when all are gathered.
+    let mut to_write: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
     for (node, name) in plain {
         let mut frames: Vec<collections::Frame> = Vec::new();
         for member in &node.members {
@@ -1237,13 +1240,14 @@ fn import_looked(
         match there
             .list
             .iter_mut()
-            .find(|c| c.set == set && c.name == bare)
+            .enumerate()
+            .find(|(_, c)| c.set == set && c.name == bare)
         {
-            Some(c) => {
+            Some((i, c)) => {
                 let added = c.add(&frames);
                 // One there already with every frame is left as it is.
                 if added.added + added.moved > 0 {
-                    c.write(&dir)?;
+                    to_write.insert(i);
                     written.joined += 1;
                 } else {
                     written.collections_there += 1;
@@ -1252,12 +1256,14 @@ fn import_looked(
             None => {
                 let mut c = Collection::new(&name);
                 c.add(&frames);
-                c.write(&dir)?;
+                to_write.insert(there.list.len());
                 there.list.push(c);
                 written.collections += 1;
             }
         }
     }
+    let to_write: Vec<&Collection> = to_write.iter().map(|&i| &there.list[i]).collect();
+    side_by_side(&to_write, threads, |c| c.write(&dir).map(drop))?;
     for (name, filter) in smart {
         let (set, bare) = collections::split_name(&name);
         if there.smart.iter().any(|s| s.set == set && s.name == bare) {
@@ -1275,7 +1281,7 @@ fn import_looked(
         at,
         &versions,
         (&mut hashes, &mut keys),
-        &dir,
+        (&dir, threads),
         &mut written,
     )?;
 
@@ -2375,6 +2381,39 @@ fn write_frame(
     Ok(Done::Written((Some(placement), made, hash)))
 }
 
+/// `write` run on each of `files`, `at_once` at a time: each is
+/// a small file of its own that waits on the disk's flush, and a disk
+/// flushes many together in little more than the time of one. The
+/// first error ends it, those not begun by then left unwritten, as one
+/// after another would have.
+fn side_by_side<T: Sync>(
+    files: &[T],
+    at_once: usize,
+    write: impl Fn(&T) -> std::io::Result<()> + Sync,
+) -> std::io::Result<()> {
+    use std::sync::atomic::AtomicUsize;
+    let next = AtomicUsize::new(0);
+    let failed: std::sync::Mutex<Option<std::io::Error>> = std::sync::Mutex::new(None);
+    let failed_now = || failed.lock().unwrap_or_else(|e| e.into_inner());
+    std::thread::scope(|s| {
+        for _ in 0..at_once.min(files.len()) {
+            s.spawn(|| {
+                while failed_now().is_none()
+                    && let Some(file) = files.get(next.fetch_add(1, Ordering::Relaxed))
+                {
+                    if let Err(e) = write(file) {
+                        failed_now().get_or_insert(e);
+                    }
+                }
+            });
+        }
+    });
+    failed
+        .into_inner()
+        .unwrap_or_else(|e| e.into_inner())
+        .map_or(Ok(()), Err)
+}
+
 /// The catalog's stacks written as ours, each a file in the stacks'
 /// folder beside the collections: the members whose files were found,
 /// the top first, a virtual copy as the version made for it. A stack
@@ -2387,7 +2426,7 @@ fn write_stacks(
     at: &HashMap<i64, PathBuf>,
     versions: &HashMap<i64, Option<String>>,
     (hashes, keys): (&mut HashMap<PathBuf, Option<String>>, &mut crate::KeyPaths),
-    collections_dir: &Path,
+    (collections_dir, at_once): (&Path, usize),
     written: &mut Written,
 ) -> Result<(), ImportError> {
     if catalog.stacks.is_empty() {
@@ -2398,7 +2437,22 @@ fn write_stacks(
     let mut there = stacks::read_folder(&dir, stacks::VERSION);
     let mut not = |why: &str| *written.stacks_not_written.entry(why.into()).or_default() += 1;
     let key = |r: &Reference| (r.hint.clone(), r.version.clone());
-    let mut made = 0;
+    // The stacks each frame is in, by their places in the list, in
+    // order and each once however often it names the frame: a stack is
+    // asked of its own frames' alone, not of every stack before it.
+    let mut holding: HashMap<(String, Option<String>), Vec<usize>> = HashMap::new();
+    let hold = |holding: &mut HashMap<_, Vec<usize>>, r: &Reference, i: usize| {
+        let at = holding.entry(key(r)).or_default();
+        if at.last() != Some(&i) {
+            at.push(i);
+        }
+    };
+    for (i, t) in there.list.iter().enumerate() {
+        for r in &t.refs {
+            hold(&mut holding, r, i);
+        }
+    }
+    let already = there.list.len();
     for st in &catalog.stacks {
         let mut refs: Vec<Reference> = Vec::new();
         let mut folders: Vec<PathBuf> = Vec::new();
@@ -2445,28 +2499,30 @@ fn write_stacks(
             not("its frames in more than one folder");
             continue;
         }
-        if there
-            .list
+        // One holding them all holds the first, and is in each other's
+        // list: no stack's own frames are gone through.
+        let of = |r: &Reference| holding.get(&key(r)).map_or(&[][..], Vec::as_slice);
+        let whole = of(&refs[0])
             .iter()
-            .any(|t| refs.iter().all(|r| t.refs.iter().any(|q| key(q) == key(r))))
-        {
+            .any(|i| refs.iter().all(|r| of(r).binary_search(i).is_ok()));
+        if whole {
             written.stacks_there += 1;
             continue;
         }
-        if there
-            .list
-            .iter()
-            .any(|t| t.refs.iter().any(|q| refs.iter().any(|r| key(q) == key(r))))
-        {
+        if refs.iter().any(|r| holding.contains_key(&key(r))) {
             not("a frame of it in another stack already");
             continue;
         }
+        for r in &refs {
+            hold(&mut holding, r, there.list.len());
+        }
         let mut stack = Stack::new(refs);
         stack.open = !st.collapsed;
-        stack.write(&dir)?;
         there.list.push(stack);
-        made += 1;
     }
+    let made = &there.list[already..];
+    side_by_side(made, at_once, |stack| stack.write(&dir).map(drop))?;
+    let made = made.len();
     written.stacks += made;
     Ok(())
 }
