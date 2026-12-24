@@ -839,8 +839,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A linear DNG among the export formats: the frame demosaiced,
       denoised, and lens-corrected, before the edit, for another
       editor to take; the merges' writer does it already (issue 352)
-- [ ] A `{title}` token in the export's Name; open: what the token is
-      for a frame with no title (discussion 147, 2026-11-28)
 - [ ] Lossy WebP as an export format: the `image` crate's encoder is
       lossless only, so lossy wants libwebp (BSD, a C build) or a
       pure-Rust encoder found; lossless is in (§632; issue 121,
