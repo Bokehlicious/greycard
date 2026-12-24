@@ -513,9 +513,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       that ignore sidecars (issue 768)
 - [ ] A count while Add in place reads its folder, and files done of the
       total on a root's index row in Jobs (issue 744)
-- [ ] The directories rawler parses on its own (CR3 boxes, maker note
-      sub-directories, RAF, RW2, Kodak, SR2) are not judged by §954;
-      a byte budget for each directory goes upstream to rawler
 - [ ] Removing a virtual copy from the open collection lands on the
       next file's first cell, not its matching copy: the reopen selects
       by file, not by cell (issue 742)
@@ -1612,7 +1609,6 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       Adobe DNG of an R5 Mark II for its tag; looks fitted on
       DNG-shooting bodies were fitted at the old brightness (§931)
 - [ ] A test that a virtual copy's develop key in the index takes a file's decode version in, for a DNG and an ARW (§981); and a raw with no embedded preview keeps its quick-develop thumbnail across a decode change.
-- [ ] Sizes a file claims, checked before rawler allocates (the 2026-12-20 fuzz crash): the raw image of a DNG (data in the file for uncompressed and lossless JPEG, and a cap near a gigapixel), its masks, and a Sinar STI thumbnail are still unchecked; the fix belongs upstream in rawler's decode_strips and decode_tiles, and a patch is written.
 - [ ] A root thumbnail over 16 megapixels is refused: check a phone DNG whose only preview is a full-size root (a 48 MP ProRAW), and raise the cap for compressed roots if one is.
 - [ ] An RW2's index read logs rawler's JPEG warnings, three a file,
       since only the embedded JPEG's EXIF is fetched and the rest
@@ -2071,11 +2067,7 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] While another program holds a frame's XMP open, the frame's edit is not saved either: chosen, and waits on a decision before it changes
 - [ ] A quit while another program holds the library's lock leaves a move or delete unwritten; a frame moved out of a folder left empty then keeps its old row, and the next launch adds a second
 - [ ] A saved frame's row that the library's lock keeps out for five seconds is only logged, and waits for the next pass over its folder
-- [ ] A view in a Lightroom catalog that recurses without end never returns from SQLite; waits on a progress handler, a rusqlite feature we do not turn on
-- [ ] A very long keyword in a Lightroom catalog is copied for each image that has it
-- [ ] Collections, stacks, and settings in our own data folder are read with no check for a regular file or a size
 - [ ] A sidecar past 256 MB is written whole with a log warning but is not read back; the largest seen is 5.4 MB
-- [ ] On Windows a link to a named pipe in a sidecar's place is not caught, and a pipe swapped in between the check and the open still holds the read
 
 - [ ] A refused CA fit, or too few tiles, also leaves the lens profile's CA off; stand the profile down only when a correction was made (§1039)
 - [ ] One color's refused CA fit drops both; judge red and blue apart (§1039)
@@ -2432,42 +2424,8 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 
 ### Platforms, packaging, and code health
 
-- [ ] Strokes from a file (§1025): the budget is per stroke, so many
-      costly strokes in one file can still stall the window (masks
-      are painted on its thread, switched-off brushes too); a budget
-      per edit or painting off the thread
 - [ ] Strokes from a file (§1025): a repair's measure costs segments
       times the picture's area with no budget
-- [ ] No limit on the brushes, snapshots, or versions a file holds;
-      one must never drop a user's work, so mark the file unread on
-      truncation rather than cut at reading
-- [ ] Paths from an opened folder (§1028), for the owner: a
-      `.greycard` folder that is itself a link is still followed (a
-      sender can plant one, a user can have made one; saving beside
-      the raw when it leads out is the option written up); and on
-      Windows a Lightroom catalog's network roots are still looked up
-      (refusing them breaks a first import from a NAS unless the
-      window says why)
-- [ ] Paths from an opened folder (§1028), open gaps: an export
-      folder that is itself a link; a link planted after a run's first
-      save; hints to any folder under the roots; links to servers met
-      while listing; links under `/dev/shm`; our own write of a set
-      over 64 MB, which every machine then ignores; hints that cannot
-      be forgotten after a NAS root is removed; nothing run on Windows
-      or macOS
-- [ ] Read 2026-12-22, not reproduced: no limit on a mask's brush
-      shapes, on snapshots and versions, or on what a Lightroom
-      catalog claims; a `.gcd` read from an
-      endless device, and a JPEG or PNG head of 0xFF bytes, do not
-      end; checking export records takes quadratic time on the
-      window's thread
-- [ ] Read 2026-12-22: what we write into files a user then shares: a
-      carried set holds the host name and the absolute paths of frames
-      in other folders, sidecars hold the host name and export paths,
-      and an export with all metadata holds the whole edit, a person
-      mask's signature and face position included
-- [ ] Read 2026-12-22: the lens database is fetched as a tarball with
-      no pinned hash
 - [ ] Read 2026-12-22, not reproduced: on unified memory, a removal's
       models stay held after the run
 - [ ] Tests leave their scratch folders in the temp folder: the
