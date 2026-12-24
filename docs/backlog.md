@@ -1549,6 +1549,21 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       about 32 GB; the crash mark's tests are unrun on Windows and the
       Mac; nothing tried in the app or on a real card at landing
       (§1041)
+- [ ] A Patch at the frame's top left corner leaves a grey smudge with
+      the plain model; a margin round the model's input removed it in
+      six frames of six (corner fill trial, 2026-12-24)
+- [ ] A fill's regrain turns grass and other fine texture into noise;
+      detail borrowed from the picture looked clearly better, and
+      needs a fallback on hard structures (corner fill trial,
+      2026-12-24)
+- [ ] A fill with picture on one side only seems to skip its level
+      match, and near-white comes back grey; neither cause is traced
+      (corner fill trial, 2026-12-24)
+- [ ] The corner fill trial's result: the plain model fills a 5 degree
+      turn's corners in 2 to 6 s and holds at web size, soft on grass,
+      water, and brick at 100%; the three repairs above come first,
+      then the Past the edge switch filling, off by default (report
+      and prototype with the kept data, 2026-12-24)
 
 ### Develop tools and film
 
