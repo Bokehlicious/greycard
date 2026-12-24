@@ -1039,7 +1039,7 @@ pub(crate) fn learned_failure(e: &anyhow::Error) -> NoLearned {
 /// The tiling the learned denoiser runs at, as the card has the room
 /// for it ([`DenoiseOn`]): its own, `held`, or the smaller tile where
 /// the card is short of its own.
-pub(crate) fn run_tiling(
+pub fn run_tiling(
     on: DenoiseOn,
     held: greycard_ai::denoise::Tiling,
 ) -> greycard_ai::denoise::Tiling {
@@ -1062,7 +1062,7 @@ pub(crate) fn key_of(
 /// `tiling`, or at one of the smaller tiles a card short of it runs at
 /// ([`crate::ai::DENOISE_SMALLER_TILES`]): the same answer, kept under
 /// the tiling it ran at. `runs` is what it ran on, which keys it too.
-pub(crate) fn cached(
+pub fn cached(
     cache: &greycard_ai::DenoiseCache,
     model: &'static greycard_ai::Model,
     tiling: greycard_ai::denoise::Tiling,

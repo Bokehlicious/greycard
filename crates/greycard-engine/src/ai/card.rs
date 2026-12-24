@@ -141,7 +141,7 @@ fn merge_running() -> bool {
 /// that refuses is in it.
 fn card_offer_now() -> Option<u64> {
     #[cfg(any(test, feature = "testing"))]
-    if FREE_BY_TEST.with(|f| f.borrow().is_some()) {
+    if free_is_by_test() {
         return None;
     }
     offer_as_size(
@@ -411,6 +411,13 @@ pub fn card_free_now() -> Option<(u64, String)> {
     let (free, _) = greycard_ai::runtime::webgpu_free_memory()?;
     let card = greycard_ai::runtime::webgpu_name().unwrap_or_else(|| "the card".into());
     Some((free, card))
+}
+
+/// Whether a test on this thread has set the free figures
+/// ([`set_free_by_test`]): the machine's own card is then not read.
+#[cfg(any(test, feature = "testing"))]
+fn free_is_by_test() -> bool {
+    FREE_BY_TEST.with(|f| f.borrow().is_some())
 }
 
 /// The next of the free figures a test on this thread has set, if it
@@ -1414,10 +1421,7 @@ impl Ai {
     /// an export has waited ([`Ai::room`]), it is refused as a run short
     /// at every tile is ([`Ai::denoise_room_at`]), and in the same words,
     /// its own tile's: a card short of the load is short of every run.
-    pub(super) fn denoise_small_load_room(
-        &mut self,
-        model: &'static Model,
-    ) -> Result<(), CardShort> {
+    pub fn denoise_small_load_room(&mut self, model: &'static Model) -> Result<(), CardShort> {
         let needs = denoise_load_needs(model, None);
         let small = move |offer| too_small(needs, offer).then_some("it");
         let what = "the learned denoiser's load";
@@ -1459,7 +1463,7 @@ impl Ai {
     /// and the engine's own denoise stands in, or an export fails. The
     /// log says what was chosen and why. Where the card's memory is not
     /// known it runs as it is.
-    pub(crate) fn denoise_room_at(
+    pub fn denoise_room_at(
         &mut self,
         model: &'static Model,
         tile: usize,
@@ -2026,7 +2030,7 @@ impl Ai {
     /// it set ([`Ai::card_by_test`]).
     fn card_size(&self) -> Option<u64> {
         #[cfg(any(test, feature = "testing"))]
-        if self.free_memory_by_test.is_some() || self.fill_by_test.is_some() {
+        if self.free_memory_by_test.is_some() || self.fill_by_test.is_some() || free_is_by_test() {
             return self.card_by_test.flatten();
         }
         greycard_ai::runtime::webgpu_memory()

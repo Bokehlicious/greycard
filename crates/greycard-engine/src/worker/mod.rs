@@ -79,7 +79,8 @@ use self::{
     thumbs::{cached_thumbnail_noting, thumb_lookup},
 };
 
-pub(crate) use self::base::{learned_failure, network, run_tiling};
+pub use self::base::{cached, run_tiling};
+pub(crate) use self::base::{learned_failure, network};
 #[cfg(any(test, feature = "testing"))]
 pub use self::prefetch::{behind_prefetch, claim};
 pub use self::thumbs::{

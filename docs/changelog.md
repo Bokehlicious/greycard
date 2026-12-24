@@ -52,6 +52,7 @@ design note behind it.
 - The learned denoiser no longer crashes greycard when it loads onto a nearly full graphics card.
 - The Fast and Balanced learned denoisers keep their full tile size on graphics cards with less free memory.
 - A Depth mask in an export no longer crashes when the graphics card fills up between frames.
+- `greycard develop --ai-denoise` no longer crashes on a nearly full graphics card: it uses smaller tiles, or the CPU.
 
 ### Library
 

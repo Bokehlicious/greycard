@@ -1520,8 +1520,10 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       remade at another size (512 against 1024), or when a fill that
       does not overlap the shape changes the picture it was found on
 - [ ] Hand test owed on Windows: the window moved between a 200% and a 100% monitor (Win+Shift+Arrow, maximized and not) keeps its size and its maximize; §1030 landed untried there (issue 839)
-- [ ] The command line's learned denoiser asks the card nothing before its load or run, 3.9 to 5.1 GiB: the largest load left unchecked (§1029)
-- [ ] The engine denoiser is loaded and warmed before its room is asked, and Depth asks at its load only, not before later runs (§1029)
+- [ ] WebGPU can still run unasked after an NPU fails to open or is let go mid-run, beside a nearly full card (§1029)
+- [ ] An NPU that lost its race is not used when the card is short of the small load (§1029)
+- [ ] Raise `DENOISE_PEAK_1024` from 3.85 to 4.2: best at 1024 is asked with 0.28 GiB of margin, not 0.5 (§1029)
+- [ ] The denoiser's NPU paths and the command line's CPU fallback at tile 512 have never run on a real NPU or with the real network (§1029)
 - [ ] A card that does not report its free memory (RADV, Macs, integrated GPUs) is never asked, so a full one can still crash a fill or a mask (§1029)
 - [ ] ONNX Runtime's WebGPU provider corrupts the heap when a buffer fails to allocate, where an error would let our CPU fallback run: report it upstream (§1029)
 - [ ] LaMa's asks are one card's and one driver's figures; with 2.2 to 2.7 GiB free it now takes the CPU where the card used to do (§1029)
