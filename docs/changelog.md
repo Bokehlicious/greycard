@@ -59,6 +59,7 @@ design note behind it.
 - A Fill too large for the computer's memory is left unmade, and its export fails, rather than ending greycard.
 - A Fill that crashed greycard now waits for a press on its row, rather than starting at each open.
 - On a Qualcomm Adreno GPU, Clarity and Structure no longer show a checkered pattern while you drag them at fit (issue 739).
+- Highlights and Shadows no longer leave a light band in the sky along a dark ridge or skyline ([§1043](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1043-the-light-sliders-guide-at-an-edge.md)).
 
 ### Library
 

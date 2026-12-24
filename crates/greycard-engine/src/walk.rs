@@ -3622,6 +3622,8 @@ fn cpu_op(
             let stage = quick.as_ref().unwrap_or(stage);
             match crate::film::apply(image, stage, &give_way).map_err(failed)? {
                 crate::film::Applied::Printed(print, read) => {
+                    // The regions stay the scene's, placed on the print.
+                    st.taps.guide = st.taps.guide.take().map(|g| Arc::new(g.over(&print)));
                     st.buf = Buf::Working(Arc::new(print));
                     st.meta.source = Source::Film(read);
                 }
@@ -3920,6 +3922,8 @@ fn device_run(
             let give_way = || hold.give_way_inside(asked);
             match crate::film::apply_on_device(ctx, input, stage, &give_way)? {
                 crate::film::Applied::Printed(print, read) => {
+                    // The regions stay the scene's, placed on the print.
+                    st.taps.guide = st.taps.guide.take().map(|g| Arc::new(g.over(&print)));
                     st.buf = Buf::Working(Arc::new(print));
                     st.meta.source = Source::Film(read);
                 }
@@ -6101,7 +6105,11 @@ mod tests {
         assert!(before.meta.source.is_scene());
         // The regions the finish's shifts read stay the scene's.
         let guide = before.taps.guide.clone().expect("a guide plane");
-        assert_eq!(after.taps.guide.as_ref(), Some(&guide));
+        // Placed on the print, whose own cells they are read among.
+        let printed = after.taps.guide.clone().expect("a guide plane");
+        assert_eq!(*printed, guide.over(&picture(&after)));
+        assert_eq!((&printed.data, printed.range), (&guide.data, guide.range));
+        assert_ne!(printed.cells, guide.cells);
 
         let Some(mut gpu) = device() else {
             return;

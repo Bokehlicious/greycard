@@ -213,7 +213,10 @@ impl FrameKept {
         let printed = self.printed.as_ref().map_or(0, |p| {
             (p.pixels.len() * std::mem::size_of::<half::f16>()) as u64
         });
-        (self.guide.data.len() * std::mem::size_of::<f32>()) as u64 + picture + printed
+        ((self.guide.data.len() + self.guide.cells.len() + self.guide.hold.len())
+            * std::mem::size_of::<f32>()) as u64
+            + picture
+            + printed
     }
 
     /// The frame's facts at `turn`.

@@ -1054,3 +1054,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§1040. A catalog's sidecars, sixteen at once](notes/1040-a-catalogs-sidecars-sixteen-at-once.md) (2026-12-24)
 - [§1041. A fill on a very large picture](notes/1041-a-fill-on-a-very-large-picture.md) (2026-12-24)
 - [§1042. Amounts for the film's halation and grain](notes/1042-film-halation-and-grain-amounts.md) (2026-12-24)
+- [§1043. The Light sliders' guide at an edge](notes/1043-the-light-sliders-guide-at-an-edge.md) (2026-12-24)

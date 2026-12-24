@@ -1926,6 +1926,10 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] Film: every stock shares one crystal size, and only the layers' curves are the stock's; for the grain rebuild (§1042)
 - [ ] Film: the line saying no black and white paper data exists is stale, since the download holds a Multigrade paper; not rechecked (§1042)
 - [ ] Film: a mask's Grain at -100 does not remove the film's own grain (§1042)
+- [ ] Highlights with Shadows on backlit trees: the outermost 12 pixels, and branches and railings 10 to 40 pixels wide, come out lighter and flatter than their inside (§1043)
+- [ ] Highlights and Shadows leave 0.05 stops at a hard edge under Dehaze, which runs after their guide's cells are made (§1043)
+- [ ] A smooth sky on the steepest part of Highlights' ramp darkens by about 0.2 stops toward a dark ridge, over some hundreds of pixels (§1043)
+- [ ] Automatic CA leaves red about 0.2 pixels over-corrected along one ridge, from one lens shape for the whole frame (§1043)
 
 ### Merge: HDR, panorama, and focus stacks
 

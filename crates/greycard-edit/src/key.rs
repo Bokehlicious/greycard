@@ -112,8 +112,10 @@ pub const DEVELOP_RECIPE: u32 = 9;
 /// 17: Clarity's and Structure's shadow fade and luminance floor at a
 /// merge's exposed scale, by the engine's recipes (0x8019 and 0x801a),
 /// as at 8: the Detail section is past the masks' tap. 18: the Bayer
-/// CA fitted as a lens, by the engine's recipes (0x801b and 0x801c), as
-/// at 7: the CA is before the masks' tap.
+/// CA fitted as a lens, and the finish's guide at an edge, by the
+/// engine's recipes (0x801d and 0x801e; 0x801b and 0x801c with the CA
+/// alone), as at 7: the CA is before the masks' tap, and the finish is
+/// past it.
 pub const PROCESS_KEYED: u32 = 18;
 
 /// The processes re-keyed by [`greycard_core::decode::DNG_DECODE`]

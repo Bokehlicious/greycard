@@ -1612,7 +1612,7 @@ fn midtones_moves_a_print_where_it_moves_the_scene() {
                 let at = x + n / 2;
                 x += n;
                 let k = (h / 2 * w + at) * 3;
-                let g = guide.at(at as f32 + 0.5, h as f32 / 2.0 + 0.5);
+                let g = guide.between(at as f32 + 0.5, h as f32 / 2.0 + 0.5);
                 let moves = |picture: &WorkingImage, source: Source| {
                     let px = [0, 1, 2].map(|c| picture.data[k + c]);
                     let shown = |midtones: f32| {

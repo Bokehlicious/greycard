@@ -391,9 +391,10 @@ pub struct Renderer {
     /// The wide rasters, a Sky's past the raster rule, in an array of
     /// their own.
     wide: Brushes,
-    /// The tone equalizer's guide plane, R16Float: a stop is a stop, so
+    /// The tone equalizer's guide plane, its cells before the filter,
+    /// and how the read is held there, Rgba16Float: a stop is a stop, so
     /// half floats hold it to a thousandth of one, and at a texel to
-    /// every few dozen source pixels the whole plane is a few megabytes.
+    /// every few dozen source pixels the whole is a few megabytes.
     guide: gpu::Texture,
     /// Its `Params::guide`: the source pixels the texture covers, and
     /// whether there is a plane to read.

@@ -4768,8 +4768,8 @@ fn a_compare_of_two_frames_with_room_for_one_stays_warm() {
         "pf-one-2.dng",
         "pf-one-3.dng",
     ];
-    let (dir, p) = dngs("prefetch-one", &names, 96, 64);
-    let (sized, size) = dngs("prefetch-one-size", &["pf-one-size.dng"], 96, 64);
+    let (dir, p) = dngs("prefetch-one", &names, 1100, 64);
+    let (sized, size) = dngs("prefetch-one-size", &["pf-one-size.dng"], 1100, 64);
     let one = shelved_bytes(&size[0]);
     let (worker, rx) = walking_worker();
     worker.shelf_by_test(Budget::Bytes(one * 3 / 2));
@@ -4846,13 +4846,13 @@ fn a_reversal_on_a_full_shelf_makes_its_own_list() {
         "pf-full-4.dng",
         "pf-full-5.dng",
     ];
-    let (dir, p) = dngs("prefetch-full", &names, 96, 64);
-    let (sized, size) = dngs("prefetch-full-size", &["pf-full-size.dng"], 96, 64);
+    let (dir, p) = dngs("prefetch-full", &names, 1100, 64);
+    let (sized, size) = dngs("prefetch-full-size", &["pf-full-size.dng"], 1100, 64);
     let one = shelved_bytes(&size[0]);
     let (worker, rx) = walking_worker();
     // Room for three prefetched bases and a half; the frames left
-    // carry their guide plane as well (a third again), so with one of
-    // them on it the shelf is full.
+    // carry their guide's planes as well (a quarter again, a cell being
+    // two pixels here), so with one of them on it the shelf is full.
     worker.shelf_by_test(Budget::Bytes(one * 7 / 2));
     let wait = std::time::Duration::from_secs(60);
     let made = |i: usize| {
@@ -5910,7 +5910,7 @@ fn the_guide_is_made_after_the_retouch() {
     let before = base.as_ref().unwrap().guide.clone();
     let (bar, beside) = ((128.0, 128.0), (200.0, 128.0));
     assert!(
-        before.at(beside.0, beside.1) - before.at(bar.0, bar.1) > 1.0,
+        before.between(beside.0, beside.1) - before.between(bar.0, bar.1) > 1.0,
         "the bar is in the base's guide"
     );
     develop_picture(&input, &edit, &mut base, &mut None);
@@ -5918,7 +5918,10 @@ fn the_guide_is_made_after_the_retouch() {
     let patched = b.kept.patched().expect("the retouch is kept").image;
     let px = &patched.data[(128 * 256 + 128) * 3..][..3];
     assert!((px[1] - 0.4).abs() < 1e-3, "the clone took the bar: {px:?}");
-    let at = (b.guide.at(bar.0, bar.1), b.guide.at(beside.0, beside.1));
+    let at = (
+        b.guide.between(bar.0, bar.1),
+        b.guide.between(beside.0, beside.1),
+    );
     assert!(
         (at.0 - at.1).abs() < 0.02,
         "the bar's ghost in the guide: {at:?}"
