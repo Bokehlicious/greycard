@@ -1060,3 +1060,5 @@ in its section; the roadmap and the changelog only point at it.
 - [§1046. The default preset](notes/1046-the-default-preset.md) (2026-12-24)
 - [§1047. A menu shortcut the layout has no key for](notes/1047-a-menu-shortcut-the-layout-has-no-key-for.md) (2026-12-24)
 - [§1048. How the camera was set, on the Info card](notes/1048-how-the-camera-was-set.md) (2026-12-24)
+- [§1049. Filmstrip layouts and display options](notes/1049-the-filmstrip-in-tiles-or-fitted.md) (2026-12-24)
+- [§1050. The comment guard warns the thread](notes/1050-the-comment-guard-warns-the-thread.md) (2026-12-24)
