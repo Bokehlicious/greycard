@@ -363,6 +363,7 @@ fn no_learned(e: NoDenoiser, model: &'static greycard_ai::Model) -> NoLearned {
     match e {
         NoDenoiser::Missing => NoLearned::Missing(model),
         NoDenoiser::Failed(why) => NoLearned::Failed(why),
+        NoDenoiser::Short(short) => NoLearned::Short(short.0),
     }
 }
 
@@ -576,12 +577,19 @@ impl WorkerModels<'_> {
     }
 
     /// The learned denoiser `model`, loaded now if it is not yet; why
-    /// not when it cannot be.
+    /// not when it cannot be. A patient walk stops asking at a card short
+    /// of it, as at one short of its run.
     fn denoiser(
         &mut self,
         model: &'static greycard_ai::Model,
     ) -> Result<&mut greycard_ai::Denoiser, NoLearned> {
-        self.ai.denoiser(model).map_err(|e| no_learned(e, model))
+        let loaded = self.ai.denoiser(model);
+        if let Err(NoDenoiser::Short(short)) = &loaded
+            && self.patient
+        {
+            self.short = Some(format!("the learned denoiser: {short}"));
+        }
+        loaded.map_err(|e| no_learned(e, model))
     }
 
     /// [`cached`], with the read's time kept as the walk's report and a

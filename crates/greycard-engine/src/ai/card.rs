@@ -5,6 +5,7 @@
 //! and kept, and the shorts a job takes when it ends.
 
 use super::*;
+use greycard_ai::denoise::{CardLoad, CardWarmUp};
 
 /// What the walk has said of the shorts it met ([`Ai::shorts_said`]).
 #[derive(Clone)]
@@ -1347,6 +1348,100 @@ impl Ai {
         }
         let tile = d.tiling().tile;
         self.denoise_room_at(model, tile)
+    }
+
+    /// How to load the learned denoiser `model`, as the card has the room
+    /// for its warm-up there ([`greycard_ai::denoise::card_warm_up`]), on
+    /// a machine whose models run on WebGPU: asked right before the load,
+    /// since ONNX Runtime does not survive a buffer the card has not the
+    /// memory for. Nothing is asked where the load opens no session on
+    /// the card, as where an NPU runs the denoiser.
+    ///
+    /// Short of the whole tile a race against the NPU warms up on, the
+    /// NPU is loaded without the card where it may run the denoiser, and
+    /// the race left for a load with the room; else the card warms up on
+    /// a small input ([`Ai::denoise_small_load_room`]), as it does on a
+    /// machine with no NPU. A tile smaller than its own may yet run there,
+    /// so a load is not refused for the whole one's room, and nothing is
+    /// given back for it.
+    pub fn denoise_load_room(&mut self, model: &'static Model) -> Result<CardLoad, CardShort> {
+        if !self.providers().contains(&Provider::WebGpu) {
+            return Ok(CardLoad::AsGiven);
+        }
+        let warm_up = self
+            .store
+            .as_ref()
+            .map(|s| greycard_ai::denoise::card_warm_up(s, model, &self.providers));
+        let (tile, spare) = match warm_up {
+            Some(CardWarmUp::Nothing) => return Ok(CardLoad::AsGiven),
+            Some(CardWarmUp::Whole { tile, spare }) => (tile, spare),
+            Some(CardWarmUp::Small) | None => {
+                self.denoise_small_load_room(model)?;
+                return Ok(CardLoad::AsGiven);
+            }
+        };
+        let needs = denoise_load_needs(model, Some(tile));
+        let Some((free, card)) = self.free_memory().filter(|(free, _)| *free < needs) else {
+            return Ok(CardLoad::AsGiven);
+        };
+        tracing::info!(
+            "{card} has {} GiB free, short of the {} GiB the learned denoiser's load takes to \
+             warm up at a tile of {tile}: {}",
+            gib_said(free),
+            gib_said(needs),
+            if spare {
+                "loaded on the NPU alone, and not timed against the card"
+            } else {
+                "warmed up on a small input"
+            }
+        );
+        if spare {
+            return Ok(CardLoad::Without);
+        }
+        self.denoise_small_load_room(model)?;
+        Ok(CardLoad::Small)
+    }
+
+    /// Room on the card to load the learned denoiser `model` and warm it
+    /// up on a small input. Short once our own memory is given back and
+    /// an export has waited ([`Ai::room`]), it is refused as a run short
+    /// at every tile is ([`Ai::denoise_room_at`]), and in the same words,
+    /// its own tile's: a card short of the load is short of every run.
+    pub(super) fn denoise_small_load_room(
+        &mut self,
+        model: &'static Model,
+    ) -> Result<(), CardShort> {
+        let needs = denoise_load_needs(model, None);
+        let small = move |offer| too_small(needs, offer).then_some("it");
+        let what = "the learned denoiser's load";
+        let Err(mut why) = self.room(what, &|_| needs, &small, false, true, false) else {
+            return Ok(());
+        };
+        let tile = self.denoise_tile(model);
+        if let Some(w) = self.free_memory().and_then(|(free, card)| {
+            let small = denoise_small(model, tile, self.card_offer());
+            let need = denoise_needs_of(model, tile);
+            short_of(&card, free, need, &what_at(tile), small)
+        }) {
+            why = w;
+        }
+        self.short = Some(why.clone());
+        self.short_failed = true;
+        Err(CardShort(why))
+    }
+
+    /// The tile the learned denoiser `model` runs at on the card: as it
+    /// was last loaded, else as a load would choose; in a test that sets
+    /// the card's memory, the default.
+    fn denoise_tile(&self, model: &'static Model) -> usize {
+        if let Some((tiling, _)) = self.denoiser_tiling(model) {
+            return tiling.tile;
+        }
+        #[cfg(any(test, feature = "testing"))]
+        if self.free_memory_by_test.is_some() {
+            return greycard_ai::denoise::DEFAULT_TILE;
+        }
+        greycard_ai::denoise::webgpu_tile(model)
     }
 
     /// [`Ai::denoise_room_for`] for a denoiser on the card at `tile`.

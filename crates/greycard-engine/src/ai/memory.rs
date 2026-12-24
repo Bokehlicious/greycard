@@ -212,6 +212,14 @@ const DENOISE_PEAK_384: u64 = 6 * TENTH_GIB;
 const DENOISE_PEAK_256: u64 = 5 * TENTH_GIB;
 const DENOISE_WEIGHTS: u64 = TENTH_GIB / 2;
 
+/// What loading the learned denoiser asks of the card, its warm-up on a
+/// small input in it: 0.07 GiB for the best tier, 0.05 and 0.04 for the
+/// others, measured on an RTX 5070 Ti under ONNX Runtime's WebGPU
+/// provider with `mask_peak` (greycard-ai's example), a process a tier,
+/// and rounded up a tenth. The X-Trans tiers' weights are of the same
+/// size; their loads are unmeasured.
+const DENOISE_LOAD: u64 = TENTH_GIB;
+
 /// The smaller tiles the learned denoiser falls to, in order, on a card
 /// short of its own tile, those under it: at 384 and 256 its answer was
 /// the one at 512 (bitwise, on one card, the 5070 Ti, a 24 MP frame),
@@ -354,13 +362,26 @@ const XTRANS_PEAKS: [(&str, [u64; 4]); 3] = [
     ("best", [51, 19, 6, 5]),
 ];
 
+/// What the smaller Bayer tiers' runs ask of the card over the loaded
+/// tier, as [`XTRANS_PEAKS`] has the X-Trans tiers': measured with
+/// `denoise_tiles` on the same card, a 24 MP and a 42 MP frame, one tile
+/// a process, the larger figure rounded up. At 1024, 512, 384, and 256:
+/// 1.81, 0.51, 0.31, and 0.16 GiB for fast, 2.80, 0.74, 0.49, and 0.27
+/// for balanced. The best tier's are [`denoise_needs`]'s.
+const BAYER_PEAKS: [(&str, [u64; 4]); 2] = [("fast", [19, 6, 4, 2]), ("balanced", [29, 8, 5, 3])];
+
 /// The card's free memory the learned denoiser `model`'s run at `tile`
-/// needs, loaded: an X-Trans tier's own ([`XTRANS_PEAKS`]), any other
-/// the Bayer tiers' table ([`denoise_needs`]).
+/// needs, loaded: its tier's own, by the mosaic it takes
+/// ([`XTRANS_PEAKS`], [`BAYER_PEAKS`]), else the Bayer best's
+/// ([`denoise_needs`]).
 pub fn denoise_needs_of(model: &Model, tile: usize) -> u64 {
+    let tiers: &[(&str, [u64; 4])] = if greycard_ai::takes_xtrans(model) {
+        &XTRANS_PEAKS
+    } else {
+        &BAYER_PEAKS
+    };
     let peaks = greycard_ai::tier_of(model)
-        .filter(|_| greycard_ai::takes_xtrans(model))
-        .and_then(|t| XTRANS_PEAKS.iter().find(|(n, _)| *n == t))
+        .and_then(|t| tiers.iter().find(|(n, _)| *n == t))
         .map(|(_, p)| p);
     let Some(peaks) = peaks else {
         return denoise_needs(tile);
@@ -379,7 +400,7 @@ pub fn denoise_needs_of(model: &Model, tile: usize) -> u64 {
 }
 
 /// The card's free memory the learned denoiser's run at `tile` needs,
-/// loaded: the Bayer tiers', by the best's peaks.
+/// loaded: the Bayer best's, which is past the other Bayer tiers'.
 pub fn denoise_needs(tile: usize) -> u64 {
     let peak = if tile <= 256 {
         DENOISE_PEAK_256
@@ -393,6 +414,16 @@ pub fn denoise_needs(tile: usize) -> u64 {
         (DENOISE_PEAK_1024 as f64 * area) as u64
     };
     peak - DENOISE_WEIGHTS + CARD_MARGIN
+}
+
+/// The card's free memory the learned denoiser `model` needs to be
+/// loaded, `whole` the tile it warms up on whole
+/// ([`greycard_ai::denoise::card_warm_up`]), a run's room then.
+pub(super) fn denoise_load_needs(model: &Model, whole: Option<usize>) -> u64 {
+    match whole {
+        Some(tile) => denoise_needs_of(model, tile) + DENOISE_WEIGHTS,
+        None => DENOISE_LOAD + CARD_MARGIN,
+    }
 }
 
 /// The card's free memory a learned mask's model needs.
