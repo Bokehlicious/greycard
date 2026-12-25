@@ -2563,6 +2563,21 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       has the models let go as readily as a large one, and each fill
       queued after may load the 4.7 GiB model again, 2 to 8 s; a least
       size could weigh the two
+- [ ] With Film on, every Exposure move is a develop with a film
+      print, each doing full-frame work for a small print, and the
+      viewport redraws an unchanged picture at every move beside it;
+      on a slow card one print can take seconds (issue 972, measured
+      2026-12-25; fixes being built: skip the redraw, and a reduced
+      print while held)
+- [ ] Clarity, Texture, and Sharpen develop along the drag since
+      0.15.0, and on a slow card the handle stutters (60 to 220 ms a
+      frame where 0.14.1 gave 17); hold them until the slider pauses
+      on slow machines (issue 972)
+- [ ] The picture before the film kept on the card would save about
+      a second a move on a slow card, for about 560 MB at 47 MP
+      (issue 972)
+- [ ] Slider speed on a Mac is unmeasured: Metal, and swapping on an
+      8 GB machine, are still open for issue 972
 
 ### Platforms, packaging, and code health
 
