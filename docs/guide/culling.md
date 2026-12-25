@@ -343,7 +343,8 @@ Then:
 The open frame is the one marked as chosen, so ratings, flags,
 labels, and **Move on** are its own. To rate the pinned frame, click
 it: it stays where it is, and the next arrow goes back to the frames
-beside it. **Space** and **Z** zoom all of them to the same spot, and
+beside it. A right-click opens the frame menu for the frame under the
+pointer, pinned or not. **Space** and **Z** zoom all of them to the same spot, and
 the status line names the pinned frame.
 
 **C** or the pin again unpins the frame, and Compare goes back to

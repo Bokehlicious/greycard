@@ -10078,6 +10078,67 @@ fn click_left(app: &App) {
     app.invoke_toggle_zoom(w / scale / 4.0, h / scale / 2.0);
 }
 
+/// A right-click at a fraction of the view, and the frame the menu it
+/// opens is about.
+fn right_click_view(app: &App, state: &Rc<Shared>, (fx, fy): (f32, f32)) -> Option<usize> {
+    let scale = app.window().scale_factor();
+    let view = i_slint_backend_testing::ElementHandle::find_by_element_type_name(app, "Viewport")
+        .next()
+        .expect("the view");
+    let from = view.absolute_position();
+    let position = slint::LogicalPosition::new(
+        from.x + app.get_view_width() as f32 / scale * fx,
+        from.y + app.get_view_height() as f32 / scale * fy,
+    );
+    let button = slint::platform::PointerEventButton::Right;
+    for event in [
+        slint::platform::WindowEvent::PointerPressed { position, button },
+        slint::platform::WindowEvent::PointerReleased { position, button },
+    ] {
+        app.window().dispatch_event(event);
+    }
+    assert!(app.get_menu_up(), "the menu is up");
+    state.borrow().views.menu_file
+}
+
+/// A right-click in Compare is about the frame under the pointer: the
+/// pinned one opens as a click opens it, with the tiles where they
+/// were, and its menu is its own.
+#[test]
+fn a_right_click_in_compare_is_about_the_frame_under_it() {
+    for (at, frame) in [((0.25, 0.5), 1), ((0.75, 0.5), 2)] {
+        let (app, state, _worker) = culling_on(6, 1, 1);
+        press(&app, "c");
+        assert_eq!(tiles_and_open(&state), (vec![1, 2], Some(2)));
+        assert_eq!(right_click_view(&app, &state, at), Some(frame));
+        assert_eq!(tiles_and_open(&state), (vec![1, 2], Some(frame)));
+        let name = file_name(state.borrow().path_at(frame).expect("its path"));
+        assert_eq!(app.get_menu_file(), name.as_str());
+    }
+}
+
+/// On one of the frames chosen, a right-click keeps the set and the
+/// open frame, as in the filmstrip, and the menu's own frame is the one
+/// under the pointer.
+#[test]
+fn a_right_click_in_compare_on_a_chosen_frame_keeps_the_set() {
+    let (app, state, _worker) = culling_on(6, 1, 1);
+    press(&app, "c");
+    state.borrow_mut().views.picked = vec![1, 2];
+    assert_eq!(right_click_view(&app, &state, (0.25, 0.5)), Some(1));
+    assert_eq!(tiles_and_open(&state), (vec![1, 2], Some(2)));
+    assert_eq!(app.get_menu_count(), 2);
+}
+
+/// With one picture up the menu is the open frame's, wherever in the
+/// view the click is.
+#[test]
+fn a_right_click_in_the_loupe_is_about_the_open_frame() {
+    let (app, state, _worker) = culling_on(6, 1, 1);
+    assert_eq!(right_click_view(&app, &state, (0.25, 0.5)), Some(1));
+    assert_eq!(state.borrow().current, Some(1));
+}
+
 fn filter_to(app: &App, state: &Rc<Shared>, name: &str) {
     state.borrow_mut().views.filter = filter::Filter::from_name(name).expect("it parses");
     refilter(state, app, true);
