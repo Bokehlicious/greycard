@@ -22,7 +22,6 @@ are in `docs/backlog.md`: an item moves here when we say yes to it.
 
 0.16.0
 
-- [ ] JPEG XL, opened and exported (issue 421)
 - [ ] The default preset, tried by hand (§1046), and the film's
       Halation and Grain amounts (§1042)
 - [ ] The Highlights and Shadows guide at an edge (§1043) and the
@@ -635,9 +634,6 @@ What we mean to build, in no order within a theme.
 - [ ] Several export presets checked at once in the Export menu, in
       groups that check together, each written as its own set on the
       selection (discussion 774, PR 908)
-- [ ] JPEG XL: exports written with jixel, and `.jxl` files opened as
-      JPEGs and TIFFs are, with jxl-rs, which matched the reference
-      where jxl-oxide drew one file badly wrong (issue 421)
 - [ ] The export's Folder row offers the frame's own folder again
       once a folder was chosen (issues 389, 343)
 

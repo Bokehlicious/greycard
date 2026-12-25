@@ -1,5 +1,5 @@
 //! The JPEG XL export: 16-bit samples through jixel, which writes the
-//! codestream and the boxes around it (docs/notes/jpeg-xl.md).
+//! codestream and the boxes around it (§1053).
 
 use super::{Output, Space};
 use anyhow::{Result, anyhow};

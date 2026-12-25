@@ -1,6 +1,6 @@
 //! A JPEG XL read as a picture, by jxl-rs (the `jxl` crate): the JPEG
 //! XL project's own decoder in Rust. The one rawler takes, jxl-oxide,
-//! draws some good files wrong (docs/notes/jpeg-xl.md), and stays for a
+//! draws some good files wrong (§1053), and stays for a
 //! DNG's tiles alone.
 //!
 //! [`Decoder`] stands beside the image crate's own decoders, behind

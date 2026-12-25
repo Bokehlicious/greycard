@@ -1,6 +1,6 @@
 # Exporting
 
-An export writes a frame as a JPEG, PNG, TIFF, or WebP under its edit. This
+An export writes a frame as a JPEG, PNG, TIFF, WebP, or JPEG XL under its edit. This
 chapter covers the Export menu, export presets, exporting several
 frames, the export queue and exporting from the command line.
 
@@ -65,13 +65,13 @@ Use the arrow keys to navigate the menu, Enter to activate a row, Right to open
 
 | Row | Choices | Default | What it does |
 |---|---|---|---|
-| **Format** | **JPEG**, **PNG**, **TIFF 8-bit**, **TIFF 16-bit**, **WebP** | JPEG | JPEG for sharing. PNG is lossless. TIFF 16-bit keeps the most tonal detail, for printing or further work in another editor. TIFF 8-bit is the same file with 8-bit samples, dithered as a PNG is. WebP is lossless too, and smaller than a PNG; it takes no side longer than 16383 px. |
-| **Quality** | 50 to 100 | 92 | JPEG only. Higher is a larger file with fewer artifacts. |
+| **Format** | **JPEG**, **PNG**, **TIFF 8-bit**, **TIFF 16-bit**, **WebP**, **JPEG XL** | JPEG | JPEG for sharing. PNG is lossless. TIFF 16-bit keeps the most tonal detail, for printing or further work in another editor. TIFF 8-bit is the same file with 8-bit samples, dithered as a PNG is. WebP is lossless too, and smaller than a PNG; it takes no side longer than 16383 px. JPEG XL up to a **Quality** of 95 is about half the size of the JPEG and keeps detail much as it does, but smooths fine color noise more; at 98 and 99 it keeps more and saves less, and at 100 it is lossless at 16 bits; fewer programs open one. |
+| **Quality** | 50 to 100 | 92 | JPEG and JPEG XL only. Higher is a larger file with fewer artifacts. A JPEG XL at 100 is lossless, and much larger than at 99. |
 | **Long edge** | **Full**, **4096**, **2048**, **1024**, **Custom** | Full | The size of the picture's longer side, in pixels. An export is never made larger than the picture. |
 | **Pixels** | a number | 1600 | Shown with **Custom**. The menu shows the size that comes out, such as 1600 × 1067. |
 | **Sharpen** | **Off**, **Low**, **Standard**, **High** | Standard | Sharpens the picture after it is made smaller, since shrinking softens it. It does nothing at **Full** size, and the label is dimmed then. A frame whose edit has an [Output sharpen](develop.md#output-sharpen) takes that instead, and the menu says so. |
 | **Color profile** | **sRGB**, **Display P3**, **Rec.2020**, **Adobe RGB**, **ProPhoto RGB**, **Gray Gamma 2.2**, or a profile from **Add color profile from a file...** | sRGB | sRGB for the web and most screens. Display P3 for recent phones and Macs. Rec.2020 for the widest color. Adobe RGB for a print lab or a workflow that asks for it; it has its own gamma, and the file's profile says so. ProPhoto RGB for a workflow that works in it. **Add color profile from a file...** exports to an RGB matrix ICC profile you load; see [A profile from a file](#a-profile-from-a-file). Gray Gamma 2.2 writes one grey channel; see [Grey](#grey). |
-| **Embed profile** | on or off | on | Writes the color profile into the file, so other programs show its colors correctly. Leave it on. Outside sRGB the profile is always written, and the switch shows on and greyed. |
+| **Embed profile** | on or off | on | Writes the color profile into the file, so other programs show its colors correctly. Leave it on. Outside sRGB, and in a JPEG XL, the color is always written, and the switch shows on and greyed. |
 | **Metadata** | **All**, **No edit**, **None** | All | What the file says about where it came from. See below. |
 | **Subfolder** | a folder name | empty | Where the file goes. See [Where the files go](#where-the-files-go). |
 | **Name** | a pattern | `{name}` | What each file is called. See [The file's name](#the-files-name). |
@@ -98,8 +98,8 @@ that it is rounded.
 
 ### Grey
 
-**Gray Gamma 2.2** writes every picture as a greyscale JPEG, PNG, or
-TIFF under a grey profile, for a print or a page that asks for one.
+**Gray Gamma 2.2** writes every picture as a greyscale JPEG, PNG,
+TIFF, or JPEG XL under a grey profile, for a print or a page that asks for one.
 Color in the picture is dropped: toning, the light tint in grain, and
 a watermark in color all become their grey. A picture made black and
 white looks the same as in sRGB, one channel in place of three.
@@ -540,7 +540,7 @@ where they go.
 
 | Path or flag | What it does |
 |---|---|
-| `FILE` last | Writes one frame to `FILE`. Its extension (`.jpg`, `.png`, `.tif`, `.webp`) sets the format; another extension, or one of the frames, is refused. In the raw's own folder, a `FILE` already there that greycard cannot prove it wrote stays, and the export takes a numbered name beside it, which is printed. |
+| `FILE` last | Writes one frame to `FILE`. Its extension (`.jpg`, `.png`, `.tif`, `.webp`, `.jxl`) sets the format; another extension, or one of the frames, is refused. In the raw's own folder, a `FILE` already there that greycard cannot prove it wrote stays, and the export takes a numbered name beside it, which is printed. |
 | `FOLDER/` last | Writes into a folder: one that exists, or a path ending in `/`. Each frame keeps its own name. |
 | Several frames | Writes each into the folder. A folder among them needs `--all`. |
 | `--also 2,5,7` | With a folder: adds more frames from the opened folder, counted from 0 in the folder's order. |
@@ -560,7 +560,7 @@ where they go.
 
 **Author and copyright.** Every export can name you and carry your
 notice: EXIF Artist and Copyright, and in the XMP `dc:creator` and
-`dc:rights`, in JPEG, PNG, TIFF, and WebP. Set them once, for the
+`dc:rights`, in JPEG, PNG, TIFF, WebP, and JPEG XL. Set them once, for the
 window's exports and the command line's alike, in **Settings**,
 **Export**: **Author** and **Copyright**, taken on Enter or as the
 menu closes, and written into the next export. Or for one run with

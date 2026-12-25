@@ -1064,3 +1064,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§1050. The comment guard warns the thread](notes/1050-the-comment-guard-warns-the-thread.md) (2026-12-24)
 - [§1051. The file's author and copyright in METADATA](notes/1051-the-files-author-and-copyright-in-metadata.md) (2026-12-24)
 - [§1052. An export beside its raw, named as the raw](notes/1052-an-export-beside-its-raw-named-as-the-raw.md) (2026-12-25)
+- [§1053. JPEG XL, opened and exported](notes/1053-jpeg-xl-opened-and-exported.md) (2026-12-25)

@@ -29,6 +29,7 @@ design note behind it.
 - Importing a large Lightroom catalog from the window takes about a third of the time on a local disk ([§1040](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1040-a-catalogs-sidecars-sixteen-at-once.md)).
 - The Info card shows exposure compensation, mode, metering, white balance, a fired flash, and a Fujifilm raw's settings. Thanks to @aviyn (PR 918, [§1048](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1048-how-the-camera-was-set.md))!
 - METADATA shows the author and the copyright the camera wrote into a file. Thanks to @Bokehlicious (PR 921, [§1051](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1051-the-files-author-and-copyright-in-metadata.md))!
+- Open JPEG XL files as pictures, with their color, orientation, and metadata, and filter for them with `kind:jxl` ([§1053](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1053-jpeg-xl-opened-and-exported.md)).
 
 ### Export
 
@@ -36,6 +37,7 @@ design note behind it.
 - `{title}` in an export's Name writes the frame's title, or the original file name for a frame without one. Thanks to @julianajuliano (PR 922, [§1045](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1045-a-title-naming-token.md))!
 - An export into the photo's own folder is named like the photo, without `.greycard`; the camera's JPEG and anything retouched since are never replaced ([§1052](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1052-an-export-beside-its-raw-named-as-the-raw.md)).
 - The first export into a folder of `.greycard` files writes every photo again under its plain name, under Skip too.
+- Export JPEG XL: about half the size of the JPEG up to Quality 95, and lossless at 100 (issue 421, [§1053](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1053-jpeg-xl-opened-and-exported.md)).
 
 ### Merge
 

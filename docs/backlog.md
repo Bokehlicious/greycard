@@ -2292,6 +2292,26 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] Drop the editor's `--export`, `--all`, and `--version-name`;
       waits on a `--no-display-profile` for `greycard export`, which
       three of our tools need to move over
+- [ ] JPEG XL lossless at 8 bits, which needs a control (§1053)
+- [ ] HDR JPEG XL (PQ, HLG), opened and exported; waits on an HDR
+      export (§1053)
+- [ ] Judge color noise in a lossy JPEG XL under 99 on high ISO
+      frames; jixel smooths what libjxl keeps (§1053)
+- [ ] A lossless JPEG XL too big for memory is begun anyway (13
+      times the pixels, 7 GB at 102 MP): refuse it, which needs
+      words, or encode in strips (§1053)
+- [ ] A grey profile on a PNG, TIFF, or JPEG XL is read as sRGB's
+      curve (§1053)
+- [ ] A JPEG XL's Format row is two rows of three in the export menu
+      and Settings, not yet seen on a screen (§1053)
+- [ ] A cjxl effort 9 lossless file that names no level can be
+      refused for the depth of its tree, the decoder holding it to
+      level 5 (§1053)
+- [ ] What a picture may hold is half of the machine's memory, not
+      of what is free or a container's limit, for every format; and
+      a JPEG, PNG, or TIFF opened by hand passes no such check (§1053)
+- [ ] Tell jixel its LICENSE omits the JPEG XL Project's copyright (a
+      public post, the owner's to make)
 
 ### Speed and memory
 
