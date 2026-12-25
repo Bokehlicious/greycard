@@ -1127,6 +1127,12 @@ Requests nobody has agreed to yet. A line here is not a promise.
       carrying that crate or Slint taking the patch. In all three the
       second picture stops when main is covered, being drawn in main's
       draw. Not tried on two real monitors, a Mac, or Windows
+- [ ] The second window built behind a hidden switch on a branch
+      (2026-12-25): the open picture on main's device, its own zoom,
+      full screen, drawn while main is minimized. Waits on a hand
+      test on two real monitors. It takes main's monitor profile, goes
+      soft at 1:1 in some drags while main is at fit, shows nothing
+      in Cull, and has no menu entry, shortcut, or remembered place
 - [ ] Until the second window is decided, tethering and the Print
       module add nothing to the viewport's draw closure and read no
       zoom straight from the app (research, 2026-12-25)
