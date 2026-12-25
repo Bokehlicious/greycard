@@ -2238,6 +2238,7 @@ dependencies = [
  "half",
  "image",
  "image-webp",
+ "jixel",
  "lcms2",
  "rawler",
  "rayon",

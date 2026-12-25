@@ -220,12 +220,12 @@ pub(crate) fn read_sheet(app: &App) -> Sheet {
 }
 
 /// Whether Embed profile stands down: the file the sheet writes is not
-/// sRGB, so its profile goes in whatever the switch says. Read from
+/// sRGB, or is a JPEG XL, so its color goes in whatever the switch says. Read from
 /// the sheet's own settings, as the export reads them, so a space this
 /// build does not know (taken as sRGB) leaves the switch free.
 pub(crate) fn show_embed(app: &App) {
     let settings = read_sheet(app).settings();
-    app.set_export_embed_forced(settings.file_space() != greycard_render::export::Space::Srgb);
+    app.set_export_embed_forced(settings.forces_profile());
 }
 
 /// Put a sheet's choices on the panel.

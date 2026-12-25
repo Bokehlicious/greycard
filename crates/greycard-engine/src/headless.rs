@@ -1024,7 +1024,7 @@ thread_local! {
 fn check_file_target(target: &Path, files: &[PathBuf]) -> Result<()> {
     anyhow::ensure!(
         export::Format::from_path(target).is_some(),
-        "{} names no format an export writes: end it in .jpg, .png, .tif, or .webp, or give a folder (one that is there, or a path ending in a separator)",
+        "{} names no format an export writes: end it in .jpg, .png, .tif, .webp, or .jxl, or give a folder (one that is there, or a path ending in a separator)",
         target.display()
     );
     let same = |f: &PathBuf| match (f.canonicalize(), target.canonicalize()) {
@@ -1563,6 +1563,25 @@ mod tests {
         // the export is not noted in it, as the window did not note it.
         let kept = Sidecar::load_as_file(&source).unwrap().unwrap();
         assert!(kept.current_exports.is_empty());
+    }
+
+    /// `.jxl` names the JPEG XL export, and the file opens as a picture.
+    #[test]
+    fn a_jxl_path_writes_a_jpeg_xl() {
+        let scratch = Scratch::new("jxl");
+        let source = scratch.0.join("frame.dng");
+        dng(&source, 96, 64);
+        let out = scratch.0.join("out.JXL");
+        let req = Request {
+            no_sidecars: true,
+            ..to(&[&source], &out)
+        };
+        let planned = plan(&req, &Shared::default(), None, None).unwrap();
+        assert_eq!(planned.settings.format, export::Format::JpegXl);
+        assert!(run(planned, lent()).succeeded());
+        let back = greycard_core::picture::decode_picture_path(&out).unwrap();
+        assert_eq!((back.image.width, back.image.height), (96, 64));
+        assert_eq!(back.bits, 16);
     }
 
     /// `.webp` names the WebP export, as `.png` names the PNG; into a
@@ -3115,6 +3134,7 @@ mod tests {
             export::Format::Tiff8,
             export::Format::Png,
             export::Format::WebP,
+            export::Format::JpegXl,
         ];
         for (format, metadata) in formats.into_iter().map(|f| (f, "None")).chain(
             formats

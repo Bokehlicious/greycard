@@ -79,7 +79,7 @@ flate2 = "1"
 # The JPEG XL tiles of a DNG's transparency mask: the decoder rawler takes.
 jxl-oxide = "0.12.3"
 # JPEG XL as a picture, both pinned: the JPEG XL project's decoder, and
-# an encoder that is seven months old and moves weekly. A new version
+# an encoder that is seven months old and releases twice a week. A new version
 # of either is taken with the round trips of greycard-core's
 # `picture::jxl` and greycard-render's export tests, never by itself
 # (docs/notes/jpeg-xl.md). The encoder's features are its SIMD; its

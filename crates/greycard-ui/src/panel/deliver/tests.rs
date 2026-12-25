@@ -3112,9 +3112,10 @@ fn the_embed_switch_shows_what_is_written() {
         }
     }
     // Four wide spaces in every format, grey in all but a WebP, the
-    // file in every format, and the one that does not serve: a stale
-    // name is sRGB's, and free.
-    assert_eq!(forced, 4 * 5 + 4 + 5 + 5);
+    // file in every format, and the one that does not serve; a stale
+    // name is sRGB's, and both are free but in a JPEG XL, which names
+    // its color always.
+    assert_eq!(forced, 4 * 6 + 5 + 6 + 6 + 2);
     app.set_export_format("JPEG".into());
     app.set_export_space("sRGB".into());
     app.invoke_export_sheet_changed();
@@ -5670,7 +5671,14 @@ fn choosing_a_format_moves_no_other_option_of_the_row() {
     app.window()
         .set_size(slint::LogicalSize::new(1500.0, 1400.0));
     app.set_export_open(true);
-    let formats = ["JPEG", "PNG", "TIFF 8-bit", "TIFF 16-bit", "WebP"];
+    let formats = [
+        "JPEG",
+        "PNG",
+        "TIFF 8-bit",
+        "TIFF 16-bit",
+        "WebP",
+        "JPEG XL",
+    ];
     let places = || {
         crate::testing::settle(&app);
         formats.map(|f| {
