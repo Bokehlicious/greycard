@@ -3078,7 +3078,13 @@ mod tests {
                     height,
                     data,
                 };
-                let rows = lowpass_rows(&src, &k);
+                // Whatever the plane held is written over.
+                let mut rows = Plane {
+                    width,
+                    height,
+                    data: vec![f64::NAN; width * height],
+                };
+                lowpass_rows(&src, &k, &mut rows);
                 let bits: Vec<u64> = rows.data.iter().map(|v| v.to_bits()).collect();
                 assert_eq!(bits, one_at_a_time(&src, &k), "sigma {sigma}, {width} wide");
                 assert_eq!(bits[width * (height - 1)], (-0.0f64).to_bits());
