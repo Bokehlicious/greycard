@@ -2928,3 +2928,14 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] The note under a hovered history step leaves out film, effects,
       lens blur, Negative, hot pixels, and the highlight fill, so such a
       step looks wrong and nothing says so (research, 2026-12-23)
+- [ ] Second window: the view-following groundwork is in
+      (`Renderer::follow`), with only test callers until the window
+      lands; the rest waits on a hand test and on the owner's yes to
+      a second vendored Slint crate (2026-12-25)
+- [ ] Second window, on its branch: the Slint patch's test skips
+      silently where there is no weston, as on CI, so a Slint upgrade
+      that drops the patch would stay green; fix before landing
+      (2026-12-25)
+- [ ] Second window, on its branch: a second window fully covered by
+      the main one stops drawing until uncovered; untried on macOS,
+      Windows, X11, KDE, or a real monitor (2026-12-25)
