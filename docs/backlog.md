@@ -649,6 +649,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] Files kept online only by OneDrive or iCloud are likely downloaded
       when their folder is indexed: list them without opening them
       (Windows and Mac read, 2026-12-22)
+- [ ] The folders under FOLDERS, and the subfolder tiles, from Z to A
+      when chosen, so dated folders show the newest first (discussion
+      971)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -803,6 +806,10 @@ Requests nobody has agreed to yet. A line here is not a promise.
       is not to take it on (issue 927, 2026-12-24)
 - [ ] A Vulkan pipeline cache kept on disk, for drivers that keep none
       of their own (research, 2026-12-22)
+- [ ] The next frames prepared ahead when their edits use the learned
+      denoiser and its result is in the disk cache: today every such
+      frame is skipped. On a miss the model is not run, and the decode
+      is kept (issue 970)
 
 ### Platforms, packaging, and code health
 
