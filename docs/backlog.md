@@ -1613,6 +1613,19 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       then the Past the edge switch filling, off by default; the
       owner said to continue, with no mark in an export's metadata for
       now (report and prototype with the kept data, 2026-12-24)
+- [ ] Fill: where noise varies across the frame, as after a
+      vignetting correction, a fill can get too little grain
+      (2026-12-25)
+- [ ] Fill: a hole along the whole top or left edge can drift in
+      level; try turning the window over before adding a margin
+      (2026-12-25)
+- [ ] Fill: one level gain serves the whole hole, so a fill crossing
+      bright sky and dark ground can stay a little dark in the sky
+      (2026-12-25)
+- [ ] Fill: the level match still stands down on many textured holes
+      at a frame's edge (2026-12-25)
+- [ ] Fill: export LaMa again without the spike at its first pixel,
+      and drop the margin that hides it (2026-12-25)
 
 ### Develop tools and film
 

@@ -470,6 +470,52 @@ fn a_removes_answer_gets_the_frames_noise_back() {
     assert!(r.after[0] > 0.8 * r.frame[0], "{:?} {:?}", r.after, r.frame);
 }
 
+/// A hole in a stretch of fine texture, as in grass, gets the frame's
+/// noise back, read where the frame is plain, and not noise as strong as
+/// the texture.
+#[test]
+fn a_hole_in_texture_is_not_given_the_texture_as_noise() {
+    let (w, h, sigma) = (900usize, 600usize, 0.003f32);
+    let mut state = 0x5eed_u64;
+    let mut gauss = || {
+        let mut u = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            ((state >> 11) as f32 + 0.5) / (1u64 << 53) as f32
+        };
+        let (u1, u2) = (u(), u());
+        (-2.0 * u1.ln()).sqrt() * (std::f32::consts::TAU * u2).cos()
+    };
+    let mut image = WorkingImage::new(w, h);
+    for (i, px) in image.data.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+        let texture = if i % w > 300 { 0.03 * gauss() } else { 0.0 };
+        for v in px.iter_mut() {
+            *v = 0.2 + texture + sigma * gauss();
+        }
+    }
+    let (rx, ry, rs) = (550usize, 200usize, 200usize);
+    let region = Region {
+        x: rx,
+        y: ry,
+        width: rs,
+        height: rs,
+        cover: vec![1.0; rs * rs],
+        ring: vec![0.0; rs * rs],
+    };
+    let (window, _) = window_for(&region, w, h);
+    assert!(window.x > 300, "the window is texture alone");
+    let mut out = vec![0.2f32; rs * rs * 3];
+    regrain(&mut out, &region, window, None, &image, 5).expect("the frame has noise");
+    let green: Vec<f32> = out.iter().skip(1).step_by(3).copied().collect();
+    let mean = green.iter().sum::<f32>() / green.len() as f32;
+    let got = (green.iter().map(|v| (v - mean).powi(2)).sum::<f32>() / green.len() as f32).sqrt();
+    assert!(
+        (0.5..1.6).contains(&(got / sigma)),
+        "{got} against the frame's {sigma}"
+    );
+}
+
 /// A deep hole in a flat field of known noise, filled smooth at a
 /// smaller scale as the model fills it, comes back with its
 /// surround's noise: far below it before the grain, within 15%

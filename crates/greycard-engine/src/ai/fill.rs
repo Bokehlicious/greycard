@@ -397,11 +397,52 @@ struct Regrained {
     widths: [f32; 2],
 }
 
+/// The side of the tiles [`frame_noise`] reads, and the most of them
+/// each way.
+const NOISE_TILE: usize = 256;
+const NOISE_TILES: usize = 8;
+
+/// The whole frame's noise, from tiles of it spread evenly, without
+/// what `covered` says is to be filled.
+fn frame_noise(
+    image: &WorkingImage,
+    covered: &dyn Fn(usize, usize) -> bool,
+) -> noise::PictureNoise {
+    let axis = |len: usize| -> (usize, Vec<usize>) {
+        let side = len.min(NOISE_TILE);
+        let n = (len / side.max(1)).clamp(1, NOISE_TILES);
+        let starts = (0..n).map(|i| i * (len - side) / (n - 1).max(1)).collect();
+        (side, starts)
+    };
+    let ((tw, xs), (th, ys)) = (axis(image.width), axis(image.height));
+    // The tiles one under another. The estimate reads two pixels round
+    // a block, so a block over the seam of two is left out by a line
+    // of unknown pixels at each tile's top and bottom.
+    let count = xs.len() * ys.len();
+    let mut values = Vec::with_capacity(tw * th * count * 3);
+    let mut known = Vec::with_capacity(tw * th * count);
+    for &y0 in &ys {
+        for &x0 in &xs {
+            for y in 0..th {
+                let row = ((y0 + y) * image.width + x0) * 3;
+                values.extend_from_slice(&image.data[row..row + tw * 3]);
+                let seam = y == 0 || y + 1 == th;
+                known.extend((x0..x0 + tw).map(|px| !seam && !covered(px, y0 + y)));
+            }
+        }
+    }
+    noise::estimate_picture_noise(&values, tw, th * count, &known)
+}
+
 /// The frame's own noise put under a fill the model made smooth:
 /// `out` is the region's replacement in the picture's values, filled
 /// in `window` of `image`. The noise is measured on the window's known
 /// pixels, those neither covered nor hidden by the crop (`hidden`, row
-/// by row), in the picture's values after the develop's own denoise, so
+/// by row), or over the whole frame where that reads less at their
+/// level ([`frame_noise`]): in a window that is all grass or gravel the
+/// texture is read as noise, and noise is the same all over a frame,
+/// so the lower reading is the nearer. It is read in the picture's
+/// values after the develop's own denoise, so
 /// a denoised frame is given back only what it kept, and on its luma
 /// and chroma axes, so its grain keeps the frame's color
 /// ([`noise::PictureNoise`]), and drawn to make up the frame's grain at
@@ -442,7 +483,23 @@ fn regrain(
                 !covered(px, py) && !hidden.is_some_and(|h| h[(py - wy) * ww + px - wx])
             }));
     }
-    let frame = noise::estimate_picture_noise(&values, ww, wh, &known);
+    let mut frame = noise::estimate_picture_noise(&values, ww, wh, &known);
+    let (mut sum, mut n) = (0.0f32, 0usize);
+    for (p, _) in values
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .zip(&known)
+        .filter(|k| *k.1)
+    {
+        sum += (p[0] + p[1] + p[2]) / 3.0;
+        n += 1;
+    }
+    let level = (sum / n.max(1) as f32).max(0.0);
+    let whole = frame_noise(image, &covered);
+    if !whole.is_silent() && whole.luma_sigma(level) < frame.luma_sigma(level) {
+        frame = whole;
+    }
     if frame.is_silent() {
         return None;
     }

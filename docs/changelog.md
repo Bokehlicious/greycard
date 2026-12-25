@@ -74,6 +74,7 @@ design note behind it.
 - Whole Panasonic raws whose header overstates the size of their data are no longer refused as half-copied.
 - A Patch that reaches the photo's top left corner no longer leaves a grey smudge there.
 - A Patch or Remove at the photo's edge matches its surroundings better, and snow in dark scenes stays white.
+- A Patch or Remove in grass, water, or gravel no longer fills with colored specks of false grain.
 
 ### Library
 
