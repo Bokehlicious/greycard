@@ -7,7 +7,9 @@ use greycard_edit::{Placement, SIDECAR_FOLDER, Sidecar};
 use super::tests::scratch;
 use super::*;
 use crate::Library;
-use crate::fixture::{A7, Frame, R5, R6, write_frame};
+use crate::fixture::{A7, R5, write_frame};
+#[cfg(unix)]
+use crate::fixture::{Frame, R6};
 
 fn quiet() -> impl FnMut(Progress<'_>) {
     |_| {}
@@ -520,10 +522,13 @@ fn another_picture_in_the_frames_place_takes_its_own_develop() {
 }
 
 /// The warnings said, by the test's own paths.
+#[cfg(unix)]
 struct Warned;
 
+#[cfg(unix)]
 static WARNED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
+#[cfg(unix)]
 impl log::Log for Warned {
     fn enabled(&self, meta: &log::Metadata<'_>) -> bool {
         meta.level() <= log::Level::Warn
