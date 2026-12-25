@@ -405,6 +405,10 @@ pub(crate) fn reset_on_screen(st: &mut State, app: &App, worker: &Worker, name: 
     }
     tracing::info!("section reset: {name}");
     st.develop.status_kept = None;
+    // Another section's reset is a control of that section.
+    if name != "curves" {
+        crate::panel::curve::put_dropper_down(st, app);
+    }
     take_current(st, app, worker);
 }
 

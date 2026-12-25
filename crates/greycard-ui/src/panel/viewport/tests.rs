@@ -7390,6 +7390,61 @@ fn the_curves_dropper_taken_after_the_brush_puts_it_down() {
     assert_eq!(strokes(&app, &state), 1, "the brush painted nothing");
 }
 
+/// Issue 938: the curve's dropper stays in hand from pick to pick, and
+/// over an undo of one, but goes down when a control of another section
+/// moves, on a mask as on the global look, when another section is
+/// reset, and when CURVES folds.
+#[test]
+fn the_curves_dropper_goes_down_when_its_section_is_left() {
+    let (app, state, _worker) = a_frame_with_a_mask();
+    let picking = || app.get_picking().to_string();
+    for tab in ["Masks", "Develop"] {
+        if app.get_shown_tab() != tab {
+            crate::testing::click_panel_tab(&app, tab);
+        }
+        crate::testing::click_id(&app, CURVE_PICK);
+        assert_eq!(picking(), "Curve", "{tab}");
+        app.set_curve_mode("Point".into());
+        app.invoke_curve_press(0.4, 0.4);
+        app.invoke_curve_release();
+        app.invoke_view_changed();
+        assert_eq!(picking(), "Curve", "{tab}: its own section");
+        app.set_exposure(app.get_exposure() + 0.5);
+        app.invoke_view_changed();
+        assert_eq!(picking(), "", "{tab}: the exposure moved");
+    }
+
+    // An edit put on the panel leaves it, and what moves from there
+    // puts it down.
+    crate::testing::click_id(&app, CURVE_PICK);
+    {
+        let mut st = state.borrow_mut();
+        let mut edit = read_edit(&app, &st.develop.edit, None);
+        edit.light.exposure = -1.0;
+        crate::panel::edit::show_edit(&st, &edit, &app, None);
+        st.develop.edit = edit;
+    }
+    app.invoke_curve_press(0.6, 0.6);
+    app.invoke_curve_release();
+    app.invoke_view_changed();
+    assert_eq!(picking(), "Curve", "another edit on the panel");
+    app.set_saturation(0.3);
+    app.invoke_view_changed();
+    assert_eq!(picking(), "", "the saturation moved");
+
+    crate::testing::click_id(&app, CURVE_PICK);
+    app.invoke_section_reset("curves".into());
+    assert_eq!(picking(), "Curve", "its own reset");
+    app.invoke_section_reset("light".into());
+    assert_eq!(picking(), "", "another section's reset");
+
+    crate::testing::click_id(&app, CURVE_PICK);
+    assert_eq!(picking(), "Curve");
+    app.set_collapsed_curves(true);
+    crate::testing::settle(&app);
+    assert_eq!(picking(), "", "CURVES folded");
+}
+
 /// What is in hand on the picture: a dropper, a shape (or a part's
 /// picking), a repair tool, and the crop's tools, crop mode itself
 /// only when none of its tools is.
