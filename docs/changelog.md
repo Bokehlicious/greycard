@@ -34,6 +34,8 @@ design note behind it.
 
 - An export cut short by a quit, a crash, or a full disk no longer leaves a damaged file under its final name. Thanks to @Bokehlicious (PR 868, [§1021](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1021-an-export-lands-whole.md))!
 - `{title}` in an export's Name writes the frame's title, or the original file name for a frame without one. Thanks to @julianajuliano (PR 922, [§1045](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1045-a-title-naming-token.md))!
+- An export into the photo's own folder is named like the photo, without `.greycard`; the camera's JPEG and anything retouched since are never replaced ([§1052](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1052-an-export-beside-its-raw-named-as-the-raw.md)).
+- The first export into a folder of `.greycard` files writes every photo again under its plain name, under Skip too.
 
 ### Merge
 

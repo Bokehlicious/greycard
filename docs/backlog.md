@@ -2242,6 +2242,37 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       907 added compares paths
 - [ ] `greycard export --filter`: an unreadable filter's error names
       `--filter`, and the refused term is quoted (§884)
+- [ ] A retouched export whose mark another program stripped is
+      deleted or moved with its raw as the camera's JPEG (§972),
+      likelier now the names match (§1052): leave any picture the
+      raw's sidecar records under that name in that folder; before
+      0.16.0 ships
+- [ ] An unmarked JPEG export (Metadata: None) could take the raw's
+      plain name if the library told it by the sidecar's record (§1052)
+- [ ] An export written within a minute of its raw's own time shows
+      folded under it until the index reads it (§972); likelier now
+      the names match (§1052)
+- [ ] The import's scan takes an export of ours named like its raw
+      for the raw's companion: copied with it, not listed (§1052)
+- [ ] A numbered export can take the plain name of another picture
+      that is not a raw; numbers are kept for raws and versions only
+      (§1052)
+- [ ] Planning the names of a large set beside its raws is slow: time
+      it again, and read a sidecar's recorded names once a set (§1052)
+- [ ] The raw's own folder reached by a second mount or drive letter
+      is not seen as its own, so the rule for other folders applies
+      (§1052)
+- [ ] `--no-sidecars` and command-line edits beside the raw add a
+      numbered file each run; a list of the files greycard wrote, kept
+      outside the sidecars, was proposed (§1052)
+- [ ] An unedited photo's list of exports is not capped: a script
+      with changing names grows it (§1052)
+- [ ] Overwrite into another folder still replaces whatever has the
+      name, a retouched export too; consider the proof of §1052 for
+      any folder that holds raws
+- [ ] Drop the editor's `--export`, `--all`, and `--version-name`;
+      waits on a `--no-display-profile` for `greycard export`, which
+      three of our tools need to move over
 
 ### Speed and memory
 

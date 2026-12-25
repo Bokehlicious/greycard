@@ -612,13 +612,24 @@ pub fn plan(
         if let Some(problem) = problem {
             tracing::warn!("{problem}");
         }
+        let versions: Vec<_> = frames
+            .iter()
+            .map(|f| f.version.as_ref().map(|v| v.id.clone()))
+            .collect();
         for (frame, (out, moved_from)) in frames.iter_mut().zip(queue::named_as(
             &sources,
             &stems,
             Some(target),
             None,
-            sheet_settings.format,
+            &sheet_settings,
             sheet.on_exists(),
+            &|i| {
+                Some(queue::Known {
+                    sidecar: std::borrow::Cow::Borrowed(&sidecars[i]),
+                    version: versions[i].clone(),
+                    read: write_sidecars,
+                })
+            },
         )) {
             frame.out = out;
             frame.moved_from = moved_from;
@@ -635,12 +646,14 @@ pub fn plan(
         (None, settings, preset_name)
     };
     let on_exists = sheet.on_exists();
-    if on_exists == export::OnExists::OverwriteIfChanged {
-        for (frame, sidecar) in frames.iter_mut().zip(&sidecars) {
-            let version = frame.version.as_ref().map(|v| v.id.as_str());
-            frame.ours = queue::ours(sidecar, version, &frame.out);
-            frame.ours_beside = queue::ours_beside(sidecar, version, &frame.out);
-        }
+    for (frame, sidecar) in frames.iter_mut().zip(&sidecars) {
+        (frame.ours, frame.ours_beside) = queue::claims(
+            sidecar,
+            frame.version.as_ref().map(|v| v.id.as_str()),
+            &frame.out,
+            frame.moved_from.as_deref(),
+            on_exists,
+        );
     }
     Ok(Plan {
         frames,

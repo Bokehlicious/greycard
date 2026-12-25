@@ -31,7 +31,6 @@ are in `docs/backlog.md`: an item moves here when we say yes to it.
 - [ ] A Fujifilm white balance shift counted in the camera match, but
       for bodies measured to bake it in, the X-H2 first (issue 944)
 - [ ] The curve's dropper put down on leaving Curves (issue 938)
-- [ ] `.greycard` off the name of an export beside its raw (issue 116)
 
 
 ## Planned
@@ -633,13 +632,6 @@ What we mean to build, in no order within a theme.
       its save shows through the watch Edit in has. Never for a raw.
       Our edit is not in what the app sees and still lies over what
       it saves, which the entry must say; the words are the user's
-- [ ] `.greycard` off the name of an export written beside its raw
-      (issues 116, 343, and 468), with no switch: an export is told
-      from a camera's file by its metadata since §972, and one of the
-      exports that asks writes over only what greycard made since
-      §1024. First what still rests on the tag: plain Overwrite, an
-      export with Metadata None (§972), and whether One frame under
-      Raw + JPEG folds such an export under its raw (issue 469)
 - [ ] Several export presets checked at once in the Export menu, in
       groups that check together, each written as its own set on the
       selection (discussion 774, PR 908)
@@ -775,8 +767,6 @@ What we mean to build, in no order within a theme.
       since nothing is remembered; a memory that cannot strand a
       healthy machine is the open design. A rung that kills the
       process outright still shows no window
-- [ ] The editor's `--export` flag dropped, one release after §514
-      made it an alias of `greycard export`
 - [ ] CI telling a pull request what it lacks: code changed with no
       test, and the changelog, roadmap, or notes index edited
 - [ ] A first review of every new pull request written before we

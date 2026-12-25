@@ -3669,7 +3669,7 @@ export component App inherits Window {
     /// row, the set's size, and the folder's turn), and whether it
     /// names none.
     in-out property <string> export-name: "{name}";
-    pure callback export-name-example(string, string, string, string, int, int, int) -> string;
+    pure callback export-name-example(string, string, string, string, string, int, int, int) -> string;
     pure callback export-name-refused(string) -> bool;
     pure callback export-name-source(string, int, int) -> string;
     callback export-sheet-opened();
@@ -10055,7 +10055,7 @@ export component App inherits Window {
         export-on-exists <=> root.export-on-exists;
         export-subfolder <=> root.export-subfolder;
         export-name <=> root.export-name;
-        export-name-example(a, b, c, d, e, f, g) => { return root.export-name-example(a, b, c, d, e, f, g); }
+        export-name-example(a, b, c, d, e, f, g, h) => { return root.export-name-example(a, b, c, d, e, f, g, h); }
         export-name-refused(a) => { return root.export-name-refused(a); }
         export-name-source(a, b, c) => { return root.export-name-source(a, b, c); }
         sheet-opened => { root.export-sheet-opened(); }

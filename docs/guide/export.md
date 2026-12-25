@@ -279,9 +279,25 @@ Two frames of one name, such as a raw and its camera JPEG, or two the
 pattern names alike, are told apart with `-1` on the second
 (`IMG_0001-1.jpg`), `-2` on a third.
 
-Written into the frame's own folder, the name is
-`IMG_0001.greycard.jpg`, so an export can never be taken for, or
-written over, the camera's own `IMG_0001.JPG`.
+In the frame's own folder an export takes the frame's own name, and
+never the place of a file greycard cannot prove it wrote, whatever
+**If it exists** says and however you export. Beside the camera's own
+`IMG_0001.JPG`, the raw's export is `IMG_0001-1.jpg`, and the next
+export finds that file again. An export you have since retouched and
+saved in another program is yours: the next export goes beside it. A
+number that is another raw's or version's name is passed over, so
+`IMG_0001-1.jpg` stays free for `IMG_0001-1.CR3`.
+
+greycard proves a file by the size and hash it notes in the frame's
+history at each export. An export with `--no-sidecars`, or with a
+setting such as `--exposure` in place of the frame's edit, is not noted,
+so there each run adds another file.
+
+Under **Metadata: None** nothing in a JPEG tells it from the camera's,
+so one with the raw's very name is written `IMG_0001.greycard.jpg`.
+Before 0.16.0 every export into the frame's own folder was named that
+way. Those files are left as they are, so the first export of such a
+folder writes every photo again, under **Skip** too.
 
 A file of that name already there follows **If it exists** (below),
 for one frame as for a set.
@@ -290,8 +306,7 @@ for one frame as for a set.
 
 A [version](presets-and-history.md#versions-of-a-frame) is written
 with its name after the frame's: the version Warm of `IMG_0001.CR3`
-becomes `IMG_0001-Warm.jpg`, and `IMG_0001-Warm.greycard.jpg` in the
-frame's own folder. Characters a file name can't hold become `_`.
+becomes `IMG_0001-Warm.jpg`. Characters a file name can't hold become `_`.
 The export is recorded in the version's own history, and the status
 line and the queue name it "IMG_0001 (Warm)".
 
@@ -322,7 +337,9 @@ The name must go down from the raw's folder. A full path, or one with
 
 - **Increment** writes beside it as `IMG_0001-1.jpg`.
 - **Overwrite** replaces it, whatever it is, a file that another
-  program puts at the name while the frame is being developed too.
+  program puts at the name while the frame is being developed too. In
+  the frame's own folder it replaces only a file greycard wrote and
+  nothing has changed since; beside any other it writes a new one.
 - **Overwrite if changed** passes over a file that is already what
   this export would write, and writes over a file greycard made that
   is out of date, such as after you edited the frame, without asking.
@@ -339,7 +356,9 @@ The name must go down from the raw's folder. A full path, or one with
   treated the same way. A frame whose last export was
   made without something its edit names, such as a model that was not
   downloaded, is never passed over.
-- **Skip** leaves it and writes nothing.
+- **Skip** leaves it and writes nothing. In the frame's own folder it
+  does so only for a file greycard wrote and nothing has changed since;
+  beside any other it writes the export.
 
 Under **Overwrite**, greycard first checks for files it would replace;
 under **Overwrite if changed**, for files it cannot prove it made.
@@ -452,8 +471,8 @@ until you take it off with **×**.
 right-clicked, with its edit (a version as itself), as a 16-bit TIFF
 at full size in the color space the Export menu holds. The file goes
 beside the raw, named after it with `-edit`, such as
-`IMG_0001-edit.greycard.tif`, or `IMG_0001-edit.greycard-1.tif` when
-that is taken. greycard then opens it in the app.
+`IMG_0001-edit.tif`, or `IMG_0001-edit-1.tif` when that is taken.
+greycard then opens it in the app.
 
 When the app saves the file, greycard indexes it and shows it beside
 the raw as a frame of its own, in the raw's stack if it has one or in
@@ -521,7 +540,7 @@ where they go.
 
 | Path or flag | What it does |
 |---|---|
-| `FILE` last | Writes one frame to `FILE`. Its extension (`.jpg`, `.png`, `.tif`, `.webp`) sets the format; another extension, or one of the frames, is refused. |
+| `FILE` last | Writes one frame to `FILE`. Its extension (`.jpg`, `.png`, `.tif`, `.webp`) sets the format; another extension, or one of the frames, is refused. In the raw's own folder, a `FILE` already there that greycard cannot prove it wrote stays, and the export takes a numbered name beside it, which is printed. |
 | `FOLDER/` last | Writes into a folder: one that exists, or a path ending in `/`. Each frame keeps its own name. |
 | Several frames | Writes each into the folder. A folder among them needs `--all`. |
 | `--also 2,5,7` | With a folder: adds more frames from the opened folder, counted from 0 in the folder's order. |

@@ -160,7 +160,7 @@ export component ExportSheet inherits Rectangle {
     /// format, the frame (its name and its row), the set's size, and the
     /// folder's turn; and whether the pattern names no file, so the
     /// frame's own name stands in.
-    pure callback export-name-example(string, string, string, string, int, int, int) -> string;
+    pure callback export-name-example(string, string, string, string, string, int, int, int) -> string;
     pure callback export-name-refused(string) -> bool;
     /// The file that example is of, by its name: the set's first
     /// frame, for the frame (its name and its row) and the set's size.
@@ -169,7 +169,7 @@ export component ExportSheet inherits Rectangle {
     /// before is read again.
     callback sheet-opened();
     init => { root.sheet-opened(); }
-    property <string> name-example: root.export-name-example(root.export-name, root.export-subfolder, root.export-format, root.file-name, root.frame-index, root.set-count, root.export-folder-turn);
+    property <string> name-example: root.export-name-example(root.export-name, root.export-subfolder, root.export-format, root.export-metadata, root.file-name, root.frame-index, root.set-count, root.export-folder-turn);
     in-out property <string> export-metadata;
     in-out property <string> export-mark;
     in-out property <string> export-mark-text;
