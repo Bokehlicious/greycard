@@ -478,7 +478,17 @@ fn rows_of(library: &Path, here: &Path) -> Vec<String> {
             let mut line = String::new();
             for (i, name) in names.iter().enumerate() {
                 if !leave.contains(&name.as_str()) {
-                    line += &format!("{name}={} ", text(r, i).unwrap().replace(&here, "<here>"));
+                    // A path's column holds the path's own bytes, UTF-16
+                    // on Windows, so it is read as a path.
+                    let value = match r.get_ref(i).unwrap() {
+                        rusqlite::types::ValueRef::Blob(b)
+                            if ["path", "folder", "sidecar"].contains(&name.as_str()) =>
+                        {
+                            crate::path_from_bytes(b).to_string_lossy().into_owned()
+                        }
+                        _ => text(r, i).unwrap(),
+                    };
+                    line += &format!("{name}={} ", value.replace(&here, "<here>"));
                 }
             }
             rows.push(line);
