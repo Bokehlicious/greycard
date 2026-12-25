@@ -854,6 +854,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       driver seems to hang at the window's setup (an email,
       2026-12-12), with DXC shipped in the ARM package or the FXC-safe
       shaders
+- [ ] DX12 ran an Adreno X1-85 with no lost graphics card where
+      Vulkan lost it on 0.15.0; why 0.15.0 loses it and 0.14.1 did
+      not is unknown, the graphics crates being the same (issue 951)
 - [ ] A launch that finds the running instance not answering starts
       anyway, and a window setup that hangs counts as a death of the
       graphics card's start (an email, 2026-12-12)
