@@ -1582,6 +1582,7 @@ impl Renderer {
         self.sync_edges(v);
         self.sync_sample(v);
         self.sync_wide(v);
+        let v = &*v.as_drawn();
         let same = !self.redraw
             && self
                 .drawn

@@ -499,6 +499,7 @@ impl Renderer {
                 staging.unmap();
             }
         }
+        let v = &*v.as_drawn();
         let taken = Taken {
             key: EditKey::of(v),
             scope,
@@ -624,7 +625,7 @@ impl Renderer {
         let mut before = View {
             grain: Grain::default(),
             output_sharpen: OutputSharpen::default(),
-            ..v.clone()
+            ..v.as_drawn().into_owned()
         };
         let level = greycard_edit::Curves::default().bake();
         let colorless = |lut: &mut CurveLut| {

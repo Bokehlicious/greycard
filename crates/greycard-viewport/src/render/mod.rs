@@ -46,6 +46,8 @@ mod reduced_tests;
 mod sample;
 mod scopes;
 #[cfg(test)]
+mod spent_exposure_tests;
+#[cfg(test)]
 mod tests;
 mod variants;
 pub use variants::VariantBuild;
@@ -343,6 +345,28 @@ impl View {
     /// print whose film lays its own on (`finish::film_grain`).
     pub fn picture_grain(&self) -> Grain {
         greycard_render::finish::film_grain(self.grain, self.source, self.film_grain)
+    }
+
+    /// This view as its pixels depend on it: over a film's print, whose
+    /// film spent the Exposure ([`Source::baseline`] cancels it), at no
+    /// Exposure, so a move of it is the same view until the print it
+    /// asks for lands. As it is where a mask's shape reads the picture
+    /// (a range window, over lightness or color): the shader reads it at
+    /// the Exposure (`Params::range`), whatever the source. A refined
+    /// mask's raster is made at the Exposure too, and is in
+    /// [`View::locals`].
+    fn as_drawn(&self) -> std::borrow::Cow<'_, View> {
+        if self.source.is_film() && self.light.exposure != 0.0 && range_reads(&self.locals) == 0.0 {
+            let light = Light {
+                exposure: 0.0,
+                ..self.light
+            };
+            return std::borrow::Cow::Owned(View {
+                light,
+                ..self.clone()
+            });
+        }
+        std::borrow::Cow::Borrowed(self)
     }
 }
 

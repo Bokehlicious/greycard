@@ -79,6 +79,7 @@ design note behind it.
 - A Patch that reaches the photo's top left corner no longer leaves a grey smudge there.
 - A Patch or Remove at the photo's edge matches its surroundings better, and snow in dark scenes stays white.
 - A Patch or Remove in grass, water, or gravel no longer fills with colored specks of false grain.
+- With Film on, dragging Exposure no longer redraws an unchanged picture at every move, so the slider stays smooth.
 
 ### Library
 
