@@ -81,9 +81,11 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A soft shoulder when Exposure is raised on a JPEG, PNG, or TIFF,
       which clips at white today (§152); an unedited file stays as it is
       (discussion 926)
-- [ ] A recipe group for a Fujifilm recipe at a set DR200 or DR400, the
-      DR first in its name, DR Auto left out for now; read in the same
-      library step as the white balance shift of issue 944 (issue 947)
+- [ ] A Fujifilm recipe's DR200 and DR400 frames, DR Auto's too, in
+      the same group as its DR100 ones, with no DR in the name: DR100
+      first, lifted ones filling a group under 20; D-Range Priority
+      stays apart; checked on GFX 50R frames first, on top of PR 959
+      (issue 947)
 
 ### Raw development: cameras, lenses, and image quality
 
