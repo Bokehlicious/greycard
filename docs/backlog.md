@@ -1119,6 +1119,14 @@ Requests nobody has agreed to yet. A line here is not a promise.
       device ourselves at launch against a plain window on Slint's
       device; then the view's state apart from the app and the draw
       closure split, before a picture-only second window
+- [ ] The second window's trial (2026-12-25, Linux and headless
+      only): our own device at launch works but risks every start; a
+      plain winit window on Slint's device works but can never hold
+      Slint controls; a second Slint window on the first one's device
+      works with a 77-line patch to Slint's winit backend, which means
+      carrying that crate or Slint taking the patch. In all three the
+      second picture stops when main is covered, being drawn in main's
+      draw. Not tried on two real monitors, a Mac, or Windows
 - [ ] Until the second window is decided, tethering and the Print
       module add nothing to the viewport's draw closure and read no
       zoom straight from the app (research, 2026-12-25)
