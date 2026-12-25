@@ -79,6 +79,7 @@ impl Renderer {
         self.lut = other.lut.clone();
         self.lut_encoded = other.lut_encoded.clone();
         self.gamut_marks = other.gamut_marks;
+        self.edges.follow(&other.edges);
         self.changed();
     }
 
@@ -86,6 +87,7 @@ impl Renderer {
     pub fn follow_nothing(&mut self) {
         self.followed = None;
         self.show_developed(None, (1, 1));
+        self.set_edges(None);
         self.wide_mean.release();
         self.grain_field.release();
     }

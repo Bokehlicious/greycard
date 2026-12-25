@@ -2648,6 +2648,11 @@ export component App inherits Window {
     // The crop may reach past the picture's edge (`Geometry.past_edge`).
     in-out property <bool> geo-past-edge: false;
     callback past-edge-toggled();
+    // What it leaves empty there is filled (`Geometry.fill_edge`), and
+    // whether the view shows it made.
+    in-out property <bool> geo-fill-edge: false;
+    callback fill-edge-toggled();
+    in property <bool> corners-filled: false;
     // The aspect the crop was last shown or fitted under, as
     // `panel::crop::aspect_key` writes it, so a pick from the list
     // knows what it was picked over; and the size, in plane pixels
@@ -6833,6 +6838,7 @@ export component App inherits Window {
                         && root.shown-tab == "Crop" && !root.right-hidden;
                     crop-left: root.crop-left;
                     crop-past-edge: root.geo-past-edge;
+                    corners-filled: root.corners-filled;
                     crop-handles-out: root.crop-handles-out;
                     crop-sides-on: root.crop-sides-on;
                     crop-top: root.crop-top;
@@ -7976,6 +7982,8 @@ export component App inherits Window {
                                     portrait-live: root.portrait-live;
                                     past-edge <=> root.geo-past-edge;
                                     past-edge-toggled => { root.past-edge-toggled(); }
+                                    fill-edge <=> root.geo-fill-edge;
+                                    fill-edge-toggled => { root.fill-edge-toggled(); }
                                     crop-draw-armed <=> root.crop-draw-armed;
                                     crop-overlay <=> root.crop-overlay;
                                     guides-shown <=> root.crop-guides-shown;

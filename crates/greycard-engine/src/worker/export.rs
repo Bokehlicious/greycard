@@ -469,7 +469,43 @@ pub(super) fn walk_for_export(
             started.elapsed().as_secs_f64()
         )
     );
+    fill_edges(&image, edit, &mut finish, models, &mut left_out)?;
     Ok((image, finish, left_out))
+}
+
+/// What `edit`'s crop leaves empty past the edge of the developed
+/// `image` filled, where it asks for that, for the finish to read:
+/// refused, it is written black, as it is with the fill off, and said
+/// among what was left out.
+pub(super) fn fill_edges(
+    image: &WorkingImage,
+    edit: &Edit,
+    finish: &mut crate::finish::FinishInput,
+    models: &mut WorkerModels<'_>,
+    left_out: &mut Vec<String>,
+) -> Result<(), String> {
+    use greycard_render::edges::Reach;
+    let why = match Reach::of(&edit.geometry, image.width, image.height, finish.camera) {
+        Ok(None) => return Ok(()),
+        Err(e) => e.to_string(),
+        Ok(Some(reach)) => {
+            let stop = models.stop.clone();
+            let wanted = Arc::new(move || !stop.is_stopped());
+            match models.ai.edges(image, reach, wanted) {
+                Ok(edges) => {
+                    finish.edges = Some(Arc::new(edges));
+                    return Ok(());
+                }
+                Err(crate::ai::NoFill::GivenUp) => {
+                    unless_stopped(&models.stop)?;
+                    crate::ai::no_edges_words(&crate::ai::NoFill::GivenUp)
+                }
+                Err(why) => crate::ai::no_edges_words(&why),
+            }
+        }
+    };
+    left_out.push(format!("the corners: {why}; written black"));
+    Ok(())
 }
 
 /// The file of `rendered`, finished under `edit`, as `written` says:

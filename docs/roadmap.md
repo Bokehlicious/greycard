@@ -328,8 +328,6 @@ What we mean to build, in no order within a theme.
 - [ ] ONNX Runtime's WebGPU Conv is wrong for input channel counts
       that are a multiple of 3 but not 12 (§399); report upstream with
       the reproducer under target/rorem/ortbug
-- [ ] A fill for the empty corners of a crop past the picture's
-      edge, made from the picture, where they are black today (§844)
 - [ ] A phone's embedded depth read in place of the model's
       estimate, where the file carries one (issue 217)
 - [ ] A Heal's or Clone's two pins shown as soon as it is made, not

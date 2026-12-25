@@ -71,8 +71,8 @@ pub(super) struct WideMean {
 
 impl WideMean {
     pub(super) fn new(device: &gpu::Device, shader: &gpu::ShaderModule) -> Self {
-        // Its own layout, of the two bindings `fs_wide` reads: the
-        // parameters and the source.
+        // Its own layout, of the bindings `fs_wide` reads: the parameters,
+        // the source, and the strips past its edge, which it never does.
         let pipeline = device.create_render_pipeline(&gpu::RenderPipelineDescriptor {
             label: Some("wide mean"),
             layout: None,
@@ -318,6 +318,7 @@ impl Renderer {
         self.queue
             .write_buffer(&params_buffer, 0, bytemuck::bytes_of(&params));
         let source_view = source.create_view(&Default::default());
+        let edge_view = self.edges.none.create_view(&Default::default());
         let bind_group = self.device.create_bind_group(&gpu::BindGroupDescriptor {
             label: Some("wide mean"),
             layout: &self.wide_mean.pipeline.get_bind_group_layout(0),
@@ -329,6 +330,10 @@ impl Renderer {
                 gpu::BindGroupEntry {
                     binding: 1,
                     resource: gpu::BindingResource::TextureView(&source_view),
+                },
+                gpu::BindGroupEntry {
+                    binding: 20,
+                    resource: gpu::BindingResource::TextureView(&edge_view),
                 },
             ],
         });

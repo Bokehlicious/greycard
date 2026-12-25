@@ -1065,3 +1065,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§1051. The file's author and copyright in METADATA](notes/1051-the-files-author-and-copyright-in-metadata.md) (2026-12-24)
 - [§1052. An export beside its raw, named as the raw](notes/1052-an-export-beside-its-raw-named-as-the-raw.md) (2026-12-25)
 - [§1053. JPEG XL, opened and exported](notes/1053-jpeg-xl-opened-and-exported.md) (2026-12-25)
+- [§1054. Filling the corners past the picture's edge](notes/1054-filling-the-corners-past-the-pictures-edge.md) (2026-12-25)

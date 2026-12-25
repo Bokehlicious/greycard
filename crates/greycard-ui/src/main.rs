@@ -1064,6 +1064,7 @@ impl State {
                 drawn_generation: 0,
                 drawn_planes: None,
                 picture_asked: None,
+                corners: Default::default(),
                 as_shot_white: None,
                 before_as_shot: None,
                 white_cache: None,

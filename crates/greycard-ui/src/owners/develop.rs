@@ -86,6 +86,9 @@ pub(crate) struct Develop {
     /// The develop whose refined masks' picture was asked of the
     /// worker (`Job::MaskPicture`), so it is asked once.
     pub(crate) picture_asked: Option<u64>,
+    /// The crop's corners past the picture's edge: asked for, and made
+    /// (`panel::corners`).
+    pub(crate) corners: crate::panel::corners::Corners,
     /// The open raw's own white as a temperature and tint, as its
     /// decode read it: what the white balance sliders show under As
     /// shot. None until the decode lands, and for a picture.

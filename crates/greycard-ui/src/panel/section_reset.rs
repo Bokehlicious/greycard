@@ -146,6 +146,7 @@ pub(crate) fn reset_section(
             g.aspect = o.aspect;
             g.portrait = o.portrait;
             g.past_edge = o.past_edge;
+            g.fill_edge = o.fill_edge;
         }
         // The quarter turns and the mirror taken back by the very moves
         // that made them, which carry the crop and the keystone with
@@ -237,6 +238,7 @@ pub(crate) fn section_at_reset(
                 && g.aspect == o.aspect
                 && g.portrait == o.portrait
                 && g.past_edge == o.past_edge
+                && g.fill_edge == o.fill_edge
         }
         "rotate" => g.turns == o.turns && g.flip == o.flip && g.angle == o.angle,
         "perspective" => {

@@ -96,6 +96,7 @@ fn the_picture_is_drawn_for_another_view_with_no_frame_of_the_windows() {
             kind,
             tone,
             lag: 0,
+            past: Default::default(),
         };
         let view: View = view_of(&edit, drawn, Shown::of(app, None));
         let main = st.develop.renderer.as_ref().expect("made");

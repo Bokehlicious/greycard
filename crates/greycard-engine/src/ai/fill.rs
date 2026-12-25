@@ -868,6 +868,23 @@ impl Ai {
         greycard_ai::ram::measured_available()
     }
 
+    /// What the system can give where that is under the `needs` bytes of
+    /// `what`, as the log names it, the shelf's oldest bases let go
+    /// first where it is lent; none where it can give them.
+    pub(super) fn ram_short(&mut self, what: &str, needs: u64) -> Option<u64> {
+        let short = |ai: &Self| ai.ram_available().filter(|have| *have < needs);
+        let have = short(self)?;
+        if let Some(let_go) = self.shelf_let_go.as_mut() {
+            let (went, bytes) = let_go(needs - have);
+            tracing::info!(
+                "{what}: {} GiB of memory short: {went} of the shelf's bases let go, {} GiB",
+                gib_said(needs - have),
+                gib_said(bytes)
+            );
+        }
+        short(self)
+    }
+
     /// Whether the system can give the pictures of `patch`'s fill by
     /// `engine` in `window` their memory. Short, the shelf's oldest bases
     /// go first where it is lent ([`Ai::set_shelf_let_go`]), and the
@@ -876,20 +893,7 @@ impl Ai {
     /// the fill.
     fn ram_holds(&mut self, patch: &Patch, window: Window, engine: Engine) -> bool {
         let needs = fill_ram(window, engine, self.fill.is_some());
-        let short = |ai: &Self| ai.ram_available().filter(|have| *have < needs);
-        let Some(have) = short(self) else {
-            return true;
-        };
-        if let Some(let_go) = self.shelf_let_go.as_mut() {
-            let (went, bytes) = let_go(needs - have);
-            tracing::info!(
-                "fill {}: {} GiB of memory short: {went} of the shelf's bases let go, {} GiB",
-                patch.name(),
-                gib_said(needs - have),
-                gib_said(bytes)
-            );
-        }
-        let Some(have) = short(self) else {
+        let Some(have) = self.ram_short(&format!("fill {}", patch.name()), needs) else {
             return true;
         };
         tracing::info!(
@@ -960,14 +964,27 @@ impl Ai {
 
     /// The pixels of `window`, in a picture of `size`, the crop hides:
     /// none when it hides none.
-    fn hidden(&self, window: Window, size: (usize, usize)) -> Option<Vec<bool>> {
+    pub(super) fn hidden(&self, window: Window, size: (usize, usize)) -> Option<Vec<bool>> {
+        if !self.unmade.is_empty() {
+            let hidden: Vec<bool> = (0..window.width * window.height)
+                .map(|i| {
+                    let (x, y) = (window.x + i % window.width, window.y + i / window.width);
+                    self.unmade.iter().any(|u| {
+                        (u.x..u.x + u.width).contains(&x) && (u.y..u.y + u.height).contains(&y)
+                    })
+                })
+                .collect();
+            return hidden.contains(&true).then_some(hidden);
+        }
         self.shown.as_ref()?.hidden(window, size)
     }
 
     /// [`Ai::hidden`]'s fingerprint, for the fill's keys: worked out
     /// once for the window and size under this crop.
     pub(super) fn hidden_key(&self, window: Window, size: (usize, usize)) -> Option<u64> {
-        self.shown?;
+        if self.shown.is_none() && self.unmade.is_empty() {
+            return None;
+        }
         if let Some(key) = self.hidden_keys_kept().get(&(window, size)) {
             return *key;
         }
@@ -1483,6 +1500,20 @@ impl Ai {
         }
         #[cfg(any(test, feature = "testing"))]
         if let Some(v) = self.fill_by_test.filter(|_| engine != Engine::Remove) {
+            assert!(!v.is_nan(), "a test's model panics");
+            // At work until nobody wants it any more.
+            let began = Instant::now();
+            while v == f32::INFINITY && began.elapsed().as_secs() < 30 {
+                if gone() {
+                    return given_up();
+                }
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            // Ran and failed, which is kept as a real one's is.
+            if v == f32::NEG_INFINITY {
+                let why = NoFill::Failed("the model failed".into());
+                return Err(self.remember_failure(patch, window, size, why));
+            }
             if v < 0.0 {
                 return Err(NoFill::Failed("the model would not load".into()));
             }

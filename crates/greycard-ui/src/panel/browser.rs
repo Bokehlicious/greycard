@@ -2952,6 +2952,7 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
                 drawn_generation: _,
                 drawn_planes: _,
                 picture_asked: _,
+                corners: _,
                 as_shot_white: _,
                 white_cache: _,
                 shown_white: _,

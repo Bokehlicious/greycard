@@ -1671,6 +1671,13 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
             }
         }
         Outcome::MaskPicture { picture: None, .. } => {}
+        Outcome::Edges {
+            generation,
+            reach,
+            edges,
+        } => {
+            crate::panel::corners::landed(&mut state.borrow_mut(), app, generation, reach, edges);
+        }
         Outcome::People { file, people } => {
             let changed =
                 crate::panel::parts::people_found(&mut state.borrow_mut(), app, file, people);
@@ -1866,6 +1873,9 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
             // A denoiser the edit is waiting for, or the fill model
             // with a fill to make: develop again with it.
             develop_for(&mut st, app, |m| m.id == model.id);
+            if model.id == greycard_ai::FILL.id {
+                crate::panel::corners::model_landed(&mut st, app);
+            }
             // A fetch of every model goes on to the next.
             crate::panel::models::landed(&mut st, app, model.id, None);
             app.window().request_redraw();

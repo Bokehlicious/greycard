@@ -6944,6 +6944,7 @@ fn a_carried_center_stays_over_the_same_source_pixel() {
             aspect: Aspect::Free,
             portrait: false,
             past_edge: false,
+            fill_edge: false,
             decided: false,
         };
         let frame = if rnd(0.0, 1.0) < 0.3 {
@@ -7067,6 +7068,7 @@ fn the_actual_pixels_switch_draws_blocks_at_whole_zooms_only() {
                 kind: crate::finish::Source::SCENE,
                 tone: None,
                 lag: 0,
+                past: Default::default(),
             },
         );
         let target = renderer.render(tw, th, &view).0;
@@ -7187,6 +7189,7 @@ fn a_lifted_edit_in_the_window_is_its_export() {
             kind,
             tone: None,
             lag: 0,
+            past: Default::default(),
         },
     );
     let target = renderer.render(w as u32, h as u32, &view).0;
@@ -7670,6 +7673,7 @@ fn the_output_sharpens_show_mask_reaches_the_view() {
                 kind: crate::finish::Source::SCENE,
                 tone: None,
                 lag: 0,
+                past: Default::default(),
             },
         )
         .show_output_sharpen

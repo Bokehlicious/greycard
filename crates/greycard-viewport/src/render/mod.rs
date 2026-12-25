@@ -20,6 +20,10 @@ use greycard_gpu::wgpu as gpu;
 use greycard_render::finish::{DepthRef, Local, MAX_LOCALS, RasterRef, Source};
 
 mod draw;
+mod edges;
+pub use edges::PastEdge;
+#[cfg(test)]
+mod edges_tests;
 mod follow;
 mod grain_field;
 mod inputs;
@@ -157,6 +161,14 @@ pub struct View {
     /// canvas. Off while cropping, where the frame is the bounds and
     /// the canvas shows past the picture as it always has.
     pub empty_black: bool,
+    /// What fills the part of the frame past the picture's edge
+    /// (`Geometry::fills_edge`), over the black of `empty_black` and,
+    /// while cropping, within the crop.
+    pub past: PastEdge,
+    /// The crop in the frame's pixels, left, top, right, and bottom,
+    /// where the frame is the bounds and `past` is shown within the crop
+    /// alone; none where it is shown wherever the frame reaches.
+    pub past_within: Option<[f32; 4]>,
     /// The rectangle of the leveled plane the view shows, source
     /// pixels: the crop, or the turned source's bounds while cropping.
     pub frame_origin: (f32, f32),
@@ -278,6 +290,8 @@ impl View {
             plane: (1.0, 1.0),
             cubic: false,
             empty_black: false,
+            past: PastEdge::Empty,
+            past_within: None,
             frame_origin: (0.0, 0.0),
             frame_size: (1.0, 1.0),
             curves: greycard_edit::Curves::default().bake(),
@@ -465,6 +479,9 @@ pub struct Renderer {
     /// The grain past 1:1, drawn ahead once a picture pixel of what
     /// the view shows ([`grain_field`]).
     grain_field: grain_field::GrainField,
+    /// What is past the picture's edge, up while the view shows it
+    /// ([`edges`]).
+    edges: edges::EdgeStrips,
     /// The developed picture in memory while its texture is lent to the
     /// card for a model's run, a stand-in drawn meanwhile
     /// ([`Renderer::lend`]).
@@ -690,6 +707,18 @@ impl Renderer {
                     },
                     count: None,
                 },
+                // The strips past the picture's edge, half floats read by
+                // load.
+                gpu::BindGroupLayoutEntry {
+                    binding: 20,
+                    visibility: gpu::ShaderStages::FRAGMENT,
+                    ty: gpu::BindingType::Texture {
+                        sample_type: gpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: gpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
                 // The brushes, a layer each.
                 gpu::BindGroupLayoutEntry {
                     binding: 9,
@@ -851,6 +880,7 @@ impl Renderer {
             osharp,
             wide_mean,
             grain_field,
+            edges: edges::EdgeStrips::new(device),
             lent: None,
             device: device.clone(),
             queue: queue.clone(),

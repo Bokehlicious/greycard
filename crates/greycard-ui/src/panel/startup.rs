@@ -1576,6 +1576,7 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
                     let st = &mut *st;
                     let mut locals =
                         picture::masks_shown(st, &app, &edit, sh / sw.max(1.0), white_key);
+                    let past = crate::panel::corners::frame(st, &app, &edit, frame);
                     // Those asked for and not yet answered, in their
                     // rows and on the status line: after the asks, so a
                     // shape just added says so on this frame.
@@ -1584,16 +1585,7 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
                     // A snapshot waits for the develop; one of the
                     // grid waits for the pictures the grid shows, or
                     // it would catch a sheet of empty cells.
-                    // A shape the worker answered by failing, for the
-                    // file open now, is answered.
-                    let quiet = st.develop.asked.iter().all(|(key, shape)| {
-                        st.develop
-                            .masks_failed
-                            .get(key)
-                            .is_some_and(|(s, f)| s == shape && *f == st.develop.learned_of)
-                    }) && st.develop.part_pending.is_none()
-                        && st.develop.landscape_pending.is_none()
-                        && grid_filled(st, &app);
+                    let quiet = nothing_to_come(st) && grid_filled(st, &app);
                     // A timed run waiting on the Original beside the edit
                     // starts on the frame after it went up.
                     if pending.is_none() && crate::panel::beside::take_landed(st) {
@@ -1693,6 +1685,7 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
                             kind,
                             tone,
                             lag,
+                            past,
                         },
                     );
                     if focus_shown.is_some() {
@@ -3063,11 +3056,26 @@ pub(crate) fn show_overlays(app: &App, clipping: bool, remembered: &settings::Se
     app.set_peaking(remembered.peaking);
 }
 
+/// Whether the picture on screen waits for nothing the worker was asked
+/// for besides its develop: a mask, a part, a landscape, or the corners
+/// past the edge. A shape the worker answered by failing, for the file
+/// open now, is answered.
+pub(crate) fn nothing_to_come(st: &State) -> bool {
+    st.develop.asked.iter().all(|(key, shape)| {
+        st.develop
+            .masks_failed
+            .get(key)
+            .is_some_and(|(s, f)| s == shape && *f == st.develop.learned_of)
+    }) && st.develop.part_pending.is_none()
+        && st.develop.landscape_pending.is_none()
+        && !crate::panel::corners::coming(st)
+}
+
 /// What the frame loop hands [`develop_view`] beside the window and
 /// the edit: the zoom drawn, the view's center, the adjustment
 /// chosen, the develop's size and the frame on show, the white, the
-/// baked masks, the picture's kind, the profile's tone, and the
-/// quarter turns the develop lags by.
+/// baked masks, the picture's kind, the profile's tone, the quarter
+/// turns the develop lags by, and what is past the picture's edge.
 pub(crate) struct Drawn {
     pub(crate) zoom: f32,
     pub(crate) center: (f32, f32),
@@ -3079,6 +3087,7 @@ pub(crate) struct Drawn {
     pub(crate) kind: crate::finish::Source,
     pub(crate) tone: Option<greycard_render::profile_tone::ProfileTone>,
     pub(crate) lag: u8,
+    pub(crate) past: crate::panel::corners::Past,
 }
 
 /// How a view of the picture is laid over and round: the overlays, the
@@ -3167,6 +3176,8 @@ pub(crate) fn view_of(edit: &Edit, d: Drawn, shown: Shown) -> View {
         plane: edit.geometry.plane_size(sw, sh),
         cubic: edit.geometry.resamples(),
         empty_black: edit.geometry.past_edge && !shown.cropping,
+        past: d.past.shows,
+        past_within: d.past.within,
         weigh_share: false,
         frame_origin: d.frame.origin,
         frame_size: d.frame.size,

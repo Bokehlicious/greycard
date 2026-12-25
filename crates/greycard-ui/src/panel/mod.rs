@@ -9,6 +9,7 @@ pub(crate) mod carried;
 pub(crate) mod choices;
 pub(crate) mod collections;
 pub(crate) mod color;
+pub(crate) mod corners;
 pub(crate) mod crop;
 pub(crate) mod cull;
 pub(crate) mod curve;

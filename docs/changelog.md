@@ -23,6 +23,7 @@ design note behind it.
 - Lens corrections in a row are made in one trip to the graphics card, about twice as fast for two, with the same result.
 - At high resolutions, Film stays on the graphics card when a learned model has filled it, where it took many seconds longer.
 - A large Patch in grass, water, or stone now gets fine detail from the photo around it, where it came back blurred.
+- A new switch under Past the edge, off by default, fills a crop's empty corners from the picture instead of leaving them black ([§1054](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1054-filling-the-corners-past-the-pictures-edge.md)).
 
 ### Library
 

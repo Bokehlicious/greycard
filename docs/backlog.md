@@ -1603,12 +1603,6 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       about 32 GB; the crash mark's tests are unrun on Windows and the
       Mac; nothing tried in the app or on a real card at landing
       (§1041)
-- [ ] The corner fill trial's result: the plain model fills a 5 degree
-      turn's corners in 2 to 6 s and holds at web size, soft on grass,
-      water, and brick at 100%; the three repairs landed 2026-12-25,
-      next the Past the edge switch filling, off by default; the
-      owner said to continue, with no mark in an export's metadata for
-      now (report and prototype with the kept data, 2026-12-24)
 - [ ] Fill: where noise varies across the frame, as after a
       vignetting correction, a fill can get too little grain
       (2026-12-25)
@@ -1647,6 +1641,34 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       exit, in Dawn's teardown called from ONNX Runtime (§338); the
       app and the command line leave another way and do not crash
       (2026-12-25)
+- [ ] Corners (§1054): the words "Fill the corners" and its hover text
+      are provisional, and Past the edge's hover text still says the
+      uncovered area is exported black; wait on the owner
+- [ ] Corners: quality by angle: good at 2 degrees; at 5, soft on
+      buildings and close foliage; at 10, murky on them and on grass,
+      with joints on wires and a slight cyan in bright sky deep in
+      the corner (§1054)
+- [ ] Corners: a frame never opened, one the switch was pasted to
+      among them, shows the camera's picture in the grid until it is
+      opened, even with its strips on the disk; ask for the reach
+      first, and read the strips kept (§1054)
+- [ ] Corners: the strips on the card are not lent to a removal short
+      of card memory, as the window's pictures are (§1054)
+- [ ] Corners: where the card has no room for the strips the view is
+      black while the export fills (§1054)
+- [ ] Corners: a whole side is filled where the crop shows only its
+      two ends; filling the shown parts alone would be quicker (§1054)
+- [ ] After a round of fills that borrowed the window's card memory
+      the picture stays in memory, 8 bytes a pixel, until the next
+      develop, with the corners' switch off too (§1054)
+- [ ] Corners: the memory asked is up to 0.7 GiB short at 100 MP and
+      10 degrees when the strips are read from disk (§1054)
+- [ ] Corners: untried at landing: a real card shortage and a real
+      memory refusal, Windows and the Mac, saved previews against
+      master's, and stepping, undo, and paste in the running app; no
+      mark in an export's metadata, by the owner's word (§1054)
+- [ ] Black and white in the viewport is up to 28 levels off the CPU
+      under a rotation, with or without the corners' fill (§1054)
 
 ### Develop tools and film
 
