@@ -22,6 +22,7 @@ design note behind it.
 - The Mimizan demosaic for X-Trans takes about 12% less time on the CPU, with the same output. Thanks to @Ragua1 (PRs 939 and 940)!
 - Lens corrections in a row are made in one trip to the graphics card, about twice as fast for two, with the same result.
 - At high resolutions, Film stays on the graphics card when a learned model has filled it, where it took many seconds longer.
+- A large Patch in grass, water, or stone now gets fine detail from the photo around it, where it came back blurred.
 
 ### Library
 

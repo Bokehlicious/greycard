@@ -125,7 +125,8 @@ impl Shown {
         shown
     }
 
-    fn show(self, v: f32) -> f32 {
+    /// A value of the window, in linear sRGB, as the model is shown it.
+    pub fn show(self, v: f32) -> f32 {
         let v = encoded(v * self.gain);
         let v = if self.bend > 0.0 && v > KNEE {
             KNEE + (v - KNEE) / (1.0 + self.bend * (v - KNEE))

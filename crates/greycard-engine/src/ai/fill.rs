@@ -395,6 +395,32 @@ struct Regrained {
     after: [f32; 2],
     shape: [noise::GrainShape; 2],
     widths: [f32; 2],
+    noise: noise::PictureNoise,
+}
+
+/// The variance of the noise `n` at a color as a window is `shown` to a
+/// model, the mean of its channels there: each channel's own through
+/// the matrix to sRGB, and what one spread of it up and down is once
+/// encoded, where a channel near black or white is cut off.
+fn noise_as_shown(
+    n: &noise::PictureNoise,
+    shown: greycard_ai::fill::Shown,
+    (to_srgb, from_srgb): (&[[f32; 3]; 3], &[[f32; 3]; 3]),
+    color: [f32; 3],
+) -> f32 {
+    let values = color.map(|v| shown.back(v));
+    let p = mul(from_srgb, values);
+    let level = ((p[0] + p[1] + p[2]) / 3.0).max(0.0);
+    let luma = n.axes.variance(0, level);
+    let chroma = (n.axes.variance(1, level) + n.axes.variance(2, level)) / 2.0;
+    let channel = |k: usize| {
+        let along = to_srgb[k].iter().sum::<f32>().powi(2) / 3.0;
+        let across = to_srgb[k].iter().map(|v| v * v).sum::<f32>() - along;
+        let sigma = (luma * along + chroma * across.max(0.0)).sqrt();
+        let (down, up) = ((values[k] - sigma).max(0.0), values[k] + sigma);
+        ((shown.show(up) - shown.show(down)) / 2.0).powi(2)
+    };
+    (channel(0) + channel(1) + channel(2)) / 3.0
 }
 
 /// The side of the tiles [`frame_noise`] reads, and the most of them
@@ -533,6 +559,7 @@ fn regrain(
         after: at(&after),
         shape: [frame.shape.at(level), present.shape.at(level)],
         widths: [widths[0], widths[1]],
+        noise: frame,
     })
 }
 
@@ -1760,23 +1787,28 @@ impl Ai {
         // The region's window, decoded to the picture's values; where
         // the region reaches past the window (its ring, at the frame's
         // edge) the picture as it is, under no coverage.
-        let mut out = Vec::with_capacity(region.width * region.height * 3);
-        for y in 0..region.height {
-            for x in 0..region.width {
-                let (px, py) = (region.x + x, region.y + y);
-                if (wx..wx + ww).contains(&px) && (wy..wy + wh).contains(&py) {
-                    let s = filled.at(px - wx, py - wy).map(|v| shown.back(v));
-                    out.extend(mul(&from_srgb, s));
-                } else {
-                    let i = (py * image.width + px) * 3;
-                    out.extend_from_slice(&image.data[i..i + 3]);
+        let decoded = |made: &Rgbf| {
+            let mut out = Vec::with_capacity(region.width * region.height * 3);
+            for y in 0..region.height {
+                for x in 0..region.width {
+                    let (px, py) = (region.x + x, region.y + y);
+                    if (wx..wx + ww).contains(&px) && (wy..wy + wh).contains(&py) {
+                        let s = made.at(px - wx, py - wy).map(|v| shown.back(v));
+                        out.extend(mul(&from_srgb, s));
+                    } else {
+                        let i = (py * image.width + px) * 3;
+                        out.extend_from_slice(&image.data[i..i + 3]);
+                    }
                 }
             }
-        }
+            out
+        };
+        let mut out = decoded(&filled);
         // Taken down for LaMa, the hole comes back smooth where the
         // frame round it has grain; at its own pixels it keeps its
         // own. The remove's answer is smooth at any size, its VAE
         // giving back no grain: the frame's is put back always.
+        let mut grain = noise::PictureNoise::default();
         if regrains(engine, scale)
             && let Some(r) = regrain(
                 &mut out,
@@ -1787,6 +1819,7 @@ impl Ai {
                 patch.id ^ (u64::from(patch.seed) << 40),
             )
         {
+            grain = r.noise;
             tracing::info!(
                 "fill {}: the frame's noise put back, luma and chroma sigma at {:.2}: {:.5} and {:.5} round the hole, {:.5} and {:.5} in the fill before, {:.5} and {:.5} after; spread at one over two {:.2} and {:.2} round the hole, {:.2} and {:.2} in the fill before, drawn smoothed by {:.2} and {:.2} px",
                 patch.name(),
@@ -1804,6 +1837,35 @@ impl Ai {
                 r.widths[0],
                 r.widths[1]
             );
+        }
+        // And where the picture round it is texture, the detail finer
+        // than LaMa saw is borrowed from there, in the grain's place;
+        // where it is smooth, the grain stays as it is.
+        if engine == Engine::Lama && scale < 1.0 {
+            let started = Instant::now();
+            let seed = patch.id ^ (u64::from(patch.seed) << 40);
+            let noise = |c| noise_as_shown(&grain, shown, (&to_srgb, &from_srgb), c);
+            let made =
+                greycard_ai::borrow::borrowed(&filled, &hole, 1.0 / scale, seed, &noise, &gone);
+            let Ok((fine, share)) = made else {
+                return given_up();
+            };
+            let covered = hole.iter().filter(|h| **h > 0.0).count().max(1);
+            tracing::info!(
+                "fill {}: fine detail borrowed from round it for {:.0}% of the hole, {:.2}s",
+                patch.name(),
+                100.0 * share.iter().sum::<f32>() / covered as f32,
+                started.elapsed().as_secs_f64()
+            );
+            for (i, (o, f)) in out.iter_mut().zip(decoded(&fine)).enumerate() {
+                let (px, py) = (
+                    region.x + i / 3 % region.width,
+                    region.y + i / 3 / region.width,
+                );
+                if (wx..wx + ww).contains(&px) && (wy..wy + wh).contains(&py) {
+                    *o += (f - *o) * share[(py - wy) * ww + px - wx];
+                }
+            }
         }
         let out = self.keep_fill(patch, region, image, window, (engine, lesser), out);
         Ok((out, engine))

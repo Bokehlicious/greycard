@@ -1167,6 +1167,111 @@ fn a_fill_given_up_part_way_keeps_nothing() {
     ai.fill(&patch, &region, &image).expect("made");
 }
 
+/// The noise a frame measures is, at a color as the model is shown it,
+/// the noise there: light, dark, and of any color, in a window shown
+/// brighter or not.
+#[test]
+fn a_frames_noise_is_known_as_the_model_is_shown_it() {
+    let (w, h) = (512usize, 512usize);
+    let (to, from) = {
+        let to = greycard_render::export::Space::Srgb.matrix();
+        (to, invert(&to))
+    };
+    for base in [[0.4f32, 0.4, 0.4], [0.05, 0.05, 0.05], [0.1, 0.2, 0.5]] {
+        let mut data: Vec<f32> = (0..w * h).flat_map(|_| base).collect();
+        let axes = noise::NoiseModel {
+            a: [0.0; 3],
+            b: [1e-5, 2e-5, 2e-5],
+        };
+        let real = noise::PictureNoise {
+            axes,
+            ..Default::default()
+        };
+        let mask = vec![1.0; w * h];
+        let none = noise::PictureNoise::default();
+        noise::add_picture_noise(&mut data, w, (0, 0), &mask, &real, &none, 7);
+        let image = WorkingImage {
+            width: w,
+            height: h,
+            data,
+        };
+        let read = frame_noise(&image, &|_, _| false);
+        let mut coded: Vec<f32> = image
+            .data
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|p| mul(&to, *p).map(|v| v.max(0.0)))
+            .collect();
+        let shown = greycard_ai::fill::Shown::of(&mut coded, &vec![0.0; w * h]);
+        let n = (w * h) as f32;
+        let mean: [f32; 3] =
+            std::array::from_fn(|k| coded.iter().skip(k).step_by(3).sum::<f32>() / n);
+        let is = coded
+            .iter()
+            .enumerate()
+            .map(|(i, v)| (v - mean[i % 3]).powi(2))
+            .sum::<f32>()
+            / (3.0 * n);
+        let said = noise_as_shown(&read, shown, (&to, &from), mean);
+        assert!(
+            (0.8..1.25).contains(&(said / is)),
+            "{base:?}: {said} for {is}"
+        );
+    }
+}
+
+/// LaMa's fill of a deep hole in long grass, flat as it comes here, has
+/// the blades of the grass round it: near alike a few pixels up and
+/// down, as no grain put back is. The same made again.
+#[test]
+fn a_deep_fill_in_grass_is_given_its_blades() {
+    let (w, h) = (900usize, 700usize);
+    let blade = |x: usize, y: usize| {
+        let i = (x / 3 * 7919 + (y + x / 3 * 5) / 24 * 104_729) as u32;
+        (i.wrapping_mul(2_654_435_761) >> 24) as f32 / 255.0 - 0.5
+    };
+    let data = (0..w * h)
+        .flat_map(|i| [0.18 + 0.12 * blade(i % w, i / w); 3])
+        .collect();
+    let image = WorkingImage {
+        width: w,
+        height: h,
+        data,
+    };
+    let patch = Patch {
+        id: 1,
+        method: greycard_edit::retouch::Method::Fill,
+        points: vec![[0.5, 0.39]],
+        radius: 0.17,
+        ..Default::default()
+    };
+    let region = patch.region(w, h).unwrap();
+    greycard_ai::fill::load_by_test();
+    let dir = crate::testing::scratch_dir("fill-blades");
+    let make = || {
+        let mut ai = Ai::for_test(lama_store(&dir), vec![Provider::Cpu]);
+        let (made, engine) = ai.fill(&patch, &region, &image).expect("made");
+        assert_eq!(engine, Engine::Lama);
+        made.iter().map(|v| v.to_f32()).collect::<Vec<f32>>()
+    };
+    let made = make();
+    let (cx, cy) = (450 - region.x, 351 - region.y);
+    let at = |x: usize, y: usize| made[(y * region.width + x) * 3 + 1];
+    let square = || (cy - 80..cy + 80).flat_map(|y| (cx - 80..cx + 80).map(move |x| (x, y)));
+    let n = square().count() as f32;
+    let mean = square().map(|(x, y)| at(x, y)).sum::<f32>() / n;
+    let along = |down: usize| {
+        square()
+            .map(|(x, y)| (at(x, y) - mean) * (at(x, y + down) - mean))
+            .sum::<f32>()
+            / n
+    };
+    let alike = along(4) / along(0);
+    assert!(alike > 0.5, "{alike}");
+    assert!(made == make());
+}
+
 /// The process's peak memory over a fill, by the picture's size, the
 /// stroke, and what answers for LaMa: `FILL_W`, `FILL_H`, `FILL_STROKE`
 /// (`round`: the merge's ragged border; `across`: a wire; `blob`), and

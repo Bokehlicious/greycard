@@ -1603,20 +1603,10 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       about 32 GB; the crash mark's tests are unrun on Windows and the
       Mac; nothing tried in the app or on a real card at landing
       (§1041)
-- [ ] A Patch at the frame's top left corner leaves a grey smudge with
-      the plain model; a margin round the model's input removed it in
-      six frames of six (corner fill trial, 2026-12-24)
-- [ ] A fill's regrain turns grass and other fine texture into noise;
-      detail borrowed from the picture looked clearly better, and
-      needs a fallback on hard structures (corner fill trial,
-      2026-12-24)
-- [ ] A fill with picture on one side only seems to skip its level
-      match, and near-white comes back grey; neither cause is traced
-      (corner fill trial, 2026-12-24)
 - [ ] The corner fill trial's result: the plain model fills a 5 degree
       turn's corners in 2 to 6 s and holds at web size, soft on grass,
-      water, and brick at 100%; the three repairs above come first,
-      then the Past the edge switch filling, off by default; the
+      water, and brick at 100%; the three repairs landed 2026-12-25,
+      next the Past the edge switch filling, off by default; the
       owner said to continue, with no mark in an export's metadata for
       now (report and prototype with the kept data, 2026-12-24)
 - [ ] Fill: where noise varies across the frame, as after a
@@ -1632,6 +1622,27 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       at a frame's edge (2026-12-25)
 - [ ] Fill: export LaMa again without the spike at its first pixel,
       and drop the margin that hides it (2026-12-25)
+- [ ] Fill: borrowed detail can leave a trace of a second outline on
+      brick.
+- [ ] Fill: water and mixed snow and rock still come back soft where
+      little detail is borrowed.
+- [ ] Fill: heavy grain of a coarse kind, as a denoise can leave in
+      lifted corners, may still be borrowed as texture; it looks
+      harmless.
+- [ ] Fill: some fine texture is judged smooth and gets little or no
+      borrowed detail (low-contrast or noisy stucco, grass in shade,
+      fabric or fine sand filling the frame); the noise figure reads
+      texture that fills the frame as noise.
+- [ ] Fill: faint scuffs on snow in a noisy corner lifted three times
+      or more; one noise reading for the whole window is too low for
+      the corner.
+- [ ] Fill: no test holds the engine's passing of the noise figure to
+      the borrowing, nor the roughness comparison between places.
+- [ ] Fill: in lifted plain-sky corners the fill's grain is weaker
+      than the grain round it.
+- [ ] `cargo clippy -p greycard-ai --all-targets -- -D warnings`, that
+      crate alone, stops on two one-armed matches (`depth.rs`,
+      `fill.rs`); the workspace run does not see them.
 
 ### Develop tools and film
 
