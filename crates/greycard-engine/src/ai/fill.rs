@@ -1431,30 +1431,24 @@ impl Ai {
         // The picture's values over the window, encoded in place below: a
         // panorama's window is a gigabyte.
         let mut values = Vec::with_capacity(ww * wh * 3);
-        let (mut luma_sum, mut luma_n) = (0.0f32, 0usize);
         for y in 0..wh {
             for x in 0..ww {
                 let i = ((wy + y) * image.width + wx + x) * 3;
                 let p = [image.data[i], image.data[i + 1], image.data[i + 2]];
-                let s = mul(&to_srgb, p).map(|v| v.max(0.0));
-                values.extend(s);
-                if hole[y * ww + x] <= 0.0 {
-                    luma_sum += 0.2126 * s[0] + 0.7152 * s[1] + 0.0722 * s[2];
-                    luma_n += 1;
-                }
+                values.extend(mul(&to_srgb, p).map(|v| v.max(0.0)));
             }
         }
-        // The window shown at a middle grey, so the model sees a picture.
-        let mean = if luma_n > 0 {
-            luma_sum / luma_n as f32
-        } else {
-            0.18
-        };
-        let gain = (0.18 / mean.max(1e-4)).clamp(0.25, 16.0);
-        for v in &mut values {
-            *v = encode(*v * gain);
-        }
+        // The window shown at a middle grey, so the model sees a picture,
+        // and its highlights kept within white.
+        let shown = greycard_ai::fill::Shown::of(&mut values, &hole);
         let input = Rgbf::new(ww, wh, values);
+        if shown.draws_in() {
+            tracing::debug!(
+                "fill {}: at a gain of {:.2} the window's highlights pass white; drawn in under it",
+                patch.name(),
+                shown.gain
+            );
+        }
         // The hidden pixels made the hole deeper: LaMa's scale follows,
         // so near a crop's edge LaMa may take the window down further
         // and fill softer, the regrain making up the grain.
@@ -1714,7 +1708,7 @@ impl Ai {
             for x in 0..region.width {
                 let (px, py) = (region.x + x, region.y + y);
                 if (wx..wx + ww).contains(&px) && (wy..wy + wh).contains(&py) {
-                    let s = filled.at(px - wx, py - wy).map(|v| decode(v) / gain);
+                    let s = filled.at(px - wx, py - wy).map(|v| shown.back(v));
                     out.extend(mul(&from_srgb, s));
                 } else {
                     let i = (py * image.width + px) * 3;
@@ -1773,19 +1767,6 @@ fn invert(m: &[[f32; 3]; 3]) -> [[f32; 3]; 3] {
         m[r1][k1] * m[r2][k2] - m[r1][k2] * m[r2][k1]
     };
     std::array::from_fn(|r| std::array::from_fn(|k| c(k, r) / det))
-}
-
-fn encode(v: f32) -> f32 {
-    greycard_render::finish::encode(v.clamp(0.0, 1.0))
-}
-
-fn decode(v: f32) -> f32 {
-    let v = v.clamp(0.0, 1.0);
-    if v <= 0.04045 {
-        v / 12.92
-    } else {
-        ((v + 0.055) / 1.055).powf(2.4)
-    }
 }
 
 #[cfg(test)]

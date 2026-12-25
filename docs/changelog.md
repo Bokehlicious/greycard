@@ -73,6 +73,7 @@ design note behind it.
 - Highlights and Shadows no longer leave a light band in the sky along a dark ridge or skyline ([§1043](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1043-the-light-sliders-guide-at-an-edge.md)).
 - Whole Panasonic raws whose header overstates the size of their data are no longer refused as half-copied.
 - A Patch that reaches the photo's top left corner no longer leaves a grey smudge there.
+- A Patch or Remove at the photo's edge matches its surroundings better, and snow in dark scenes stays white.
 
 ### Library
 

@@ -61,6 +61,111 @@ const SMALLEST: usize = 32;
 /// The size the session is warmed up at.
 const WARM: usize = 512;
 
+/// Where a window's highlights start to be drawn in where they pass
+/// white ([`Shown`]), sRGB-encoded: over the middle greys.
+const KNEE: f32 = 0.6;
+
+/// The share of the known pixels that may pass white before they are
+/// drawn in: a few glints are cut off, as they carry nothing on.
+const GLINTS: usize = 1000;
+
+/// How a window is shown to a model that takes 0 to 1: its known pixels
+/// brought to a middle grey, sRGB-encoded. In a window darker than that
+/// (a snowfield under trees, a sky over a hill) the gain takes the
+/// highlights past white; cut off there, all of them would come back
+/// from the fill as one grey, white over the gain. So where they pass
+/// it, the encoded values over [`KNEE`] are drawn in by a curve that
+/// leaves the knee at the same slope and reaches white at the brightest
+/// of them, and [`Shown::back`] undoes it. A window with nothing past
+/// white is shown by the gain alone.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Shown {
+    pub gain: f32,
+    /// The curve's bend, `y / (1 + bend y)` over the knee; 0 for none.
+    bend: f32,
+}
+
+impl Shown {
+    /// Takes `values`, a window in linear sRGB with no value under 0, to
+    /// how the model is shown it, and gives how to come back. In place,
+    /// as a panorama's window is a gigabyte. Only what `hole` leaves
+    /// known sets how.
+    pub fn of(values: &mut [f32], hole: &[f32]) -> Self {
+        let known = || {
+            values
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .zip(hole)
+                .filter(|(_, m)| **m <= 0.0)
+                .map(|(p, _)| p)
+        };
+        let (mut sum, mut n) = (0.0f32, 0usize);
+        for p in known() {
+            sum += 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+            n += 1;
+        }
+        let mean = if n > 0 { sum / n as f32 } else { 0.18 };
+        let gain = (0.18 / mean.max(1e-4)).clamp(0.25, 16.0);
+        let mut past: Vec<f32> = known()
+            .map(|p| encoded(p[0].max(p[1]).max(p[2]) * gain))
+            .filter(|&v| v > 1.0)
+            .collect();
+        let glints = n / GLINTS;
+        let bend = if past.len() > glints {
+            let (_, &mut top, _) = past.select_nth_unstable_by(glints, |a, b| b.total_cmp(a));
+            1.0 / (1.0 - KNEE) - 1.0 / (top - KNEE)
+        } else {
+            0.0
+        };
+        let shown = Self { gain, bend };
+        for v in values {
+            *v = shown.show(*v);
+        }
+        shown
+    }
+
+    fn show(self, v: f32) -> f32 {
+        let v = encoded(v * self.gain);
+        let v = if self.bend > 0.0 && v > KNEE {
+            KNEE + (v - KNEE) / (1.0 + self.bend * (v - KNEE))
+        } else {
+            v
+        };
+        v.clamp(0.0, 1.0)
+    }
+
+    /// A value the model gave back, in linear sRGB as the window came.
+    pub fn back(self, v: f32) -> f32 {
+        let v = v.clamp(0.0, 1.0);
+        let v = if self.bend > 0.0 && v > KNEE {
+            KNEE + (v - KNEE) / (1.0 - self.bend * (v - KNEE))
+        } else {
+            v
+        };
+        let v = if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        };
+        v / self.gain
+    }
+
+    /// Whether the window's highlights are drawn in.
+    pub fn draws_in(self) -> bool {
+        self.bend > 0.0
+    }
+}
+
+/// The sRGB encoding, carried on past 1.
+fn encoded(v: f32) -> f32 {
+    if v <= 0.0031308 {
+        12.92 * v
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    }
+}
+
 /// A window of the picture, in its pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Window {
@@ -917,6 +1022,52 @@ mod tests {
                 assert!(made.image.data == plain.data, "radius {r} at {cx}, {cy}");
             }
         }
+    }
+
+    /// A snowfield under dark trees: the window's gain takes the snow
+    /// past white, and it comes back as bright as it went in.
+    #[test]
+    fn near_white_in_a_dark_window_comes_back_white() {
+        let n = 10_000;
+        let values: Vec<f32> = (0..n)
+            .flat_map(|i| {
+                [if i % 25 == 0 {
+                    0.8 + (i % 7) as f32 / 35.0
+                } else {
+                    0.02
+                }; 3]
+            })
+            .collect();
+        let mut data = values.clone();
+        let shown = Shown::of(&mut data, &vec![0.0; n]);
+        assert!(shown.gain > 1.0 && shown.draws_in(), "{shown:?}");
+        assert!(data.iter().all(|v| (0.0..=1.0).contains(v)));
+        for (v, d) in values.iter().zip(&data) {
+            let back = shown.back(*d);
+            assert!((back / v - 1.0).abs() < 1e-3, "{v} came back {back}");
+        }
+        // And the snow's own tones are still apart.
+        assert!(shown.show(0.98) - shown.show(0.8) > 0.02);
+    }
+
+    /// With nothing past white, or a few glints, the window is shown by
+    /// its gain alone.
+    #[test]
+    fn a_window_within_white_is_shown_as_it_was() {
+        let n = 10_000;
+        let mut values: Vec<f32> = (0..n * 3).map(|i| 0.1 + (i % 100) as f32 / 500.0).collect();
+        values[..5 * 3].fill(6.0);
+        let mut data = values.clone();
+        let shown = Shown::of(&mut data, &vec![0.0; n]);
+        assert!(!shown.draws_in());
+        for (v, d) in values.iter().zip(&data) {
+            assert_eq!(*d, encoded(v * shown.gain).clamp(0.0, 1.0));
+        }
+        // What the hole covers has no say, however bright.
+        let mut hole = vec![0.0; n];
+        values[..n].fill(6.0);
+        hole[..n / 3 + 1].fill(1.0);
+        assert!(!Shown::of(&mut values, &hole).draws_in());
     }
 
     #[test]
