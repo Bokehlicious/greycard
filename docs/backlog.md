@@ -1833,8 +1833,12 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       as unedited (§1046)
 - [ ] A preset renamed by hand on the disk, or on another machine, is
       no longer the default one: the setting names its file (§1046)
-- [ ] Film: the quick print shown just after a slider's release is not
-      grain-matched to the whole print, as the held print would be.
+- [ ] Film: the quick print shown after a click on a slider, or a drag
+      developed in full, has weaker grain than the whole print.
+- [ ] Film: a held print's grain is about 15% weak at exactly half
+      size (the scan's unsharp mask); within 6% at other sizes.
+- [ ] Film: on a slow GPU, leaving a photo before its whole print lands
+      can leave its tile on the camera's picture until made another way.
 - [ ] Film: keep the picture from before the print on the GPU, so a
       release repeats no sharpen and download (about 560 MB at 47 MP).
 
