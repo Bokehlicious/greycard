@@ -1833,6 +1833,10 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       as unedited (§1046)
 - [ ] A preset renamed by hand on the disk, or on another machine, is
       no longer the default one: the setting names its file (§1046)
+- [ ] Film: the quick print shown just after a slider's release is not
+      grain-matched to the whole print, as the held print would be.
+- [ ] Film: keep the picture from before the print on the GPU, so a
+      release repeats no sharpen and download (about 560 MB at 47 MP).
 
 ### Library, sidecars, culling, and search
 
