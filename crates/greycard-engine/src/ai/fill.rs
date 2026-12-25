@@ -1487,7 +1487,7 @@ impl Ai {
                     );
                 }
                 // The card is asked right before the load and the run.
-                let on = self.lama_room(greycard_ai::fill::tile_pixels(ww, wh, lama_depth));
+                let on = self.lama_room(greycard_ai::fill::tile_pixels(&hole, ww, wh, lama_depth));
                 if self.fill.is_none() {
                     match Fill::load(&store, &on) {
                         Ok(f) => self.fill = Some(f),

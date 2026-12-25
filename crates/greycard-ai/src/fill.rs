@@ -42,6 +42,16 @@ const MARGIN: usize = 32;
 /// smear from 128.
 pub const DEPTH: f32 = 64.0;
 
+/// How far from its picture's first pixel, right and down, LaMa draws a
+/// grey blot, in its own pixels. Every Fourier unit of the model
+/// filters its features as a spectrum, and what such a filter gives
+/// every frequency alike comes back from the inverse transform as one
+/// spike at the origin, which the convolutions after it spread. The
+/// picture is laid back over it wherever it is known, so it shows only
+/// where a hole reaches the origin. Measured on flat, graded, and
+/// textured pictures: gone by 48, with a trace left at 32.
+const LEAD: usize = 48;
+
 /// The model's sizes are multiples of this (three halvings).
 const STEP: usize = 8;
 
@@ -222,7 +232,8 @@ pub struct Filled {
 /// at the picture's own pixels when the hole's [`depth`], `depth`, is
 /// no more than [`DEPTH`], else taken down until it is, filled, and
 /// taken back up under the hole alone, the rest of the window as it
-/// was. In tiles of no side over `max` either way ([`tiled`]).
+/// was. In tiles of no side over `max` either way ([`tiled`]), after a
+/// margin where the hole reaches the model's origin ([`led`]).
 pub fn filled(
     image: &Rgbf,
     hole: &[f32],
@@ -239,7 +250,7 @@ pub fn filled(
     }
     let scale = scale_for(depth);
     if scale >= 1.0 {
-        let (image, tiles) = tiled(image, hole, max, run)?;
+        let (image, tiles) = led(image, hole, max, run)?;
         return Ok(Filled {
             image,
             tiles,
@@ -250,7 +261,7 @@ pub fn filled(
     let (sw, sh) = scaled(w, h, scale);
     let small = shrink(image, sw, sh);
     let small_hole = shrink_hole(hole, w, h, sw, sh);
-    let (answer, tiles) = tiled(&small, &small_hole, max, run)?;
+    let (answer, tiles) = led(&small, &small_hole, max, run)?;
     let back = answer.resampled(w, h);
     let mut out = image.clone();
     for (i, &m) in hole.iter().enumerate() {
@@ -264,6 +275,55 @@ pub fn filled(
         scale: sw as f32 / w as f32,
         size: (sw, sh),
     })
+}
+
+/// Whether a `w` × `h` hole, seen by the model at `width` × `height`,
+/// comes within [`LEAD`] of its origin both ways, and nearer than
+/// [`MARGIN`] one way. The second is so only of a hole at or near the
+/// frame's top or left edge, or beside what the crop hides: any other
+/// has its context round it ([`window`]), and is filled as it is.
+fn at_origin(hole: &[f32], w: usize, h: usize, width: usize, height: usize) -> bool {
+    if w == 0 || h == 0 {
+        return false;
+    }
+    let end = |by: usize, scale: f32, len: usize| cover(by - 1, scale, len).1;
+    let (sx, sy) = (w as f32 / width as f32, h as f32 / height as f32);
+    (0..end(LEAD, sy, h)).any(|y| {
+        let near = if y < end(MARGIN, sy, h) { LEAD } else { MARGIN };
+        hole[y * w..y * w + end(near, sx, w)]
+            .iter()
+            .any(|&v| v > 0.0)
+    })
+}
+
+/// [`tiled`], and where the hole comes near the window's first pixel,
+/// at a frame's top left corner, with a margin of hole [`LEAD`] wide
+/// above and left of it that is cut off the answer, so the blot the
+/// model draws at its origin falls in the margin.
+fn led(
+    image: &Rgbf,
+    hole: &[f32],
+    max: usize,
+    run: impl FnMut(&Rgbf, &[f32]) -> Result<Rgbf>,
+) -> Result<(Rgbf, usize)> {
+    let (w, h) = (image.width, image.height);
+    if !at_origin(hole, w, h, w, h) {
+        return tiled(image, hole, max, run);
+    }
+    let (pw, ph) = (w + LEAD, h + LEAD);
+    let mut data = vec![0.0f32; pw * ph * 3];
+    let mut part = vec![1.0f32; pw * ph];
+    for y in 0..h {
+        let (from, to) = (y * w, (y + LEAD) * pw + LEAD);
+        data[to * 3..(to + w) * 3].copy_from_slice(&image.data[from * 3..(from + w) * 3]);
+        part[to..to + w].copy_from_slice(&hole[from..from + w]);
+    }
+    let (out, tiles) = tiled(&Rgbf::new(pw, ph, data), &part, max, run)?;
+    let mut data = Vec::with_capacity(w * h * 3);
+    for y in LEAD..ph {
+        data.extend_from_slice(&out.data[(y * pw + LEAD) * 3..(y + 1) * pw * 3]);
+    }
+    Ok((Rgbf::new(w, h, data), tiles))
 }
 
 /// The tiles along one axis of `len`: one when it fits in `max`,
@@ -485,10 +545,16 @@ pub fn take_loads_by_test() -> Vec<Vec<Provider>> {
 }
 
 /// The pixels of one tile as the model is run on it, for a window of
-/// `width` × `height` whose hole is `depth` deep: every tile of a
-/// window is of one size ([`filled`]).
-pub fn tile_pixels(width: usize, height: usize, depth: f32) -> usize {
+/// `width` × `height` whose hole is `hole`, `depth` deep: every tile
+/// of a window is of one size ([`filled`]).
+pub fn tile_pixels(hole: &[f32], width: usize, height: usize, depth: f32) -> usize {
     let (w, h) = scaled(width, height, scale_for(depth));
+    let lead = if at_origin(hole, width, height, w, h) {
+        LEAD
+    } else {
+        0
+    };
+    let (w, h) = (w + lead, h + lead);
     let side = |len| spans(len, MAX)[0].1.next_multiple_of(STEP).max(SMALLEST);
     side(w) * side(h)
 }
@@ -688,21 +754,168 @@ mod tests {
             (20, 20, 3.0),
         ] {
             let side = |v: usize| v.next_multiple_of(STEP).max(SMALLEST);
-            let mut ran = Vec::new();
-            filled(
-                &Rgbf::new(w, h, vec![0.5; w * h * 3]),
-                &vec![1.0; w * h],
-                deep,
-                MAX,
-                |tile, _| {
-                    ran.push(side(tile.width) * side(tile.height));
-                    Ok(tile.clone())
-                },
-            )
+            // All of the window, and its last pixel alone, clear of the
+            // model's origin.
+            let mut last = vec![0.0; w * h];
+            last[w * h - 1] = 1.0;
+            for hole in [vec![1.0; w * h], last] {
+                let mut ran = Vec::new();
+                filled(
+                    &Rgbf::new(w, h, vec![0.5; w * h * 3]),
+                    &hole,
+                    deep,
+                    MAX,
+                    |tile, _| {
+                        ran.push(side(tile.width) * side(tile.height));
+                        Ok(tile.clone())
+                    },
+                )
+                .unwrap();
+                assert!(!ran.is_empty());
+                let told = tile_pixels(&hole, w, h, deep);
+                assert!(ran.iter().all(|&r| r == told), "{w}x{h}: {ran:?}, {told}");
+            }
+        }
+    }
+
+    /// The holes at a `w` × `h` window's four corners, along its four
+    /// edges, near its first corner without touching it, and over all
+    /// of it but a strip, each `deep` pixels deep.
+    fn holes_at_the_edges(w: usize, h: usize, deep: usize) -> Vec<(&'static str, Vec<f32>)> {
+        let of = |f: &dyn Fn(usize, usize) -> bool| -> Vec<f32> {
+            (0..w * h)
+                .map(|i| f32::from(u8::from(f(i % w, i / w))))
+                .collect()
+        };
+        let (r, b) = (w - 1, h - 1);
+        vec![
+            ("top left", of(&|x, y| x + y < deep)),
+            ("top right", of(&|x, y| r - x + y < deep)),
+            ("bottom left", of(&|x, y| x + b - y < deep)),
+            ("bottom right", of(&|x, y| r - x + b - y < deep)),
+            ("top", of(&|_, y| y < deep)),
+            ("left", of(&|x, _| x < deep)),
+            ("bottom", of(&|_, y| b - y < deep)),
+            ("right", of(&|x, _| r - x < deep)),
+            (
+                "near the top left",
+                of(&|x, y| (8..8 + deep).contains(&x) && (8..8 + deep).contains(&y)),
+            ),
+        ]
+    }
+
+    /// LaMa draws a grey blot at its input's first pixel, whatever the
+    /// picture ([`LEAD`]): none of it is in a fill at any corner or
+    /// edge, at the picture's own pixels, taken down, or in tiles.
+    #[test]
+    fn the_models_blot_at_its_origin_is_in_no_fill() {
+        const GROUND: f32 = 0.9;
+        const BLOT: usize = 40;
+        for (w, h, deep, max) in [
+            (320, 240, 60, 1024),
+            (640, 480, 160, 1024),
+            (640, 480, 60, 256),
+        ] {
+            for (name, hole) in holes_at_the_edges(w, h, deep) {
+                let image = Rgbf::new(w, h, vec![GROUND; w * h * 3]);
+                let made = filled(&image, &hole, deep as f32, max, |tile, part| {
+                    let mut out = tile.clone();
+                    for (i, _) in part.iter().enumerate().filter(|(_, m)| **m > 0.0) {
+                        let blot = i % tile.width < BLOT && i / tile.width < BLOT;
+                        out.data[i * 3..i * 3 + 3].fill(if blot { 0.3 } else { GROUND });
+                    }
+                    Ok(out)
+                })
+                .unwrap();
+                assert_eq!((made.image.width, made.image.height), (w, h));
+                let off = made
+                    .image
+                    .data
+                    .iter()
+                    .map(|v| (v - GROUND).abs())
+                    .fold(0.0, f32::max);
+                assert!(off < 1e-3, "{name} of {w}x{h}, {deep} deep: off by {off}");
+            }
+        }
+    }
+
+    /// A hole clear of the origin is given to the model as it is, with
+    /// no margin.
+    #[test]
+    fn a_hole_away_from_the_origin_gets_no_margin() {
+        let (w, h) = (320, 240);
+        for (name, hole) in holes_at_the_edges(w, h, 60) {
+            let image = Rgbf::new(w, h, vec![0.5; w * h * 3]);
+            let mut seen = Vec::new();
+            filled(&image, &hole, 60.0, 1024, |tile, _| {
+                seen.push((tile.width, tile.height));
+                Ok(tile.clone())
+            })
             .unwrap();
-            assert!(!ran.is_empty());
-            let told = tile_pixels(w, h, deep);
-            assert!(ran.iter().all(|&r| r == told), "{w}x{h}: {ran:?}, {told}");
+            let reaches = matches!(name, "top left" | "top" | "left" | "near the top left");
+            let lead = if reaches { LEAD } else { 0 };
+            assert_eq!(seen, [(w + lead, h + lead)], "{name}");
+        }
+    }
+
+    /// A patch with its context round it, in the window it is given,
+    /// is filled bit for bit as with no margin at all: the model sees
+    /// the window alone, taken down where the hole is deep.
+    #[test]
+    fn a_patch_inside_the_frame_is_filled_as_without_a_margin() {
+        let (fw, fh) = (900, 700);
+        for r in [3usize, 8, 15, 25, 31, 40, 70, 120] {
+            for (cx, cy) in [
+                (2 * r + 32, 2 * r + 32),
+                (450, 350),
+                (fw - r - 1, fh - r - 1),
+            ] {
+                let bounds = win(cx - r, cy - r, 2 * r + 1, 2 * r + 1);
+                let round =
+                    |x: usize, y: usize| x.abs_diff(cx).pow(2) + y.abs_diff(cy).pow(2) <= r * r;
+                let cover: Vec<f32> = (0..bounds.width * bounds.height)
+                    .map(|i| {
+                        let (x, y) = (i % bounds.width, i / bounds.width);
+                        f32::from(u8::from(round(bounds.x + x, bounds.y + y)))
+                    })
+                    .collect();
+                let deep = depth(&cover, bounds.width, bounds.height);
+                let at = window(bounds, deep, fw, fh);
+                let (w, h) = (at.width, at.height);
+                let hole: Vec<f32> = (0..w * h)
+                    .map(|i| f32::from(u8::from(round(at.x + i % w, at.y + i / w))))
+                    .collect();
+                let image = Rgbf::new(
+                    w,
+                    h,
+                    (0..w * h * 3)
+                        .map(|i| (i * 7919 % 1000) as f32 / 1000.0)
+                        .collect(),
+                );
+                // A model whose answer hangs on where its picture starts.
+                let model = |tile: &Rgbf, part: &[f32]| {
+                    let mut out = tile.clone();
+                    for (i, _) in part.iter().enumerate().filter(|(_, m)| **m > 0.0) {
+                        out.data[i * 3] = (i % 97) as f32 / 97.0;
+                    }
+                    Ok(out)
+                };
+                let made = filled(&image, &hole, deep, 1024, model).unwrap();
+                let (sw, sh) = scaled(w, h, scale_for(deep));
+                let plain = if (sw, sh) == (w, h) {
+                    tiled(&image, &hole, 1024, model).unwrap().0
+                } else {
+                    let small = shrink(&image, sw, sh);
+                    let part = shrink_hole(&hole, w, h, sw, sh);
+                    let back = tiled(&small, &part, 1024, model).unwrap().0.resampled(w, h);
+                    let mut out = image.clone();
+                    for (i, _) in hole.iter().enumerate().filter(|(_, m)| **m > 0.0) {
+                        out.data[i * 3..i * 3 + 3].copy_from_slice(&back.data[i * 3..i * 3 + 3]);
+                    }
+                    out
+                };
+                assert!(made.image.data == plain.data, "radius {r} at {cx}, {cy}");
+            }
         }
     }
 
