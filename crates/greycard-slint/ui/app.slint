@@ -1625,6 +1625,8 @@ export component App inherits Window {
     property <length> tip-y;
     /// The tip's foot is at `tip-y`, for a tip above what it names.
     property <bool> tip-up;
+    /// Its foot with no room under `tip-y`; negative for none.
+    property <length> tip-over: -1px;
     changed left-hidden => { root.tip-text = ""; root.check-left-panel = !root.left-hidden; }
     changed right-hidden => {
         root.tip-text = "";
@@ -1653,6 +1655,7 @@ export component App inherits Window {
     changed tips-serial => {
         root.tip-at(Tips.text, Tips.x, Tips.y);
         root.tip-up = Tips.up;
+        root.tip-over = Tips.over;
     }
     changed panel-scroll => { root.tip-text = ""; }
     // A scroll or a re-flow moves cells without destroying the one
@@ -1670,6 +1673,7 @@ export component App inherits Window {
         root.tip-x = x;
         root.tip-y = y;
         root.tip-up = false;
+        root.tip-over = -1px;
     }
     /// The root sheet: a root's name, from its row's menu. The path
     /// is the root's, and the folder's own name is what an empty name
@@ -10478,9 +10482,14 @@ export component App inherits Window {
     // name in the strip, at the window's foot, has it over the name
     // rather than under); not over a sheet, which a key can open while
     // the pointer rests on a name.
-    if root.tip-text != "" && !root.sheet-open(): Rectangle {
+    if root.tip-text != "" && !root.sheet-open(): tip-box := Rectangle {
+        property <length> lowest: root.height - self.height - Theme.space-1;
+        // An icon's at the window's foot goes over the icon: pushed up
+        // no further than it must, it would lie under the pointer.
+        property <bool> above: root.tip-up || (root.tip-over >= 0px && root.tip-y > self.lowest);
+        property <length> foot: root.tip-up ? root.tip-y : root.tip-over;
         x: max(0px, min(root.tip-x, root.width - self.width - Theme.space-1));
-        y: max(0px, min(root.tip-up ? root.tip-y - self.height : root.tip-y, root.height - self.height - Theme.space-1));
+        y: max(0px, min(self.above ? self.foot - self.height : root.tip-y, self.lowest));
         width: min(tip-label.preferred-width + 2 * Theme.space-2, root.width);
         height: tip-label.preferred-height + 2 * Theme.space-1;
         background: Theme.raised;
