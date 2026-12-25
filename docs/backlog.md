@@ -1108,6 +1108,19 @@ Requests nobody has agreed to yet. A line here is not a promise.
       shows, and so does a menu taller than the window: Aspect shows
       ten entries and Custom is the eleventh, with nothing to say it
       is there; Scroll bars: Stay reaches neither (issue 934)
+- [ ] A second window, what it takes (research, 2026-12-25): each
+      Slint window makes its own graphics device today and textures
+      cannot cross devices, so first a short trial of making the
+      device ourselves at launch against a plain window on Slint's
+      device; then the view's state apart from the app and the draw
+      closure split, before a picture-only second window
+- [ ] Until the second window is decided, tethering and the Print
+      module add nothing to the viewport's draw closure and read no
+      zoom straight from the app (research, 2026-12-25)
+- [ ] 'System' following the window's monitor is apart from the
+      second window and small; on Wayland, check first that the
+      compositor does not convert our converted picture again
+      (issue 53; research, 2026-12-25)
 
 ## Leftovers
 
