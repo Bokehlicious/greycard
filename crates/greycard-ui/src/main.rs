@@ -132,7 +132,7 @@ pub(crate) use greycard_slint::*;
     about = "RAW editor: open a file or a folder, develop it, export it"
 )]
 struct Cli {
-    /// A RAW, JPEG, PNG or TIFF file to open, or a directory of them.
+    /// A RAW, JPEG, PNG, TIFF, or JPEG XL file to open, or a directory of them.
     /// Without one: the last file's folder if the settings remember
     /// one that still exists, else the desktop's folder chooser.
     path: Option<PathBuf>,
