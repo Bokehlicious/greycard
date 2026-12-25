@@ -1643,6 +1643,10 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] `cargo clippy -p greycard-ai --all-targets -- -D warnings`, that
       crate alone, stops on two one-armed matches (`depth.rs`,
       `fill.rs`); the workspace run does not see them.
+- [ ] The real-model LaMa tests pass and then their process dies on
+      exit, in Dawn's teardown called from ONNX Runtime (§338); the
+      app and the command line leave another way and do not crash
+      (2026-12-25)
 
 ### Develop tools and film
 
