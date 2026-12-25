@@ -478,6 +478,9 @@ pub(crate) struct Guard {
     pub(crate) writes_for: Duration,
     /// How often they are tried after ([`WRITES_AGAIN`]).
     pub(crate) writes_again: Duration,
+    /// For how long a moved file that will not be read is read again as
+    /// often ([`UNREAD_FOR`]).
+    pub(crate) unread_for: Duration,
     /// A test's hand in the pass: called before each file a pass in
     /// the background looks at, on the pass's thread.
     #[cfg(test)]
@@ -529,6 +532,11 @@ const WRITES_FOR: Duration = Duration::from_secs(60);
 /// thread for [`LOCK_WAIT`].
 const WRITES_AGAIN: Duration = Duration::from_secs(30);
 
+/// For how long a file moved with no row that will not be read is read
+/// again as often, for the sidecar it left: a share's hiccup is over by
+/// then, and a file that never reads does not keep the indexer in hand.
+const UNREAD_FOR: Duration = Duration::from_secs(600);
+
 /// The pause between two tries before they are answered, the asks heard
 /// in it.
 const WRITES_PAUSE: Duration = Duration::from_millis(200);
@@ -555,6 +563,7 @@ impl Default for Guard {
             lock_wait: LOCK_WAIT,
             writes_for: WRITES_FOR,
             writes_again: WRITES_AGAIN,
+            unread_for: UNREAD_FOR,
             #[cfg(test)]
             each_file: None,
         }
@@ -1110,21 +1119,29 @@ thread_local! {
     /// How long the busy handler of this thread's connection waits on a
     /// held lock before the query answers busy.
     static LANE_LOCK_WAIT: std::cell::Cell<Duration> = const { std::cell::Cell::new(LOCK_WAIT) };
+    /// When the wait it is in began.
+    static LANE_WAITS_SINCE: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
 }
 
 /// The lane's connection's busy handler: says the pass is moving, and
-/// waits a moment, up to [`LANE_LOCK_WAIT`] in all.
+/// waits a moment, up to [`LANE_LOCK_WAIT`] in all, by the clock: a sleep
+/// may run to several times what it was asked for. `tries` is 0 at the
+/// start of each wait.
 fn lane_busy(tries: i32) -> bool {
     LANE_BEAT.with(|b| {
         if let Some(beat) = &*b.borrow() {
             beat();
         }
     });
-    const MOMENT: Duration = Duration::from_millis(10);
-    if MOMENT * tries.unsigned_abs() >= LANE_LOCK_WAIT.get() {
+    let since = LANE_WAITS_SINCE
+        .get()
+        .filter(|_| tries > 0)
+        .unwrap_or_else(Instant::now);
+    LANE_WAITS_SINCE.set(Some(since));
+    if since.elapsed() >= LANE_LOCK_WAIT.get() {
         return false;
     }
-    std::thread::sleep(MOMENT);
+    std::thread::sleep(Duration::from_millis(10));
     true
 }
 
@@ -2354,8 +2371,17 @@ fn serve(
             let mut rehashed = Vec::new();
             let mut placed_in: Vec<PathBuf> = Vec::new();
             for f in &files {
-                match lib.index_file(f) {
-                    Ok(r) => {
+                let was = writes.came_from(f);
+                match lib.index_moved(&was, f) {
+                    Ok((r, again)) => {
+                        if again {
+                            tracing::warn!(
+                                "index: {}: not read, and has a sidecar where it was: {:?}",
+                                f.display(),
+                                r.errors
+                            );
+                            writes.not_read(f, was, Some(guard.unread_for));
+                        }
                         if r.added + r.moved + r.returned + r.missing > 0
                             && let Some(dir) = f.parent()
                             && !placed_in.iter().any(|d| d == dir)
@@ -2364,7 +2390,11 @@ fn serve(
                         }
                         rehashed.extend(r.rehashed);
                     }
-                    Err(e) => tracing::warn!("index: {}: {e}", f.display()),
+                    Err(e) => {
+                        tracing::warn!("index: {}: {e}", f.display());
+                        let bound = (!e.is_locked()).then_some(guard.unread_for);
+                        writes.not_read(f, was, bound);
+                    }
                 }
             }
             told(Told::FilesIndexed(rehashed, placed_in));

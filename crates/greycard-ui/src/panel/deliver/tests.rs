@@ -1264,6 +1264,13 @@ fn the_name_line_is_the_first_frame_s_file_under_the_pattern() {
     state.borrow_mut().work.export_last_folder = None;
     assert_eq!(line(), "101.greycard.png");
 
+    // The frame's title, and the file's name for one it has not got.
+    app.set_export_name("{title}".into());
+    assert_eq!(line(), "IMG_0002.greycard.png");
+    assert!(!app.invoke_export_name_refused(app.get_export_name()));
+    state.borrow_mut().sidecars[2].meta.title = "Dusk".into();
+    assert_eq!(line(), "Dusk.greycard.png");
+
     // A pattern that names no file: the frame's own name, flagged.
     app.set_export_name("{name}-{lens}".into());
     assert_eq!(line(), "IMG_0002.greycard.png");
@@ -1319,6 +1326,10 @@ fn a_set_is_written_under_the_name_pattern() {
     send("shoot {seq:7}-{name}", &["shoot 7-a.jpg", "shoot 8-b.jpg"]);
     send("shoot", &["shoot.jpg", "shoot-1.jpg"]);
     send("{nmae}", &["a.jpg", "b.jpg"]);
+    // Neither has a title, then one does.
+    send("{title}", &["a.jpg", "b.jpg"]);
+    state.borrow_mut().sidecars[1].meta.title = "Dusk".into();
+    send("{title} {seq:40}", &["a 40.jpg", "Dusk 41.jpg"]);
     crate::testing::remove_scratch(state, &dir);
 }
 
@@ -6029,7 +6040,7 @@ fn an_unlisted_frame_exports_the_words_an_open_of_it_shows() {
     let (opened, _) = greycard_edit_io::on_disk::load_sidecar_said(
         &source,
         Some(greycard_edit::Placement::Beside),
-        Default::default(),
+        &Default::default(),
         greycard_edit_io::on_disk::frame_shape,
         greycard_edit_io::on_disk::Lift::Read,
     );
@@ -6095,7 +6106,7 @@ fn an_unlisted_frames_read_for_its_words_never_opens_the_raw() {
     let before = reads_of(&raw);
     let (opened, _) = greycard_edit_io::on_disk::read_sidecar_fresh(
         &raw,
-        Default::default(),
+        &Default::default(),
         greycard_edit_io::on_disk::frame_shape,
         greycard_edit_io::on_disk::Lift::Left,
     );
@@ -6221,7 +6232,7 @@ fn an_unread_frame_exports_the_words_inside_its_file() {
     {
         let mut st = state.borrow_mut();
         st.window.write_sidecars = true;
-        let held = crate::rows::from_row(&source, &row, true, Default::default());
+        let held = crate::rows::from_row(&source, &row, true, &Default::default());
         st.sidecars[0] = held.sidecar;
         st.from_row[0] = held.from_row;
     }
