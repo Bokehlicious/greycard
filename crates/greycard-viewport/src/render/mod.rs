@@ -20,6 +20,7 @@ use greycard_gpu::wgpu as gpu;
 use greycard_render::finish::{DepthRef, Local, MAX_LOCALS, RasterRef, Source};
 
 mod draw;
+mod follow;
 mod grain_field;
 mod inputs;
 mod lend;
@@ -230,6 +231,7 @@ pub struct View {
 /// The table it holds is remembered so that a strength moved on the
 /// slider does not send the whole of it again; it is let go of, with
 /// the texture, the moment the edit names no table (`set_look(None)`).
+#[derive(Clone)]
 struct LookTable {
     texture: gpu::Texture,
     /// The table the texture holds, to tell a new one from the same
@@ -441,6 +443,11 @@ pub struct Renderer {
     /// so a window at rest costs no frame.
     drawn: Option<(u32, u32, View)>,
     redraw: bool,
+    /// The last change of what the pictures are drawn from (the source,
+    /// its planes, a table), numbered across every renderer, and the
+    /// change of another's this one last took up ([`Renderer::follow`]).
+    change: u64,
+    followed: Option<u64>,
     /// The peaking passes, made the first time peaking is on.
     peaking: Option<peaking::Peaking>,
     /// The display table carries the proof's gamut marks.
@@ -836,6 +843,8 @@ impl Renderer {
             scopes: Scopes::new(device),
             drawn: None,
             redraw: true,
+            change: follow::next_change(),
+            followed: None,
             peaking: None,
             gamut_marks: false,
             most_taps: minify::MOST_TAPS,

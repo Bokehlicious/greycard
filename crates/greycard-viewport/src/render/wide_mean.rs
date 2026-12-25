@@ -45,6 +45,9 @@ pub(super) struct WideMean {
     pipeline: gpu::RenderPipeline,
     /// The texture while up, kept for the next source of its size.
     texture: Option<gpu::Texture>,
+    /// The texture is another renderer's ([`Renderer::follow`]): read
+    /// here, never drawn into.
+    borrowed: bool,
     /// What it holds of the source up, if it holds its mean.
     holds: Option<Key>,
     /// What the source up and the white were when they last changed,
@@ -94,6 +97,7 @@ impl WideMean {
         Self {
             pipeline,
             texture: None,
+            borrowed: false,
             holds: None,
             waiting: None,
             refused: false,
@@ -163,10 +167,24 @@ impl WideMean {
         self.refused = false;
     }
 
+    /// The mean `other` holds, read here by its handle; where it holds
+    /// none, this one's own stays as it is.
+    pub(super) fn borrow_from(&mut self, other: &Self) {
+        if let (Some(texture), Some(_)) = (&other.texture, other.holds) {
+            self.texture = Some(texture.clone());
+            self.borrowed = true;
+            self.holds = other.holds;
+            self.waiting = None;
+        } else if self.borrowed {
+            self.release();
+        }
+    }
+
     /// Let it go.
     pub(super) fn release(&mut self) -> bool {
         self.holds = None;
         self.waiting = None;
+        self.borrowed = false;
         self.texture.take().is_some()
     }
 }
@@ -277,6 +295,10 @@ impl Renderer {
         };
         let validation = self.device.push_error_scope(gpu::ErrorFilter::Validation);
         let memory = self.device.push_error_scope(gpu::ErrorFilter::OutOfMemory);
+        // One borrowed is its owner's to draw into.
+        if std::mem::take(&mut self.wide_mean.borrowed) {
+            self.wide_mean.texture = None;
+        }
         // The last texture let go first when it is of another size, so
         // the two are never up at once.
         let kept = self

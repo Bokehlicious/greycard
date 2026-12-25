@@ -1073,7 +1073,7 @@ impl Renderer {
         // and no analysis taken of the last one is shown.
         self.scopes.pixels = None;
         self.scopes.new_source();
-        self.redraw = true;
+        self.changed();
     }
 
     /// A picture of encoded sRGB bytes, RGBA, on the GPU: the camera's
@@ -1246,7 +1246,7 @@ impl Renderer {
     /// before is taken down too, since the window's geometry is the new
     /// picture's from here.
     fn put_up(&mut self, image: &Halves, shared: Option<&Arc<Halves>>) -> bool {
-        self.redraw = true;
+        self.changed();
         let full = (image.width, image.height);
         let fits = reduce::factor(full.0, full.1, self.most_side);
         if self.lent.is_some() {
@@ -1530,7 +1530,7 @@ impl Renderer {
         // and no analysis taken of the last one is shown.
         self.scopes.pixels = None;
         self.scopes.new_source();
-        self.redraw = true;
+        self.changed();
     }
 
     /// Make the card refuse an upload of `texels` or more, its texture
