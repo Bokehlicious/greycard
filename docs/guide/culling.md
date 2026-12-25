@@ -173,6 +173,12 @@ to put it on the rest), and titles that differ show as **Mixed**; a
 title typed there replaces all of them. **Ctrl+Z** takes back a
 keyword or a title like a rating.
 
+Under the fields, **Author** and **Copyright** show the name and the
+notice in the file itself, as set in the camera. They are there to
+read, not to type in, and a frame with neither shows neither. The ones
+you want written into your exports are in
+[Settings](settings.md#metadata).
+
 The caption and the place fields work as the title does. All of them
 are written into the frame's [exports](export.md#metadata) too.
 

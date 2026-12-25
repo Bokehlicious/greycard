@@ -131,7 +131,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// [`MIGRATIONS`] holds those, and a library they reach is brought up
 /// in place, its rows marked for the next pass to fill. A newer one
 /// is refused.
-pub const SCHEMA_VERSION: i32 = TAKING_FROM + 1;
+pub const SCHEMA_VERSION: i32 = RIGHTS_FROM + 1;
 
 /// The version the step that reads keywords again for their paths
 /// steps from: the one number to change when the step is renumbered.
@@ -153,11 +153,16 @@ pub(crate) const RW2_GPS_FROM: i32 = 39;
 
 /// The version the step that adds what Info says of how a frame was
 /// taken steps from: the one number to change when the step is
-/// renumbered, [`SCHEMA_VERSION`] following it. `style_settings` holds
-/// what a Fujifilm frame had set on top of its film simulation
+/// renumbered. `style_settings` holds what a Fujifilm frame had set on
+/// top of its film simulation
 /// (`CameraStyle::settings`), and the rest `greycard_core::raw::Taking`; each is
 /// NULL where the file does not say.
 pub(crate) const TAKING_FROM: i32 = 40;
+
+/// The version the step that adds `artist` and `copyright` steps from:
+/// the one number to change when the step is renumbered,
+/// [`SCHEMA_VERSION`] following it.
+pub(crate) const RIGHTS_FROM: i32 = 41;
 
 /// The step from [`KEYWORD_PATHS_FROM`]. Embedded words are read again
 /// only where they named keywords: a packet that holds paths and no
@@ -395,6 +400,13 @@ macro_rules! taken_at {
 /// in the EXIF of the JPEG their RW2 embeds, which the reader now
 /// reads, so every Panasonic RW2 row with no position has its EXIF
 /// read again, once ([`RW2_GPS_FROM`]).
+///
+/// Schema 42 adds `artist` and `copyright`: the file's own EXIF
+/// `Artist` and `Copyright` (`Probe::artist`), NULL for none, so the
+/// window shows them over a selection without opening a file. Where the
+/// step adds them, it marks every row's EXIF unread ([`WHEN_ADDED`]),
+/// and the next pass over its folder reads each file's head again,
+/// once.
 const MIGRATIONS: &[(i32, &str)] = &[
     (
         2,
@@ -625,6 +637,10 @@ const MIGRATIONS: &[(i32, &str)] = &[
     // added, every row's EXIF is read again once, and every RAF's maker
     // note, which reads where its EXIF does not (`WHEN_ADDED`).
     (TAKING_FROM, ""),
+    // `artist` and `copyright` come in NULL (`COLUMNS_ADDED`); where
+    // they are added, every row's EXIF is read again once
+    // (`WHEN_ADDED`).
+    (RIGHTS_FROM, ""),
 ];
 
 /// The statements a step runs only where it added its columns
@@ -648,6 +664,7 @@ const WHEN_ADDED: &[(i32, &str)] = &[
         "UPDATE files SET exif_unread = 1;
          UPDATE files SET style_read = 0 WHERE lower(name) LIKE '%.raf';",
     ),
+    (RIGHTS_FROM, "UPDATE files SET exif_unread = 1;"),
 ];
 
 /// The columns a step adds, by the version it steps from: added before
@@ -691,6 +708,8 @@ const COLUMNS_ADDED: &[(i32, &str, &str, &str)] = &[
     (TAKING_FROM, "files", "flash", "INTEGER"),
     (TAKING_FROM, "files", "white_balance", "INTEGER"),
     (TAKING_FROM, "files", "light_source", "INTEGER"),
+    (RIGHTS_FROM, "files", "artist", "TEXT"),
+    (RIGHTS_FROM, "files", "copyright", "TEXT"),
 ];
 
 /// Add any columns in [`COLUMNS_ADDED`] for migration `from` that are missing from their table,
@@ -924,7 +943,9 @@ CREATE TABLE IF NOT EXISTS files (
     metering      INTEGER,
     flash         INTEGER,
     white_balance INTEGER,
-    light_source  INTEGER
+    light_source  INTEGER,
+    artist        TEXT,
+    copyright     TEXT
 );
 CREATE INDEX IF NOT EXISTS files_folder ON files(folder);
 CREATE INDEX IF NOT EXISTS files_hash ON files(hash);
@@ -1023,7 +1044,7 @@ const COLUMNS: &str = "files.id, files.path, files.size, files.mtime, files.hash
     files.camera_frame, files.lift, files.own_render, files.style_recipe, files.bracket, \
     files.shot, files.gps_lat, files.gps_lon, files.gps_alt, files.style_settings, \
     files.exposure_bias, files.program, files.metering, files.flash, files.white_balance, \
-    files.light_source";
+    files.light_source, files.artist, files.copyright";
 
 /// The columns [`RowMeta`] is read from, in the order `row_meta`
 /// reads them, after the path.
@@ -1247,7 +1268,17 @@ pub struct Exif {
     pub start: FrameStart,
     /// Where the camera's GPS put the frame (`Probe::gps`).
     pub gps: Option<Position>,
+    /// EXIF `Artist` and `Copyright` as the file has them, no longer
+    /// than [`RIGHTS_MAX`]: not the settings' own, which only an export
+    /// carries.
+    pub artist: Option<String>,
+    pub copyright: Option<String>,
 }
+
+/// The most characters of a file's `Artist` or `Copyright` the index
+/// keeps: past any real notice, and short of what a file made to be
+/// slow could put on the window.
+pub const RIGHTS_MAX: usize = 1000;
 
 /// A row's focus score in SQL, over a `files` row: nought to one, the
 /// sharper the higher (`greycard_core::sharpness::focus_score`). The
@@ -1425,6 +1456,9 @@ pub(crate) fn camera_frame_of_column(
 impl Exif {
     /// From a probe, the date normalized.
     pub fn from_probe(probe: &Probe) -> Exif {
+        let rights = |said: &Option<String>| -> Option<String> {
+            said.as_ref().map(|s| s.chars().take(RIGHTS_MAX).collect())
+        };
         Exif {
             make: probe.make.clone(),
             model: probe.model.clone(),
@@ -1447,6 +1481,8 @@ impl Exif {
                 own_render: probe.own_render,
             },
             gps: probe.gps.map(Position::from),
+            artist: rights(&probe.artist),
+            copyright: rights(&probe.copyright),
         }
     }
 
@@ -3944,6 +3980,8 @@ fn entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<Entry> {
                 own_render: row.get::<_, i64>(34)? != 0,
             },
             gps: gps_of_columns(row.get(38)?, row.get(39)?, row.get(40)?),
+            artist: row.get(48)?,
+            copyright: row.get(49)?,
         },
         meta,
         sidecar: row
