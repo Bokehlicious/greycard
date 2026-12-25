@@ -1422,6 +1422,14 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       fixed it and hurt real raws (§1039)
 - [ ] Automatic CA leaves red about 0.2 pixels over-corrected along
       one ridge, from one lens shape for the whole frame (§1043)
+- [ ] A cut Panasonic raw of the old unpacked kind that still holds
+      enough bytes for its decoder now opens scrambled with no
+      message, where an honest count used to refuse it; the decoder
+      cannot tell either (2026-12-25)
+- [ ] The Panasonic refusal in 0.15.0 is not confirmed on a real
+      file: one reporter file's size, camera, and header tags would
+      settle whether the count or a cut copy was the cause (pixls,
+      2026-12-25)
 
 ### Masks, fill, and models
 
