@@ -1100,6 +1100,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       picture (discussion 859)
 - [ ] Shift and a left drag on the picture zooms about the point
       pressed, right in and left out, with no tool in hand (issue 874)
+- [ ] The Shift drag zoom, taken up in the middle of a pan: Shift
+      added while panning starts the zoom, and let go it pans again,
+      all in one drag (issue 874)
 - [ ] An icon's tip placed clear of the pointer, which covers its first
       letters today: it sits 2 px under the icon, at its left edge
       (issue 923)
@@ -2191,6 +2194,9 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       schema 41, the step that adds how the camera was set (PR 918);
       and no test takes a library at 40 through both that step and
       the next, PR 921's (one is kept with the archived merge trial)
+- [ ] The Info card's size on Camera JPEG in the Loupe and Compare:
+      it is left out there and shown on Developed, so the panel jumps
+      by a line (issue 595)
 
 ### Merge: HDR, panorama, and focus stacks
 
