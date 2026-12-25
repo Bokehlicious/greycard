@@ -32,7 +32,6 @@ are in `docs/backlog.md`: an item moves here when we say yes to it.
       for bodies measured to bake it in, the X-H2 first (issue 944)
 - [ ] The curve's dropper put down on leaving Curves (issue 938)
 - [ ] `.greycard` off the name of an export beside its raw (issue 116)
-- [ ] Pull requests 921 and 939
 
 
 ## Planned

@@ -1,4 +1,6 @@
-# The file's author and copyright in METADATA (2026-12-24)
+# §1051. The file's author and copyright in METADATA (2026-12-24)
+
+*2026-12-24*
 
 Exports carry the artist and the copyright the camera wrote, unless
 Settings has its own, but nothing in the window said what they are
