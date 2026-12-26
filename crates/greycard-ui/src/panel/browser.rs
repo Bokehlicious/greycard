@@ -3022,6 +3022,7 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
                 part_dismissed: _,
                 picking: _,
                 wheel_rest: _,
+                curve_rest: _,
                 mask_drag: _,
                 rasters: _,
                 refined: _,

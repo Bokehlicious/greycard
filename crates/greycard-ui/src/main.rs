@@ -1142,6 +1142,7 @@ impl State {
                 people_all: Default::default(),
                 picking: None,
                 wheel_rest: None,
+                curve_rest: RefCell::new(None),
                 mask_drag: None,
                 rasters: HashMap::new(),
                 refined: HashMap::new(),

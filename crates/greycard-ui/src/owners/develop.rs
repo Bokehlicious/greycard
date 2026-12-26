@@ -352,6 +352,10 @@ pub(crate) struct Develop {
     /// section left out (`color::without_wheel`): anything else
     /// moving from this puts the wheel down.
     pub(crate) wheel_rest: Option<Edit>,
+    /// The same for the curve's dropper, its curves left out
+    /// (`curve::without_curves`); set again where another edit goes on
+    /// the panel, which leaves the dropper in hand.
+    pub(crate) curve_rest: RefCell<Option<Edit>>,
     /// A shape's handle being dragged.
     pub(crate) mask_drag: Option<MaskDrag>,
     /// The brushes' rasters, by adjustment id and component index,

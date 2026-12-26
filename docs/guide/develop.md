@@ -408,7 +408,9 @@ Pick a channel: **RGB**, **Red**, **Green**, **Blue**, **R/G** or
   Out. You can also type an end point's **In**. A click past a slid
   end point adds no point there.
 - **Pick** gives you a dropper: click a tone in the picture to add a
-  point there, then drag up or down to move it.
+  point there, then drag up or down to move it. It stays in hand for
+  the next one: **Esc** or **Pick** puts it down, and so does folding
+  **CURVES** or using another section.
 - The point you last pressed stays selected. Type its position into
   **In** and **Out** below the curve (0 to 255) and press Enter.
 

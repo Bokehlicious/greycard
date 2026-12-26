@@ -2116,6 +2116,10 @@ export component App inherits Window {
     in-out property <bool> collapsed-wb: false;
     in-out property <bool> collapsed-light: false;
     in-out property <bool> collapsed-curves: false;
+    // The curve's dropper goes with its button.
+    changed collapsed-curves => {
+        if (root.collapsed-curves && root.picking == "Curve") { root.stop-placing(); }
+    }
     in-out property <bool> collapsed-mixer: false;
     in-out property <bool> collapsed-color: false;
     in-out property <bool> collapsed-bw: false;
