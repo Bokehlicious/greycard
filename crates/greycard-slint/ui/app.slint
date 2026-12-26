@@ -268,6 +268,10 @@ export component App inherits Window {
     /// it current first when it is not in the selection
     /// (`selection::right_click`), and fills the menu's checks.
     callback frame-menu-asked(int);
+    /// The row of the frame whose tile is at a point of the view in
+    /// Compare, for a right-click there: -1 between the tiles and with
+    /// one picture up, where the menu is the open frame's.
+    pure callback compare-row-at(length, length) -> int;
     in property <[RgbReadout]> rgb-readouts;
     pure callback readout-can-add(length, length) -> bool;
     callback readout-add(length, length);
@@ -6901,7 +6905,12 @@ export component App inherits Window {
                     focus-keys => { if (!root.menu-shown()) { keys.focus(); } }
                     plate-hidden: root.all-hidden();
                     ctrl-click-menu: root.ctrl-click-menu;
-                    frame-menu(x, y) => { root.frame-menu-at(-1, x, y, true, false); }
+                    frame-menu(x, y) => {
+                        root.frame-menu-at(
+                            root.compare-row-at(x - view.absolute-position.x,
+                                y - view.absolute-position.y),
+                            x, y, true, false);
+                    }
                     menu-shown => { return root.menu-shown(); }
             }
             }
