@@ -179,8 +179,8 @@ fn show_found(app: &App, found: &Found, apart: bool, said: String) {
             note.push(' ');
         }
         note.push_str(&tr!(
-            "{n} other may be on a drive that is offline, and is kept."
-                | "{n} others may be on a drive that is offline, and are kept." % away
+            "{n} other may be on an offline drive or a network folder, and is kept."
+                | "{n} others may be on an offline drive or a network folder, and are kept." % away
         ));
     }
     say(app, n, words(n, oldest), note);

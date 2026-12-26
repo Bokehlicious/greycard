@@ -1241,7 +1241,13 @@ export component SettingsSheet inherits Rectangle {
                                 if root.missing-frames > 0 && root.forgetting: VerticalLayout {
                                     spacing: Theme.space-2;
                                     Text {
-                                        text: @tr("Forget {n} missing frame? Only the library's record of it goes; no file is touched." | "Forget {n} missing frames? Only the library's records of them go; no file is touched." % root.missing-frames);
+                                        text: @tr("Forget {n} missing frame?" | "Forget {n} missing frames?" % root.missing-frames);
+                                        font-size: Theme.font-xs;
+                                        color: Theme.text-secondary;
+                                        wrap: word-wrap;
+                                    }
+                                    Text {
+                                        text: @tr("Only the library's records go; no file is touched.");
                                         font-size: Theme.font-xs;
                                         color: Theme.text-secondary;
                                         wrap: word-wrap;

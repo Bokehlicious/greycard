@@ -129,7 +129,7 @@ fn settings_forgets_the_gone_and_keeps_what_may_be_away() {
         said.starts_with("2 missing frames, the oldest since 20"),
         "{said}"
     );
-    let others = "3 others may be on a drive that is offline, and are kept.";
+    let others = "3 others may be on an offline drive or a network folder, and are kept.";
     assert_eq!(app.get_missing_note(), others);
 
     // A pass under way: nothing offered, and a press does nothing.
