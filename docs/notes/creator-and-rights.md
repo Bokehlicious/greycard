@@ -43,8 +43,11 @@ it, writes the `.gcd` at the new level.
 and copyright, which go over the camera's, as §652 has it, each on its
 own. The status, the terms, and the contact are the frame's alone, and
 the XMP's alone, since EXIF has no tag for them. Under Metadata None
-none is written. The command line's `--author` and `--copyright` stand
-in for the settings' for a run, so a frame's own go over them too. The four texts of the terms and the contact share 3,000
+none is written. The command line's `--author` and `--copyright` go
+over the frame's own, as the most deliberate choice (Jess Olmstead at the
+review), and a blank one leaves the frame's out for the run as it does
+the settings'. The status, the terms, and the contact stay the frame's
+under either flag. The four texts of the terms and the contact share 3,000
 bytes of the packet, escaped, so every field at its most still fits a
 JPEG's segment; one that does not fit is left out whole, since half an
 address is another address.

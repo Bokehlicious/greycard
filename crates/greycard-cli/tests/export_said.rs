@@ -274,6 +274,21 @@ fn exiv2_reads_the_frames_words_stars_and_label_in_every_format() {
         assert_eq!(back.meta.credit, credit, "{name}");
     }
 
+    // A copyright typed for the run goes over the frame's own, whose
+    // creator and terms stand.
+    let out = home.join("typed.jpg");
+    let args = [shot.as_os_str(), out.as_os_str(), "--cpu".as_ref()];
+    let typed = ["--copyright".as_ref(), "© Typed".as_ref()];
+    let done = export(home, &[&args[..], &typed[..]].concat());
+    assert!(done.status.success());
+    let px = exiv2("-px", &out);
+    assert_eq!(value(&px, "Xmp.dc.rights"), default("© Typed".into()));
+    assert_eq!(value(&px, "Xmp.dc.creator"), "Zoë <Z>, Jo Doe");
+    assert_eq!(
+        value(&px, "Xmp.xmpRights.UsageTerms"),
+        default(credit().usage_terms)
+    );
+
     // Metadata None: none of them, in any format.
     std::fs::write(
         home.join("config/greycard/settings.json"),
