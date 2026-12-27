@@ -75,7 +75,7 @@ pub const HARMONY_LEVEL: u32 = 41;
 
 /// The file level of a frame's creator and rights ([`FILE_LEVELS`]): a
 /// named number, settled at landing.
-pub const CREDIT_LEVEL: u32 = 41;
+pub const CREDIT_LEVEL: u32 = 42;
 
 /// Every level, in order.
 pub const LEVELS: &[Level] = &[
@@ -404,7 +404,7 @@ pub const FILE_LEVELS: &[FileLevel] = &[
         holds: |s| s.lines().any(|l| l.recorded && l.start_id.is_some()),
     },
     // 2026-12-27: who made the frame and its rights (`Meta::credit`),
-    // and the time they were set at. A build at 40 reads the meta
+    // and the time they were set at. A build at 41 reads the meta
     // without them and would drop them on its next save.
     FileLevel {
         level: CREDIT_LEVEL,
