@@ -567,6 +567,10 @@ window's exports and the command line's alike, in **Settings**,
 menu closes, and written into the next export. Or for one run with
 the two flags. Separate several authors with `;`. Yours replace what
 the camera wrote; with neither set, the camera's stay as they were.
+A creator or a copyright that another program, such as Lightroom, wrote
+into the frame's `.xmp` goes over all of these for that frame, the two
+flags included. The copyright status, the usage terms and their web page,
+and the creator's e-mail and website from there go into the XMP too.
 Under **Metadata: None** nothing is written, yours included, even
 with the flags; the run says so.
 
