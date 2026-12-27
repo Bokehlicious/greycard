@@ -1673,7 +1673,7 @@ pub fn fit_exact_plane(
 pub struct Origin {
     /// The source file's name.
     pub source_name: Option<String>,
-    /// The edit, as the sidecar writes it.
+    /// The edit's JSON, less what makes none of the picture.
     pub edit: Option<String>,
     /// The frame's title, caption, keywords, location, stars, and label
     /// ([`said_of`]), each over the settings' [`Settings::rights`]

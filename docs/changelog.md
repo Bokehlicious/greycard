@@ -35,6 +35,10 @@ design note behind it.
 - Stepping to a frame that uses AI Denoise is quicker: the next frame's denoise runs ahead while the card is idle ([§1076](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1076-the-next-frame-is-denoised-ahead.md)).
 - A raw with no blown highlights no longer has its whole frame copied while its highlights are rebuilt. Thanks to @BliksemNr1 (PR 1053)!
 - Choose a Quick Brush to paint a named local adjustment, and return to its settings on each picture. Thanks to @edbaak (PR 677, [§1079](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1079-quick-brushes.md))!
+- On Linux, Remove's Best and Fast fills run several times quicker on an AMD graphics card without Resizable BAR ([§1080](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1080-the-models-weights-off-system-memory.md)).
+- Dragging Sharpen, Clarity, or Texture keeps the window moving on slower graphics cards ([§1081](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1081-short-pieces-while-a-detail-slider-is-held.md)).
+- Switching Denoise off and on, or undoing and redoing it, is several times quicker, and a section's switch acts at once ([§1084](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1084-a-denoise-switch-from-the-kept-pair.md)).
+- Camera match puts a Fujifilm recipe's DR200 and DR400 frames, DR Auto's too, in one group with its DR100 ones. Thanks to @fmontagut and @farewell-ladmin (PR 1057, [§1085](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1085-fujifilm-dr-recipe-groups.md))!
 
 ### Library
 
@@ -70,6 +74,8 @@ design note behind it.
 - On Windows, greycard no longer closes by itself when the keyboard layout has no Latin letters (issue 930). Thanks to @Bokehlicious (PR 936, [§1047](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1047-a-menu-shortcut-the-layout-has-no-key-for.md))!
 - The name of an icon under the pointer is no longer covered by the pointer. Thanks to @Bokehlicious (PR 963, [§1056](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1056-an-icons-tip-clear-of-the-pointer.md))!
 - At a UI scale under 100%, an icon's name comes up clear of the pointer instead of partly under it. Thanks to @julianajuliano (PR 991, [§1071](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1071-an-icons-tip-at-any-ui-scale.md))!
+- A failed job's reason is shown whole in the jobs list, on up to six lines, where it was cut off after one.
+- The log file can now be read only by its own user.
 
 ### Develop
 
@@ -104,6 +110,8 @@ design note behind it.
 - Making a new mask now cancels a waiting pick of a person for the mask before it.
 - A failure making a mask on a retouched picture no longer spoils the next mask's saved copy.
 - Two greycard windows saving the same depth map no longer write into one temporary file. Thanks to @BliksemNr1 (PR 1055)!
+- The Subject and Background masks should now load on Windows and Linux ARM64 machines, where they failed; not yet tried on one ([§1083](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1083-subject-on-an-arm-cpu.md)).
+- A picture, DNG, or RW2 too large for the machine's memory is now refused with a plain message instead of being opened.
 
 ### Library
 
@@ -135,6 +143,9 @@ design note behind it.
 - Indexing a very large folder now continues where it stopped after you save an edit or open another folder ([§1073](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1073-an-unchanged-folder-costs-a-listing.md)).
 - Renaming a file to a name another stack holds no longer puts one frame in two stacks.
 - Taking a virtual copy out of the open collection now lands on the next copy, not its original.
+- Stop now ends the reading of a Lightroom catalog, and a damaged catalog, XMP, or preset is refused sooner.
+- Two greycard windows saving their filters at once no longer write into one temporary file. Thanks to @BliksemNr1 (PR 1077)!
+- Making the thumbnail of a float TIFF no longer copies the whole picture first. Thanks to @BliksemNr1 (PR 1075)!
 
 ### Export
 
@@ -147,6 +158,7 @@ design note behind it.
 - Edit in now says when an app that takes a TIFF will not start. Thanks to @Bokehlicious (PR 992, [§1064](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1064-a-tiff-app-that-will-not-start-is-said.md))!
 - A version with a long name no longer fails to export when its file's name is long too. Thanks to @Bokehlicious (PR 999, [§1072](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1072-a-long-version-name-still-exports.md))!
 - `greycard develop` refuses to write over a hard link to the file it develops, on Linux and macOS. Thanks to @Bokehlicious (PR 1036, [§1075](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1075-a-develop-refuses-a-hard-link-to-its-source.md))!
+- Exports and the DNGs greycard writes carry the camera's Make and Model as the camera wrote them, so other programs see one camera ([§1082](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1082-an-exports-make-and-model-as-the-camera-wrote-them.md)).
 
 ## 0.15.0, 2026-12-22
 

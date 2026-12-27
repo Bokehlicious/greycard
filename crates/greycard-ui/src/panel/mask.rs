@@ -61,7 +61,7 @@ pub(crate) fn show_brush(app: &App, brush: &QuickBrush) {
     app.set_brush_restoring(true);
     app.set_brush_size(brush.radius);
     app.set_brush_feather(brush.feather);
-    app.set_brush_flow(brush.flow);
+    app.set_brush_flow(brush.opacity);
     app.set_brush_op(brush.op.name().into());
     app.set_brush_restoring(false);
 }
@@ -2519,7 +2519,7 @@ fn activate_quick_brush(app: &App, state: &Shared, id: &str, name: String, midto
         id: id.into(),
         radius: QUICK_BRUSH_SIZE,
         feather: QUICK_BRUSH_FEATHER,
-        flow: QUICK_BRUSH_OPACITY,
+        opacity: QUICK_BRUSH_OPACITY,
         op: QUICK_BRUSH_OPERATION,
         fresh: true,
     };

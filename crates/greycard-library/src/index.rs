@@ -9069,13 +9069,11 @@ pub(crate) mod tests {
         greycard_core::testing::remove_dir_retry(&dir);
     }
 
-    /// The pass reads each raw into memory and never maps one: its
-    /// EXIF and mosaic, the mosaic a row from before the column is owed,
-    /// and the camera's orientation an XMP's turn is measured from. The
-    /// index walks shares, and a mapped raw whose volume drops (a Mac
-    /// asleep on an SMB share) is a SIGBUS nothing catches.
+    /// The pass reads each raw in its turn: its EXIF and mosaic, the
+    /// mosaic a row from before the column is owed, and the camera's
+    /// orientation an XMP's turn is measured from.
     #[test]
-    fn a_pass_maps_no_raw() {
+    fn a_pass_reads_each_raw_in_its_turn() {
         use crate::fixture::write_mosaic_dng;
         use greycard_core::raw::Mosaic;
         let dir = scratch("unmapped");
@@ -9101,7 +9099,7 @@ pub(crate) mod tests {
         let mut file: serde_json::Value = serde_json::from_str(&waiting.to_json()).unwrap();
         file.as_object_mut().unwrap().remove("shape");
         std::fs::write(Sidecar::path_for(&plain), file.to_string()).unwrap();
-        greycard_core::decode::watch_maps_under(&dir);
+        greycard_core::decode::watch_direct_reads_under(&dir);
         let mut lib = Library::open_in_memory().unwrap();
         let report = lib.index_folder(&dir, &mut quiet()).unwrap();
         assert_eq!(report.added, 2, "{report:?}");
@@ -9122,7 +9120,11 @@ pub(crate) mod tests {
             lib.mosaic(&turned).unwrap(),
             Some(FileMosaic::Mosaic(Mosaic::Bayer))
         );
-        assert_eq!(greycard_core::decode::maps_under(&dir), 0, "raws mapped");
+        assert_eq!(
+            greycard_core::decode::direct_reads_under(&dir),
+            0,
+            "raws read out of turn"
+        );
         greycard_core::testing::remove_dir_retry(&dir);
     }
 
@@ -10355,6 +10357,57 @@ pub(crate) mod tests {
                 ("a.RAF".to_string(), 0),
                 ("b.raf".to_string(), 0),
                 ("c.tif".to_string(), 1),
+            ]
+        );
+        drop(lib);
+        greycard_core::testing::remove_dir_retry(&dir);
+    }
+
+    /// A schema 43 library's unfixed RAF rows have their maker note
+    /// marked to read again so lifted DR200/DR400 frames learn their
+    /// `style_recipe`; fixed RAFs, non-RAFs, and `lift` stay untouched.
+    #[test]
+    fn a_schema_43_librarys_unfixed_raf_rows_learn_their_lifted_recipe() {
+        let dir = scratch("migrate-43-fuji-dr-recipes");
+        let db = dir.join("library.sqlite");
+        let shoot_dir = dir.join("shoot");
+        std::fs::create_dir_all(&shoot_dir).unwrap();
+        for n in ["a.tif", "b.tif", "c.tif"] {
+            image::RgbImage::new(2, 2).save(shoot_dir.join(n)).unwrap();
+        }
+        {
+            let mut lib = Library::open(&db).unwrap();
+            lib.index_folder(&shoot_dir, &mut quiet()).unwrap();
+            lib.conn
+                .execute_batch(&format!(
+                    "UPDATE files SET style_read = 1, style_fixed = 0;
+                     UPDATE files SET name = 'a.RAF', lift = 2.0 WHERE name = 'a.tif';
+                     UPDATE files SET name = 'b.raf', style_fixed = 1, lift = 0.0 WHERE name = 'b.tif';
+                     PRAGMA user_version = {};",
+                    crate::FUJI_DR_RECIPES_FROM
+                ))
+                .unwrap();
+        }
+        let lib = Library::open(&db).unwrap();
+        let version: i32 = lib
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, crate::SCHEMA_VERSION);
+        let rows: Vec<(String, i64, Option<f64>)> = lib
+            .conn
+            .prepare("SELECT name, style_read, lift FROM files ORDER BY name")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(
+            rows,
+            [
+                ("a.RAF".to_string(), 0, Some(2.0)),
+                ("b.raf".to_string(), 1, Some(0.0)),
+                ("c.tif".to_string(), 1, Some(0.0)),
             ]
         );
         drop(lib);
