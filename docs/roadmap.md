@@ -126,6 +126,10 @@ What we mean to build, in no order within a theme.
       by a clean-room decoder from someone who has not read the DNG
       SDK's source, each fact's source written down; until then `.cube`
       is the way in (issue 334)
+- [ ] Fit this camera's look from a JPEG beside the raw (a maker's
+      desktop render such as X RAW Studio, Digital Photo Professional,
+      or NX Studio) as well as the embedded one, checked against an
+      embedded JPEG first (pixls 61420, 2026-12-20; issue 1059)
 
 ### Raw development: cameras, lenses, and image quality
 
@@ -624,6 +628,11 @@ What we mean to build, in no order within a theme.
 - [ ] Several export presets checked at once in the Export menu, in
       groups that check together, each written as its own set on the
       selection (discussion 774, PR 908)
+- [ ] A Subfolder made inside the Output folder, by a choice of where it
+      goes, Beside each original (the default) or In the Output folder;
+      choosing an Output folder then keeps the Subfolder (issue 1013,
+      taken by @Bokehlicious; with the folder kept per preset,
+      discussion 774)
 - [ ] The export's Folder row offers the frame's own folder again
       once a folder was chosen (issues 389, 343)
 

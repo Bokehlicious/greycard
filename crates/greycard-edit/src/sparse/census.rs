@@ -970,7 +970,7 @@ fn quick_brush_tree(b: &crate::brush::QuickBrush) -> Value {
         id,
         radius,
         feather,
-        flow,
+        opacity,
         op => en_of(op_enum),
     } never { fresh })
 }
@@ -1288,7 +1288,7 @@ pub(crate) fn edits() -> Vec<(&'static str, Edit)> {
         id: "midtones-minus".into(),
         radius: 0.1,
         feather: 0.4,
-        flow: 0.8,
+        opacity: 0.8,
         op: crate::brush::Op::Subtract,
         fresh: false,
     });

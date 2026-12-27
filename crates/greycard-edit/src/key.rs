@@ -4,8 +4,8 @@
 //!
 //! It is a hash of what makes the picture and of nothing else: the
 //! edit itself, less what never reaches a pixel (an adjustment's name,
-//! the schema version it was written at); a recipe number for the
-//! pipeline, raised when the same edit comes to make another picture;
+//! its Quick Brush, the schema version it was written at); a recipe
+//! number for the pipeline, raised when the same edit comes to make another picture;
 //! the version of the learned stages each of its Sky, Landscape and
 //! People masks is made by ([`mask_pipelines`]), so a mask made again
 //! by a newer rule makes the frames that have one again and no other;
@@ -501,10 +501,11 @@ impl Edit {
         // written at, the process it was made under while only one
         // renders ([`PROCESS_KEYED`]; left out of the text below), and
         // whether it waits on its frame (a migration that changes
-        // nothing changes no picture), an adjustment's name, and the
-        // light a mask's switched-off white balance keeps for when it
-        // goes on again.
-        let mut edit = self.clone();
+        // nothing changes no picture), an adjustment's name, the Quick
+        // Brush that made its mask and what its next stroke is set to,
+        // and the light a mask's switched-off white balance keeps for
+        // when it goes on again.
+        let mut edit = self.without_quick_brushes().into_owned();
         edit.version = 0;
         edit.frame_pending = false;
         for a in &mut edit.adjustments {

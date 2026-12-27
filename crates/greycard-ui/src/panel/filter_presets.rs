@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use greycard_engine::settings::MOST_FILE;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::filter::{Saved, SavedBar};
@@ -49,8 +50,8 @@ impl Store {
         let mut unread = false;
         let list = file
             .as_deref()
-            .and_then(|f| match std::fs::read_to_string(f) {
-                Ok(text) => match serde_json::from_str::<Vec<Preset>>(&text) {
+            .and_then(|f| match greycard_core::fs::read_regular(f, MOST_FILE) {
+                Ok(bytes) => match serde_json::from_slice::<Vec<Preset>>(&bytes) {
                     Ok(list) => Some(list),
                     Err(e) => {
                         tracing::warn!("saved filters {}: {e}", f.display());

@@ -9069,13 +9069,11 @@ pub(crate) mod tests {
         greycard_core::testing::remove_dir_retry(&dir);
     }
 
-    /// The pass reads each raw into memory and never maps one: its
-    /// EXIF and mosaic, the mosaic a row from before the column is owed,
-    /// and the camera's orientation an XMP's turn is measured from. The
-    /// index walks shares, and a mapped raw whose volume drops (a Mac
-    /// asleep on an SMB share) is a SIGBUS nothing catches.
+    /// The pass reads each raw in its turn: its EXIF and mosaic, the
+    /// mosaic a row from before the column is owed, and the camera's
+    /// orientation an XMP's turn is measured from.
     #[test]
-    fn a_pass_maps_no_raw() {
+    fn a_pass_reads_each_raw_in_its_turn() {
         use crate::fixture::write_mosaic_dng;
         use greycard_core::raw::Mosaic;
         let dir = scratch("unmapped");
@@ -9101,7 +9099,7 @@ pub(crate) mod tests {
         let mut file: serde_json::Value = serde_json::from_str(&waiting.to_json()).unwrap();
         file.as_object_mut().unwrap().remove("shape");
         std::fs::write(Sidecar::path_for(&plain), file.to_string()).unwrap();
-        greycard_core::decode::watch_maps_under(&dir);
+        greycard_core::decode::watch_direct_reads_under(&dir);
         let mut lib = Library::open_in_memory().unwrap();
         let report = lib.index_folder(&dir, &mut quiet()).unwrap();
         assert_eq!(report.added, 2, "{report:?}");
@@ -9122,7 +9120,11 @@ pub(crate) mod tests {
             lib.mosaic(&turned).unwrap(),
             Some(FileMosaic::Mosaic(Mosaic::Bayer))
         );
-        assert_eq!(greycard_core::decode::maps_under(&dir), 0, "raws mapped");
+        assert_eq!(
+            greycard_core::decode::direct_reads_under(&dir),
+            0,
+            "raws read out of turn"
+        );
         greycard_core::testing::remove_dir_retry(&dir);
     }
 

@@ -5177,6 +5177,91 @@ fn walk_timing() {
     worker.stop();
 }
 
+/// The Denoise section switched off and on over the open frame, as the
+/// window sends it: `GREYCARD_SWITCH_RAW` names the raw,
+/// `GREYCARD_SWITCH_LEARNED` its tier (`fast`, `balanced`, or `best`),
+/// its models and its disk cache under `XDG_CACHE_HOME`. Each switch is
+/// timed from its send to its first picture, after a rest.
+#[test]
+#[ignore = "a measurement over a real raw"]
+fn denoise_switch_timing() {
+    let Some(raw) = std::env::var_os("GREYCARD_SWITCH_RAW").map(PathBuf::from) else {
+        eprintln!("GREYCARD_SWITCH_RAW is not set");
+        return;
+    };
+    let mut on = Edit::default();
+    on.noise.learned = match std::env::var("GREYCARD_SWITCH_LEARNED").as_deref() {
+        Ok("balanced") => greycard_edit::Learned::Balanced,
+        Ok("best") => greycard_edit::Learned::Best,
+        _ => greycard_edit::Learned::Fast,
+    };
+    on.noise.learned_strength = 0.7;
+    let mut off = on.clone();
+    off.noise.enabled = false;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let tx = Mutex::new(tx);
+    let worker = Worker::new(move |o| match o {
+        Outcome::Developed {
+            generation,
+            learned,
+            ..
+        } => {
+            let landed = (generation, Instant::now(), learned);
+            tx.lock().unwrap().send(landed).unwrap();
+        }
+        Outcome::Failed { message, .. } => eprintln!("failed: {message}"),
+        _ => {}
+    });
+    match device_to_lend("switch timing") {
+        Some((d, q)) => worker.set_gpu(&d, &q),
+        None => skipped("the switch's timing"),
+    }
+    let mut generation = 1;
+    // A denoiser that stood aside is no measurement.
+    let landed = |generation: u64, on: bool| loop {
+        let (got, at, learned) = rx
+            .recv_timeout(std::time::Duration::from_secs(600))
+            .expect("a develop");
+        if got == generation {
+            let ran = matches!(
+                learned,
+                LearnedReport::Ran { .. } | LearnedReport::Cached { .. } | LearnedReport::Kept
+            );
+            assert_eq!(ran, on, "{learned:?}");
+            break at;
+        }
+    };
+    let sent = Instant::now();
+    worker.send(open_under(&raw, on.clone(), generation));
+    let open = (landed(generation, true) - sent).as_secs_f64() * 1e3;
+    eprintln!("open: {open:.0} ms");
+    let mut times = [Vec::new(), Vec::new()];
+    for _ in 0..5 {
+        for (which, edit) in [&off, &on].into_iter().enumerate() {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            generation += 1;
+            let sent = Instant::now();
+            worker.send(Job::Develop {
+                edit: edit.clone(),
+                generation,
+                turn: 0,
+                of: None,
+            });
+            times[which].push((landed(generation, which == 1) - sent).as_secs_f64() * 1e3);
+        }
+    }
+    for (what, mut t) in ["off", "on"].into_iter().zip(times) {
+        t.sort_by(f64::total_cmp);
+        eprintln!(
+            "{what}: median {:.0} ms ({:.0} to {:.0})",
+            t[t.len() / 2],
+            t[0],
+            t[t.len() - 1]
+        );
+    }
+    worker.stop();
+}
+
 /// A worker that opens no frame (an export's from the command line)
 /// prefetches nothing, even when handed neighbors.
 #[test]

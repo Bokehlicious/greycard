@@ -2552,6 +2552,8 @@ mod tests {
     fn a_quick_brush_copy_detaches_only_on_collision() {
         let brush = crate::brush::QuickBrush {
             id: "midtones-minus".into(),
+            radius: 0.2,
+            opacity: 0.4,
             ..Default::default()
         };
         let mut source = Edit::default();
@@ -2564,6 +2566,7 @@ mod tests {
         let mut duplicate = source.clone();
         duplicate.duplicate_mask(0).unwrap();
         assert_eq!(duplicate.adjustments[0].quick_brush, Some(brush.clone()));
+        assert!(duplicate.same_brush_settings(&source));
         assert_eq!(duplicate.adjustments[1].quick_brush, None);
 
         let copied = Preset::of_mask(&source, 1);
@@ -2589,6 +2592,7 @@ mod tests {
         let mut target = Edit::default();
         copied.apply(&mut target);
         assert_eq!(target.adjustments[0].quick_brush, Some(brush));
+        assert!(target.same_brush_settings(&source));
         target.adjustments[0].name = "Modified".into();
         copied.apply(&mut target);
         assert_eq!(target.adjustments.len(), 2);

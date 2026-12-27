@@ -1091,3 +1091,8 @@ in its section; the roadmap and the changelog only point at it.
 - [§1077. A folder made from the tree](notes/1077-a-folder-made-from-the-tree.md) (2026-12-26)
 - [§1078. The top bar in the Mac's title bar](notes/1078-the-top-bar-in-the-title-bar.md) (2026-12-26)
 - [§1079. Quick Brushes](notes/1079-quick-brushes.md) (2026-12-26)
+- [§1080. The models' weights off system memory](notes/1080-the-models-weights-off-system-memory.md) (2026-12-26)
+- [§1081. Short pieces while a Detail slider is held](notes/1081-short-pieces-while-a-detail-slider-is-held.md) (2026-12-26)
+- [§1082. An export's Make and Model as the camera wrote them](notes/1082-an-exports-make-and-model-as-the-camera-wrote-them.md) (2026-12-26)
+- [§1083. Subject on an ARM64 CPU, with GELU fusion off](notes/1083-subject-on-an-arm-cpu.md) (2026-12-27)
+- [§1084. A Denoise switch from the kept pair](notes/1084-a-denoise-switch-from-the-kept-pair.md) (2026-12-27)
