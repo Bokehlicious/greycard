@@ -160,6 +160,9 @@ use greycard_edit::meta::{
 pub use greycard_edit::xmp::{Adopted, Base, Culled, Taken};
 use greycard_edit::{Error, Result};
 
+use crate::encoding::{declared, text_of};
+use greycard_edit::meta::Text;
+
 /// The XMP basic namespace: `xmp:Rating` and `xmp:Label`.
 const XMP: &str = "http://ns.adobe.com/xap/1.0/";
 /// Dublin Core: `dc:subject`, `dc:title`, `dc:description`.
@@ -1257,7 +1260,7 @@ fn stars_of(n: i64) -> Option<u8> {
 /// nothing, and the tag stands.
 pub fn camera_stars(found: &greycard_core::decode::CameraRating) -> Option<u8> {
     let said = found.packet.as_deref().and_then(|bytes| {
-        let text = String::from_utf8_lossy(bytes);
+        let text = text_of(bytes);
         read(text.trim_end_matches(['\0', ' ', '\t', '\r', '\n']))
             .ok()?
             .camera_stars()
@@ -1287,7 +1290,7 @@ pub struct Inside {
 /// three, a packet that will not parse giving no words, no mark, and
 /// the tag's stars.
 pub fn inside(found: &greycard_core::decode::CameraRating) -> Inside {
-    let text = found.packet.as_deref().map(String::from_utf8_lossy);
+    let text = found.packet.as_deref().map(text_of);
     let doc = text.as_deref().and_then(|text| {
         roxmltree::Document::parse(text.trim_end_matches(['\0', ' ', '\t', '\r', '\n'])).ok()
     });
@@ -1386,7 +1389,7 @@ fn position_in(path: &Path) -> Option<exif::Position> {
     let bytes = bytes_of(path)
         .map_err(|e| log::debug!("{}: {e}", path.display()))
         .ok()?;
-    said_position(&String::from_utf8_lossy(&bytes)).unwrap_or_else(|why| {
+    said_position(&text_of(&bytes)).unwrap_or_else(|why| {
         log::debug!("{}: {why}", path.display());
         None
     })
@@ -2565,7 +2568,7 @@ fn culled_for(frame: &Path, short: PathBuf, others: &[PathBuf]) -> Option<Shared
         return None;
     }
     let bytes = bytes_of(&short).ok()?;
-    let text = String::from_utf8_lossy(&bytes);
+    let text = text_of(&bytes);
     let doc = roxmltree::Document::parse(&text).ok()?;
     let extension = frame.extension().and_then(|x| x.to_str()).unwrap_or("");
     if !culled_only(&doc, extension) {
@@ -2920,6 +2923,34 @@ fn taken_over(meta: &Meta, said: &Packet, now: &Culled, was: Option<&Culled>) ->
     out
 }
 
+/// The letters an earlier build lost from an XMP that is not UTF-8, put
+/// back: it read each as U+FFFD, and a word still exactly as it read it
+/// is read again. One changed here since stands. True when any moved.
+/// The file is parsed only while a word of the frame's holds a U+FFFD.
+fn letters_caught_up(bytes: &[u8], sidecar: &mut greycard_edit::Sidecar) -> bool {
+    let lost = |s: &str| s.contains(char::REPLACEMENT_CHARACTER);
+    let meta = &mut sidecar.meta;
+    if !Text::ALL.iter().any(|f| lost(meta.text(*f))) && !meta.keywords.iter().any(|k| lost(k)) {
+        return false;
+    }
+    let (Ok(was), Ok(now)) = (read(&String::from_utf8_lossy(bytes)), read(&text_of(bytes))) else {
+        return false;
+    };
+    let (was, now) = (was.meta, now.meta);
+    let mut moved = false;
+    for field in Text::ALL {
+        if meta.text(field) == was.text(field) && was.text(field) != now.text(field) {
+            meta.put_text(field, now.text(field));
+            moved = true;
+        }
+    }
+    if meta.keywords == was.keywords && was.keywords != now.keywords {
+        meta.keywords = now.keywords;
+        moved = true;
+    }
+    moved
+}
+
 /// The location a packet an earlier build took carries, put into the
 /// parts of it the frame has never set; true when any moved. That build
 /// took the packet under the mark it still has, so it is not read again
@@ -2952,7 +2983,7 @@ fn place_caught_up(bytes: &[u8], sidecar: &mut greycard_edit::Sidecar) -> bool {
     if !open.iter().any(named) {
         return false;
     }
-    let Ok(packet) = read(&String::from_utf8_lossy(bytes)) else {
+    let Ok(packet) = read(&text_of(bytes)) else {
         return false;
     };
     let mut moved = false;
@@ -2985,7 +3016,7 @@ fn paths_caught_up(bytes: &[u8], sidecar: &mut greycard_edit::Sidecar) -> bool {
     if !slashed && !named(b"hierarchicalSubject") && !named(b"TagsList") {
         return false;
     }
-    let Ok(packet) = read(&String::from_utf8_lossy(bytes)) else {
+    let Ok(packet) = read(&text_of(bytes)) else {
         return false;
     };
     let was = packet.said.flat_only().unwrap_or_default();
@@ -3046,13 +3077,14 @@ fn adopt_own(
             mark.unturned = unturned;
             sidecar.xmp = Some(mark);
         }
+        took.meta |= letters_caught_up(&bytes, sidecar);
         // A turn it says that could not be told before, unless the frame
         // was turned here since.
         if let Some(was) = unturned
             && let Some(camera) = camera()
         {
             if sidecar.xmp_turn() == was % 4
-                && let Ok(packet) = read(&String::from_utf8_lossy(&bytes))
+                && let Ok(packet) = read(&text_of(&bytes))
                 && let Some(turn) = packet.turn_over(camera)
             {
                 turn_taken(path, sidecar, turn, &mut shape, say, &mut took);
@@ -3063,7 +3095,7 @@ fn adopt_own(
         }
         return took;
     }
-    let packet = match read(&String::from_utf8_lossy(&bytes)) {
+    let packet = match read(&text_of(&bytes)) {
         Ok(p) => p,
         Err(e) => {
             crate::on_disk::said(
@@ -3218,7 +3250,7 @@ pub fn inside_over_ours(
 /// when there is no XMP, or it will not read, or it says nowhere.
 pub fn gps_beside(frame: &Path) -> Option<Position> {
     let bytes = bytes_of(&path_of(frame)?).ok()?;
-    let packet = read(&String::from_utf8_lossy(&bytes)).ok()?;
+    let packet = read(&text_of(&bytes)).ok()?;
     // A position withheld here holds back whatever GPS the file has.
     if packet.meta.position == Some(Place::Withheld) {
         return None;
@@ -3362,7 +3394,7 @@ pub fn remember(frame: &Path, sidecar: &mut greycard_edit::Sidecar) {
         && let path = frame.with_file_name(name)
         && let Ok(bytes) = bytes_of(&path)
         && mark.same_file(&Adopted::of(&path, &bytes))
-        && let Some((said, stood)) = said_of(&String::from_utf8_lossy(&bytes), &sidecar.meta)
+        && let Some((said, stood)) = said_of(&text_of(&bytes), &sidecar.meta)
     {
         mark.said = Some(said);
         mark.stood = stood.filter(|_| mark.unturned.is_none());
@@ -3392,7 +3424,7 @@ fn met(
     if known.is_some_and(|m| m.unturned.is_none()) && base.stood.is_none() {
         return Ok(None);
     }
-    let packet = read(&String::from_utf8_lossy(bytes))?;
+    let packet = read(&text_of(bytes))?;
     let quarters = turn.and_then(|turn| turned_there(path, &packet, turn, base));
     let taken = |meta: &Meta| Taken {
         meta: meta.clone(),
@@ -3454,20 +3486,11 @@ fn turned_there(path: &Path, packet: &Packet, turn: Turn, base: &Base) -> Option
 
 /// The text of an XMP that is to be written into. One that is not UTF-8,
 /// by its bytes or by what it says of itself, is an error, and is left as
-/// it is: we write no other encoding, and its letters read as UTF-8 would
-/// be lost in the file.
+/// it is: we write no other encoding.
 fn as_utf8(bytes: &[u8]) -> Result<&str> {
-    let declared = |xml: &str| {
-        let xml = xml.trim_start_matches('\u{feff}');
-        let head = xml.strip_prefix("<?xml")?.split("?>").next()?;
-        let said = head.split_once("encoding")?.1.trim_start();
-        let said = said.strip_prefix('=')?.trim_start();
-        let quote = said.chars().next().filter(|c| matches!(c, '"' | '\''))?;
-        Some(said[1..].split(quote).next()?.to_ascii_lowercase())
-    };
     std::str::from_utf8(bytes)
         .ok()
-        .filter(|xml| declared(xml).is_none_or(|e| matches!(&*e, "utf-8" | "utf8" | "us-ascii")))
+        .filter(|_| declared(bytes).is_none_or(|e| matches!(&*e, "utf-8" | "utf8" | "us-ascii")))
         .ok_or_else(|| Error::Xmp("it is not in UTF-8; left as it is".into()))
 }
 
@@ -7795,6 +7818,83 @@ mod tests {
             (said.title.as_str(), said.label),
             ("Z\u{fc}rich", Label::Red)
         );
+    }
+
+    /// `text` as another program would write it: UTF-16 with a mark, and
+    /// Latin-1 that says so and that does not.
+    fn in_other_encodings(text: &str) -> [Vec<u8>; 3] {
+        let latin =
+            |text: &str| -> Vec<u8> { text.chars().map(|c| u8::try_from(c).unwrap()).collect() };
+        let body = &text[text.find("<x:xmpmeta").unwrap()..];
+        let body = &body[..body.rfind("</x:xmpmeta>").unwrap() + "</x:xmpmeta>".len()];
+        let said = format!("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n{body}");
+        let wide = format!("\u{feff}{body}");
+        [
+            wide.encode_utf16().flat_map(u16::to_le_bytes).collect(),
+            latin(&said),
+            latin(body),
+        ]
+    }
+
+    /// The words of an XMP in another encoding are taken with their
+    /// letters, by the frame and by what is inside a file, and the file is
+    /// left as it is.
+    #[test]
+    fn an_xmp_in_another_encoding_keeps_its_letters() {
+        let mut meta = with_keywords(&["Åre", "Malmö"]);
+        meta.rating = 4;
+        meta.set_title("Blåbär i Småland");
+        meta.set_caption("Älg på väg");
+        meta.set_text(Text::City, "Jönköping");
+        for (i, bytes) in in_other_encodings(&fresh(&meta, None))
+            .into_iter()
+            .enumerate()
+        {
+            let dir = greycard_core::testing::Scratch::new(&format!("xmp-encoding-{i}"));
+            let raw = dir.join("IMG.CR3");
+            std::fs::write(&raw, b"not a raw").unwrap();
+            let path = long_path(&raw);
+            std::fs::write(&path, &bytes).unwrap();
+            let mut s = greycard_edit::Sidecar::default();
+            assert!(adopt(&raw, &mut s, || None).moved(), "{i}");
+            assert_eq!(s.meta, meta, "{i}");
+            assert_eq!(std::fs::read(&path).unwrap(), bytes);
+
+            let inside = inside(&greycard_core::decode::CameraRating {
+                packet: Some(bytes),
+                tag: None,
+            });
+            assert_eq!(inside.stars, Some(4), "{i}");
+            assert_eq!(inside.words.title, meta.title, "{i}");
+            assert_eq!(inside.words.keywords, meta.keywords, "{i}");
+        }
+    }
+
+    /// Letters an earlier build lost come back at the next look, and a
+    /// word changed here since stands.
+    #[test]
+    fn letters_an_earlier_build_lost_come_back() {
+        let mut meta = with_keywords(&["Åre"]);
+        meta.set_title("Blåbär");
+        meta.set_caption("Älg");
+        let [_, latin, _] = in_other_encodings(&fresh(&meta, None));
+        let dir = greycard_core::testing::Scratch::new("xmp-encoding-lost");
+        let raw = dir.join("IMG.CR3");
+        std::fs::write(&raw, b"not a raw").unwrap();
+        let path = long_path(&raw);
+        std::fs::write(&path, &latin).unwrap();
+        let mut s = greycard_edit::Sidecar {
+            meta: read(&String::from_utf8_lossy(&latin)).unwrap().meta,
+            xmp: Some(Adopted::of(&path, &latin)),
+            ..Default::default()
+        };
+        assert_eq!(s.meta.title, "Bl\u{fffd}b\u{fffd}r");
+        s.meta.set_caption("Mine \u{fffd}");
+        assert!(adopt(&raw, &mut s, || None).moved());
+        assert_eq!(s.meta.title, "Blåbär");
+        assert_eq!(s.meta.keywords, ["Åre"]);
+        assert_eq!(s.meta.caption, "Mine \u{fffd}");
+        assert!(!adopt(&raw, &mut s, || None).moved(), "once");
     }
 
     /// A raw and its JPEG with one `IMG.xmp` between them, a culling
