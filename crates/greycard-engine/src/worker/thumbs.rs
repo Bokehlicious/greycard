@@ -293,6 +293,9 @@ pub fn thumbnail(path: &std::path::Path, size: u32) -> anyhow::Result<(u32, u32,
             .ok()
             .flatten();
         let to_srgb = greycard_core::picture::ToSrgb::of_profile(icc.as_deref())?;
+        decoder.beside(crate::decode_gate::picture_copies(
+            &decoder, &to_srgb, false,
+        ))?;
         // Decoded whole: in the background, at the memory gate.
         let _room = crate::decode_gate::enter(
             || crate::decode_gate::picture_cost_of(&decoder, &to_srgb),
@@ -322,7 +325,7 @@ pub fn thumbnail(path: &std::path::Path, size: u32) -> anyhow::Result<(u32, u32,
         "a develop for want of a camera picture",
         &|| false,
     )?;
-    let frame = greycard_core::decode::decode_path_unmapped(path)?;
+    let frame = greycard_core::decode::decode_path_in_turn(path)?;
     thumbnail_of_raw(&frame, size as u32)
 }
 

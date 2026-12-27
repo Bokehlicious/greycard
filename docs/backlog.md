@@ -74,10 +74,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       2026-12-16)
 - [ ] A tick all and an untick all in Fit this camera's look's list of
       groups (issue 706)
-- [ ] Fit this camera's look from a JPEG beside the raw (a maker's
-      desktop render such as X RAW Studio, Digital Photo Professional,
-      or NX Studio) as well as the embedded one, checked against an
-      embedded JPEG first (pixls 61420, 2026-12-20)
 - [ ] A soft shoulder when Exposure is raised on a JPEG, PNG, or TIFF,
       which clips at white today (§152); an unedited file stays as it is
       (discussion 926)
@@ -179,6 +175,10 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A preset able to carry the learned denoiser's tier alone, a part
       of its own under Noise in the save menu, unchecked at first; the
       blend stays each frame's own (issue 909)
+- [ ] The file's own lens name kept over rawler's table name for the
+      other makers it renames (Canon, Nikon, Panasonic, Olympus, Pentax,
+      and Samsung), as PR 1065 does for Sony; first find a lens that
+      misses its lensfun entry for it (issue 975)
 
 ### Masks, fill, and models
 
@@ -459,7 +459,7 @@ Requests nobody has agreed to yet. A line here is not a promise.
       paper, with groups or labels of the user's own, and a preview of
       a stock on hover in its menu (asked 2026-12-21).
 - [ ] A film reference white balance beside As shot, so the film's own
-      daylight balance sets the white (issue 255)
+      daylight balance sets the white (issues 255 and 1078)
 - [ ] One scratch clicked and traced along its line, before finding them
       all; dust found in density ahead of the Negative stage, small
       spots healed there (research, 2026-12-23)
@@ -470,6 +470,11 @@ Requests nobody has agreed to yet. A line here is not a promise.
       by up to 4.5 8-bit steps, and on Portra 400, VISION3 50D, and
       Velvia 50 the mean swings about once a stop. Find whether the port
       or the profiles cause the swing, then keep the mean (PR 995)
+- [ ] How much the RGB point curve's contrast moves saturation, as a
+      control beside the curve, from color left alone to today's per
+      channel; kin to the luminance curve (discussion 1062)
+- [ ] While the curve's dropper is over the picture, a mark on the curve
+      shows where that tone sits, before the click (discussion 1062)
 
 ### Library, sidecars, culling, and search
 
@@ -689,6 +694,17 @@ Requests nobody has agreed to yet. A line here is not a promise.
       library index, shared with issue 351 (discussion 983)
 - [ ] DNG as an entry of its own in the filter's File type and Type, and
       as `kind:dng`; today it counts as Raw (issue 990)
+- [ ] METADATA's Author and Copyright show what the frame's XMP says
+      where it says one, since exports carry that over the camera's (PR
+      1066, issue 106)
+- [ ] All Collections, a row under COLLECTIONS that shows every frame in
+      any collection, each once (discussion 862)
+- [ ] A field in COLLECTIONS that finds a collection by its name, as Add
+      to collection's All collections... has (discussion 862)
+- [ ] New smart collection... on the + menu of COLLECTIONS, without
+      going through the filter bar first (discussion 862)
+- [ ] A smart collection built in a menu from rows of tests, joined by
+      and, or, and not, as Lightroom's is (discussion 862)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -812,10 +828,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       English (issue 935)
 - [ ] A 16-bit TIFF export is 8% larger than its raw samples; Deflate in
       place of LZW would save about 22% (research, 2026-12-24)
-- [ ] A Subfolder made inside the Output folder, by a choice of where it
-      goes, beside each original staying the default; choosing an Output
-      folder then keeps the Subfolder (issue 1013; with the folder kept
-      per preset, discussion 774)
 
 ### Speed and memory
 
@@ -946,6 +958,13 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A GPU lost again under --cpu-ops starts greycard once more drawing
       in software, the rung a refused device already has (§781), rather
       than saving and quitting (issue 951)
+- [ ] A switch in Settings to develop on the CPU, as --cpu-ops does for
+      one run, for a graphics card that freezes or misbehaves (issue
+      1037)
+- [ ] A Radeon Pro 455 (2 GB) on macOS 15 through OpenCore Legacy
+      Patcher freezes the whole Mac at a raw's first develop on the
+      card, with no error in the log; --cpu-ops avoids it. The patched
+      driver or the memory, not known (issue 1037)
 
 ### The interface
 
@@ -1271,6 +1290,13 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       goes up, and whose fitted look comes out more saturated than NX
       Studio by the reporter's word: measure both on that raw (issue
       941)
+- [ ] On GNOME with a monitor in HDR or native-color mode the compositor
+      converts the window's colors as well, so our display table
+      converts a second time and the picture is wrong, today, in the one
+      window we have; the color-management protocol says how the
+      compositor describes each output, so ask it: no protocol or an
+      sRGB output means we convert, anything else means we send sRGB
+      (second-window review, 2026-12-27; tried on a private Mutter only)
 
 ### Raw development: cameras, lenses, and image quality
 
@@ -1493,6 +1519,11 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] The Nikon Z9's white level: rawler has 15520, Adobe 15892 (0.04
       stops); a blown Z9 frame's highest sample settles it, and the fix
       goes upstream (issue 148)
+- [ ] A lens entry that carries the file's own lens code wins over a
+      fuzzy match on the name: a DNG we write from a Sony raw carries
+      only the file's lens name, which for some Tamron lenses finds an
+      older model's profile where the raw finds the right one (PR 1065's
+      review; worked out from the lens database, no real file tried)
 
 ### Masks, fill, and models
 
@@ -1745,6 +1776,12 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] The golden ids have no edit with a Quick Brush, so nothing pins
       how one is written or its state's id; add one at the next schema
       bump
+- [ ] Subject on an ARM64 CPU, leftovers (§1083): nothing has run on
+      ARM64, so a tester's Subject, Background, and People masks are the
+      proof (issue 1068); CI has no ARM64 test leg; the user guide and
+      README say AI features run on the CPU there with no word that it
+      is untried for each mask; the option goes when the runtime reaches
+      1.31, which fixes the fusion itself
 
 ### Develop tools and film
 
@@ -2290,6 +2327,12 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] New folder's name check and the making of the folder run on the
       window's thread and can stall on a slow share: move them to the
       worker (PR 931)
+- [ ] A Lightroom catalog imported again makes a second copy of a
+      collection since moved or renamed: it is matched by set and name
+      (a read of PR 1064)
+- [ ] Two windows on one library: a collection's set or name changed in
+      one is written back by the other's next save, which joins only the
+      frames (a read of PR 1064)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -2679,6 +2722,14 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       for the user's next denoise (`ai/card.rs`, §1076 review); and no
       test yet covers a run ahead with masks pending, fills due, or full
       quiet at the start
+- [ ] A Denoise switch from the kept pair, leftovers (§1084): no gain
+      with a highlight fill on, after a turn made while Denoise is off,
+      or on machines that drop the pair (8 GB, 16 GB shared with the
+      GPU); the last finished picture kept as the Original view keeps
+      its own would make any section's switch and any undo instant, at
+      360 MB on the card (issue 1067); not tried with a real X-Trans
+      network or by hand in the window; the gates' seed has no ONNX
+      library, so the worker's drop tests pass there without running
 
 ### Platforms, packaging, and code health
 
@@ -2928,6 +2979,9 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] The FXC guard reports a component write by an index passed in as
       an argument, even when the caller passes its loop's counter: it
       does not follow arguments (PR 1052)
+- [ ] The test `a_relative_folder_is_asked_as_an_absolute_one` fails in
+      a checkout whose path has a space: its mount table needs the space
+      escaped (a read of PR 1063)
 
 ### The interface
 

@@ -121,7 +121,8 @@ pub(crate) fn current_turn(st: &State) -> u8 {
 }
 
 /// How long the controls must rest before a develop starts, but for a
-/// held develop slider's ([`develop_held`]).
+/// held develop slider's ([`develop_held`]) and a section's switch with
+/// no develop in flight ([`only_a_switch`]).
 pub(crate) const DEBOUNCE_MS: u64 = 300;
 
 /// The slider a timing run moves: `--time-sharpen` the sharpen's
@@ -1093,6 +1094,39 @@ fn only_the_white(was: &Edit, now: &Edit) -> bool {
     let mut whitened = was.clone();
     whitened.white_balance = now.white_balance.clone();
     was.white_balance != now.white_balance && whitened == *now
+}
+
+/// Whether `now` is `was` with a section the engine develops switched
+/// on or off. A click is the whole of the change, so its develop is sent
+/// at once; one made while a develop is in flight waits for the rest, so
+/// a run of clicks asks for one develop at its start and one after it.
+fn only_a_switch(was: &Edit, now: &Edit) -> bool {
+    let mut switched = was.clone();
+    for (to, from) in [
+        (&mut switched.noise.enabled, now.noise.enabled),
+        (&mut switched.lens.enabled, now.lens.enabled),
+        (&mut switched.detail.enabled, now.detail.enabled),
+        (&mut switched.sharpen.enabled, now.sharpen.enabled),
+        (&mut switched.retouch.enabled, now.retouch.enabled),
+        (&mut switched.negative.enabled, now.negative.enabled),
+        (&mut switched.film.enabled, now.film.enabled),
+        (&mut switched.lens_blur.enabled, now.lens_blur.enabled),
+        (
+            &mut switched.effects.bloom.enabled,
+            now.effects.bloom.enabled,
+        ),
+        (
+            &mut switched.effects.halation.enabled,
+            now.effects.halation.enabled,
+        ),
+        (
+            &mut switched.effects.diffusion.enabled,
+            now.effects.diffusion.enabled,
+        ),
+    ] {
+        *to = from;
+    }
+    was != now && switched == *now
 }
 
 /// Whether `now` is `was` with another Texture, Clarity, Structure, or
@@ -2323,8 +2357,8 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
         });
     }
     // A change the engine must see: the viewport previews what it can
-    // at once, and the develop follows a held slider, or waits until
-    // the controls rest.
+    // at once, and the develop follows a held slider or a section's
+    // switch, or waits until the controls rest.
     {
         let (state, worker, app_weak) = (state.clone(), worker.clone(), app.as_weak());
         app.on_develop_changed(move || {
@@ -2392,7 +2426,10 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             // again behind this one; its change rides in this
             // develop, the panel read above.
             let send_now = std::mem::take(&mut st.develop.send_now);
-            if send_now {
+            // A section's switch goes at once too, unless a develop is
+            // in flight.
+            let switched = !in_flight(&st) && only_a_switch(&was, &st.develop.edit);
+            if send_now || switched {
                 st.develop.debounce.stop();
                 send_develop(&mut st, &app, &worker);
             } else if !held || !develop_held(&mut st, &app, &worker, &was) {

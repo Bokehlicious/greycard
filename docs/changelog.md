@@ -37,6 +37,7 @@ design note behind it.
 - Choose a Quick Brush to paint a named local adjustment, and return to its settings on each picture. Thanks to @edbaak (PR 677, [§1079](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1079-quick-brushes.md))!
 - On Linux, Remove's Best and Fast fills run several times quicker on an AMD graphics card without Resizable BAR ([§1080](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1080-the-models-weights-off-system-memory.md)).
 - Dragging Sharpen, Clarity, or Texture keeps the window moving on slower graphics cards ([§1081](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1081-short-pieces-while-a-detail-slider-is-held.md)).
+- Switching Denoise off and on, or undoing and redoing it, is several times quicker, and a section's switch acts at once ([§1084](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1084-a-denoise-switch-from-the-kept-pair.md)).
 
 ### Library
 
@@ -73,6 +74,7 @@ design note behind it.
 - The name of an icon under the pointer is no longer covered by the pointer. Thanks to @Bokehlicious (PR 963, [§1056](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1056-an-icons-tip-clear-of-the-pointer.md))!
 - At a UI scale under 100%, an icon's name comes up clear of the pointer instead of partly under it. Thanks to @julianajuliano (PR 991, [§1071](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1071-an-icons-tip-at-any-ui-scale.md))!
 - A failed job's reason is shown whole in the jobs list, on up to six lines, where it was cut off after one.
+- The log file can now be read only by its own user.
 
 ### Develop
 
@@ -107,6 +109,8 @@ design note behind it.
 - Making a new mask now cancels a waiting pick of a person for the mask before it.
 - A failure making a mask on a retouched picture no longer spoils the next mask's saved copy.
 - Two greycard windows saving the same depth map no longer write into one temporary file. Thanks to @BliksemNr1 (PR 1055)!
+- The Subject and Background masks should now load on Windows and Linux ARM64 machines, where they failed; not yet tried on one ([§1083](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1083-subject-on-an-arm-cpu.md)).
+- A picture, DNG, or RW2 too large for the machine's memory is now refused with a plain message instead of being opened.
 
 ### Library
 
@@ -138,6 +142,7 @@ design note behind it.
 - Indexing a very large folder now continues where it stopped after you save an edit or open another folder ([§1073](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1073-an-unchanged-folder-costs-a-listing.md)).
 - Renaming a file to a name another stack holds no longer puts one frame in two stacks.
 - Taking a virtual copy out of the open collection now lands on the next copy, not its original.
+- Stop now ends the reading of a Lightroom catalog, and a damaged catalog, XMP, or preset is refused sooner.
 
 ### Export
 

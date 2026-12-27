@@ -393,6 +393,10 @@ pub(super) fn run(
                     });
                 }
                 #[cfg(test)]
+                if let (Some(shelf), Some(let_go)) = (shelf.as_mut(), q.let_go_by_test.take()) {
+                    shelf.let_go_by_test(let_go);
+                }
+                #[cfg(test)]
                 if let Some((free, freed)) = q.free_by_test.take() {
                     free_by_test_at = Some(free);
                     ai.free_memory_by_test = Some(free);
@@ -671,6 +675,27 @@ pub(super) fn run(
                     shelf.set_beside(
                         ai.held_beside(unified::Here::of(here_by_test).fitted_ram().is_some()),
                     );
+                }
+                // The learned pair kept while the denoiser is off, only
+                // in the room all of the above leaves.
+                if let (Some(shelf), Some(b)) = (shelf.as_ref(), base.as_mut()) {
+                    let pair = b.kept.rested_pair_bytes();
+                    let edit = b.developed_as.as_ref().map_or(&b.edit, |(e, _)| e);
+                    if pair > 0
+                        && !shelf.has_room_for_rested(
+                            pair,
+                            crate::memory::pixels(&b.facts),
+                            super::shelf::Gpu::of(gpu.as_ref()),
+                            super::shelf::Uses::of_frame(edit, &b.facts),
+                        )
+                    {
+                        shelf.let_go_rested(b);
+                        tracing::debug!(
+                            "the learned pair of a frame with its denoiser off let go: no room \
+                             for its {} MB",
+                            pair / 1_000_000
+                        );
+                    }
                 }
                 let untouched = rested.is_some_and(|at| !edited.touched_after(at));
                 let quick = gpu.is_some() && longest_stage.quick();
@@ -1357,7 +1382,11 @@ pub(super) fn run(
             // that changes after is then a fingerprint that differs.
             let print = crate::fingerprint::of(&set, &frame, lens_name.as_deref());
             // The shelf lent to the frame's fills, which may need the
-            // memory of its bases.
+            // memory of its bases, and that of a learned pair resting
+            // beside the open frame before any of them.
+            if let (Some(shelf), Some(b)) = (shelf.as_ref(), base.as_mut()) {
+                shelf.let_go_rested(b);
+            }
             let lent = Arc::new(Mutex::new(shelf.take()));
             let mut work = || {
                 // The name the policy chose, which the status line says:
@@ -2570,6 +2599,12 @@ pub(super) fn run(
                         "the fill round begins: {} fill(s) ahead, generation {generation}",
                         due.left
                     );
+                    // A learned pair resting beside the frame goes before
+                    // a model asks for its room, freed here: the memory
+                    // free is read next, and sizes the removal.
+                    if let Some(b) = base.as_mut() {
+                        drop(b.kept.drop_rested_pair());
+                    }
                     // The remove keeps its UNet for the fill after this.
                     ai.fills_queued(due.left > 1);
                     // Its way fitted to what is free beside the editor,
@@ -3053,6 +3088,8 @@ pub(super) fn run(
                     if again {
                         ai.try_edges_again();
                     }
+                    // Freed here, as for a fill's round.
+                    drop(b.kept.drop_rested_pair());
                     // Beside what is open, the shelf and the card let go
                     // of as a fill's round has them.
                     ai.set_fill_room(unified::beside_of(
