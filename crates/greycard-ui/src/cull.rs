@@ -32,6 +32,7 @@ pub use crate::rejects::{
 };
 
 pub mod lightbox;
+pub mod round;
 pub mod scope;
 
 /// [`move_rejects_as`] as the shoot's own folder has it, for the tests:
