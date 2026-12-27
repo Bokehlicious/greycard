@@ -101,10 +101,16 @@ fn edge_said(settings: &Settings) -> Option<String> {
     settings.long_edge.map(|n| tr!("{n} px", n = n))
 }
 
-/// Subfolder destination label ("{sub}, next to each original").
-fn beside_said(sub: &Path) -> String {
-    // Export menu: subfolder destination next to each original
-    tr!("{}, next to each original", sub.display())
+/// Subfolder destination label ("{sub}, next to each original", or
+/// "{sub}, in the Output folder" when `inside` it).
+fn sub_said(sub: &Path, inside: bool) -> String {
+    if inside {
+        // Export menu: subfolder destination inside the folder chosen
+        tr!("{}, in the Output folder", sub.display())
+    } else {
+        // Export menu: subfolder destination next to each original
+        tr!("{}, next to each original", sub.display())
+    }
 }
 
 /// Format and size summary for a sheet (e.g. "JPEG, quality 92 · 2048 px"
@@ -136,13 +142,13 @@ pub fn line(sheet: &Sheet) -> String {
 }
 
 /// Subfolder destination text if `sheet` has a valid subfolder, or `None`
-/// if it exports to a chosen folder.
-pub fn beside(sheet: &Sheet) -> Option<String> {
+/// if it exports right into a chosen folder.
+pub fn sub_place(sheet: &Sheet) -> Option<String> {
     sheet
         .subfolder()
         .ok()
         .flatten()
-        .map(|sub| beside_said(&sub))
+        .map(|sub| sub_said(&sub, sheet.takes_folder()))
 }
 
 #[cfg(test)]
@@ -206,14 +212,22 @@ mod tests {
             ..Sheet::default()
         };
         assert_eq!(line(&custom), "JPEG, quality 90 · 1080 px");
-        assert_eq!(beside(&web), None);
+        assert_eq!(sub_place(&web), None);
         let proofs = Sheet {
             subfolder: " proofs ".into(),
             ..Sheet::default()
         };
         assert_eq!(
-            beside(&proofs).as_deref(),
+            sub_place(&proofs).as_deref(),
             Some("proofs, next to each original")
+        );
+        let inside = Sheet {
+            subfolder_in: sheet::SUB_IN_FOLDER.into(),
+            ..proofs
+        };
+        assert_eq!(
+            sub_place(&inside).as_deref(),
+            Some("proofs, in the Output folder")
         );
     }
 

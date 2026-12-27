@@ -1995,6 +1995,7 @@ mod tests {
             sharpen: "High".into(),
             on_exists: "Skip".into(),
             subfolder: "export".into(),
+            subfolder_in: crate::sheet::SUB_IN_FOLDER.into(),
             name: "{date}_{seq:101}".into(),
             metadata: "None".into(),
             mark: "Image".into(),

@@ -1072,8 +1072,16 @@ fn a_pick_a_save_and_a_delete_are_written_at_once() {
 /// What the sheet's Folder row says, as the sheet asks it.
 fn row(app: &App, room: i32) -> String {
     let typed = app.get_export_subfolder();
-    app.invoke_export_folder_line(typed, "".into(), 0, app.get_export_folder_turn(), room)
-        .to_string()
+    let place = app.get_export_subfolder_in();
+    app.invoke_export_folder_line(
+        typed,
+        place,
+        "".into(),
+        0,
+        app.get_export_folder_turn(),
+        room,
+    )
+    .to_string()
 }
 
 /// The Folder row shows where Export writes: the frame's own folder
@@ -1158,14 +1166,19 @@ fn the_folder_row_shows_where_the_export_goes_and_choose_sets_it() {
     app.invoke_export_preset_chosen("Beside".into());
     assert_eq!(row(&app, 500), "web beside each original");
     assert_eq!(sheet_folder(&state.borrow(), &raw), out);
-    // Choosing a folder there clears the subfolder, which would
-    // otherwise still win, and the preset reads as edited.
+    // Choosing a folder there keeps the subfolder and makes it in the
+    // folder chosen, and the preset reads as edited.
     let other = dir.join("other");
     CHOSEN.with(|c| *c.borrow_mut() = Some(Some(other.clone())));
     app.invoke_export_folder_choose();
-    assert_eq!(app.get_export_subfolder(), "");
+    assert_eq!(app.get_export_subfolder(), "web");
+    assert_eq!(app.get_export_subfolder_in(), sheet::SUB_IN_FOLDER);
     assert!(app.get_export_preset_edited());
-    assert_eq!(row(&app, 500), shown(&other));
+    assert_eq!(row(&app, 500), shown(&other.join("web")));
+    // Back beside each original, and the folder is remembered.
+    app.set_export_subfolder_in(sheet::SUB_BESIDE.into());
+    assert_eq!(row(&app, 500), "web beside each original");
+    assert_eq!(sheet_folder(&state.borrow(), &raw), other);
 
     // A preset with none: the remembered folder, and Choose opens
     // the chooser there.
@@ -1234,6 +1247,7 @@ fn the_name_line_is_the_first_frame_s_file_under_the_pattern() {
         app.invoke_export_name_example(
             app.get_export_name(),
             app.get_export_subfolder(),
+            app.get_export_subfolder_in(),
             app.get_export_format(),
             app.get_export_metadata(),
             "".into(),
@@ -1260,6 +1274,8 @@ fn the_name_line_is_the_first_frame_s_file_under_the_pattern() {
     assert_eq!(line(), "101.png");
     // Beside the frame, the name the editor writes there.
     app.set_export_subfolder("web".into());
+    assert_eq!(line(), "101.png");
+    app.set_export_subfolder_in(sheet::SUB_IN_FOLDER.into());
     assert_eq!(line(), "101.png");
     app.set_export_subfolder("".into());
     state.borrow_mut().work.export_last_folder = None;
@@ -1288,6 +1304,57 @@ fn the_name_line_is_the_first_frame_s_file_under_the_pattern() {
     app.set_export_name("{date}_{seq}".into());
     let kept = crate::panel::startup::remember(&app);
     assert_eq!(kept.shared.export.name, "{date}_{seq}");
+}
+
+/// A subfolder in the Output folder: made there as the set's first
+/// frame goes in, frames of two folders into the one, and nothing made
+/// beside either. The choice shows only with a name typed, and is kept
+/// with the last settings.
+#[test]
+fn a_subfolder_in_the_output_folder_takes_every_frame() {
+    let app = crate::testing::window(2);
+    let dir = crate::testing::scratch_dir("export-sub-in-folder");
+    let sources = vec![dir.join("one").join("a.png"), dir.join("two").join("b.png")];
+    for s in &sources {
+        picture(s);
+    }
+    let out = dir.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let (state, _worker) = crate::testing::state_for(&app, sources.clone());
+    {
+        let mut st = state.borrow_mut();
+        st.current = Some(0);
+        st.views.picked = vec![0, 1];
+        st.work.export_last_folder = Some(out.clone());
+    }
+    // Tall enough that the choice is not scrolled out of view.
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 1400.0));
+    app.set_export_open(true);
+    let choice = "ExportSheet::subfolder-in-row";
+    assert_eq!(crate::testing::count_id(&app, choice), 0, "none typed");
+    app.set_export_subfolder("web/small".into());
+    assert_eq!(crate::testing::count_id(&app, choice), 1);
+    assert_eq!(app.get_export_subfolder_in(), sheet::SUB_BESIDE);
+    app.set_export_subfolder_in(sheet::SUB_IN_FOLDER.into());
+    let into = out.join("web").join("small");
+    assert_eq!(row(&app, 500), into.display().to_string());
+    let kept = crate::panel::startup::remember(&app).shared.export;
+    assert!(kept.takes_folder());
+    assert_eq!(kept.subfolder, "web/small");
+    app.set_export_open(false);
+
+    app.invoke_export();
+    for name in ["a.jpg", "b.jpg"] {
+        let start = Instant::now();
+        while !into.join(name).exists() {
+            assert!(start.elapsed() < Duration::from_secs(60), "{name} written");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    assert!(!dir.join("one").join("web").exists());
+    assert!(!dir.join("two").join("web").exists());
+    crate::testing::remove_scratch(state, &dir);
 }
 
 /// A set is written under the pattern, each frame its number; two
@@ -2218,7 +2285,16 @@ fn the_name_line_reads_a_file_only_when_the_index_has_no_row() {
     forget_shots();
     let read = || SHOTS_READ.with(|n| *n.borrow());
     let before = read();
-    let line = |pattern: &str| name_example(&state.borrow(), pattern, "", "JPEG", "All");
+    let line = |pattern: &str| {
+        name_example(
+            &state.borrow(),
+            pattern,
+            "",
+            sheet::SUB_BESIDE,
+            "JPEG",
+            "All",
+        )
+    };
     assert_eq!(line("{date} {camera}"), "2024-08-25 Canon EOS R5.jpg");
     // The line shows the path as the system writes it.
     assert_eq!(
@@ -2269,7 +2345,16 @@ fn an_offline_frames_name_with_ms_keeps_the_index_rows_date() {
     forget_shots();
     let read = || SHOTS_READ.with(|n| *n.borrow());
     let before = read();
-    let line = || name_example(&state.borrow(), "{date}-{ms}", "", "JPEG", "All");
+    let line = || {
+        name_example(
+            &state.borrow(),
+            "{date}-{ms}",
+            "",
+            sheet::SUB_BESIDE,
+            "JPEG",
+            "All",
+        )
+    };
     assert_eq!(line(), "2024-08-25-000.jpg");
     assert_eq!(line(), "2024-08-25-000.jpg");
     assert_eq!(read(), before + 1, "the offline frame is read once");
@@ -2300,7 +2385,16 @@ fn time_tokens_read_milliseconds_for_indexed_and_unindexed_frames() {
     }
     forget_shots();
     let pattern = "{yyyy}{mm}{dd}-{hours}{mins}{secs}-{ms}";
-    let line = || name_example(&state.borrow(), pattern, "", "JPEG", "All");
+    let line = || {
+        name_example(
+            &state.borrow(),
+            pattern,
+            "",
+            sheet::SUB_BESIDE,
+            "JPEG",
+            "All",
+        )
+    };
     assert_eq!(line(), "20240825-003239-007.jpg");
     state.borrow_mut().current = Some(1);
     assert_eq!(line(), "20240825-003239-007.jpg");

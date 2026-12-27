@@ -88,21 +88,22 @@ export component ExportSheet inherits Rectangle {
     pure callback custom-edge(string) -> int;
     pure callback export-subfolder-name(string) -> string;
     pure callback export-subfolder-problem(string) -> string;
-    /// The folder an export goes into beside each frame, as the export
-    /// reads the Subfolder field; empty when there is none.
+    /// The folder an export goes into, beside each frame or in the
+    /// Output folder, as the export reads the Subfolder field; empty
+    /// when there is none.
     property <string> sub-name: root.export-subfolder-name(root.export-subfolder);
     property <string> sub-problem: root.export-subfolder-problem(root.export-subfolder);
     /// The Folder row: where Export writes, as the export itself will
-    /// decide it (the typed subfolder, the frame by its name and its
+    /// decide it (the typed subfolder and its place, the frame by its name and its
     /// row, since two frames of one name in two folders are two places,
     /// and the last folder chosen, which `export-folder-turn` counts),
     /// cut at the front to `folder-room` characters so the leaf shows.
-    pure callback export-folder-line(string, string, int, int, int) -> string;
+    pure callback export-folder-line(string, string, string, int, int, int) -> string;
     in property <int> frame-index;
     in property <int> export-folder-turn;
     /// The row's Choose button: the folder chooser.
     callback export-folder-choose();
-    property <string> folder-line: root.export-folder-line(root.export-subfolder, root.file-name, root.frame-index, root.export-folder-turn, root.folder-room);
+    property <string> folder-line: root.export-folder-line(root.export-subfolder, root.export-subfolder-in, root.file-name, root.frame-index, root.export-folder-turn, root.folder-room);
     /// How many characters the row's folder holds: the sheet's row
     /// less its label, the button and the gaps, at a conservative 7px
     /// a character; the text also elides whatever still overflows.
@@ -154,13 +155,16 @@ export component ExportSheet inherits Rectangle {
     in-out property <string> export-sharpen;
     in-out property <string> export-on-exists;
     in-out property <string> export-subfolder;
+    /// Where the subfolder is made: beside each original, or in the
+    /// folder the Folder row shows.
+    in-out property <string> export-subfolder-in;
     /// The pattern each file is named by.
     in-out property <string> export-name;
-    /// The first frame's file under a pattern, for a subfolder, a
-    /// format, the frame (its name and its row), the set's size, and the
+    /// The first frame's file under a pattern, for a subfolder and its
+    /// place, a format, the frame (its name and its row), the set's size, and the
     /// folder's turn; and whether the pattern names no file, so the
     /// frame's own name stands in.
-    pure callback export-name-example(string, string, string, string, string, int, int, int) -> string;
+    pure callback export-name-example(string, string, string, string, string, string, int, int, int) -> string;
     pure callback export-name-refused(string) -> bool;
     /// The file that example is of, by its name: the set's first
     /// frame, for the frame (its name and its row) and the set's size.
@@ -169,7 +173,7 @@ export component ExportSheet inherits Rectangle {
     /// before is read again.
     callback sheet-opened();
     init => { root.sheet-opened(); }
-    property <string> name-example: root.export-name-example(root.export-name, root.export-subfolder, root.export-format, root.export-metadata, root.file-name, root.frame-index, root.set-count, root.export-folder-turn);
+    property <string> name-example: root.export-name-example(root.export-name, root.export-subfolder, root.export-subfolder-in, root.export-format, root.export-metadata, root.file-name, root.frame-index, root.set-count, root.export-folder-turn);
     in-out property <string> export-metadata;
     in-out property <string> export-mark;
     in-out property <string> export-mark-text;
@@ -509,8 +513,9 @@ export component ExportSheet inherits Rectangle {
                             // Under its heading, in from it as a settings section's rows.
                             padding-left: Theme.space-4;
                             spacing: Theme.space-3;
-                            // Typed, every export goes into it beside each frame
-                            // with no chooser; left empty, the chooser asks.
+                            // Typed, every export goes into it, beside each
+                            // original or in the Output folder; left empty,
+                            // right into the Output folder.
                             HorizontalLayout {
                                 spacing: Theme.space-2;
                                 subfolder-words := Text { accessible-role: none; text: @tr("Subfolder"); width: root.label-column; overflow: elide; color: Theme.text; font-size: Theme.font-sm; vertical-alignment: center; }
@@ -522,11 +527,25 @@ export component ExportSheet inherits Rectangle {
                                     placeholder-text: @tr("None: directly to output folder");
                                 }
                             }
+                            // Only with a name typed: with none there is
+                            // nothing to place.
+                            if root.sub-name != "": HorizontalLayout {
+                                spacing: Theme.space-2;
+                                Rectangle { width: root.label-column; }
+                                // Export subfolder: where it is made
+                                subfolder-in-row := Segmented {
+                                    name: subfolder-words.text;
+                                    options: ["Beside each original", "In the Output folder"];
+                                    labels: [@tr("Beside each original"), @tr("In the Output folder")];
+                                    current <=> root.export-subfolder-in;
+                                }
+                            }
                             // Only with something to say: no empty row
                             // under an empty field.
                             if root.sub-name != "" || root.sub-problem != "": Text {
-                                text: root.sub-name != "" ? @tr("Saved in {} beside each original.", root.sub-name)
-                                    : root.sub-problem;
+                                text: root.sub-name == "" ? root.sub-problem
+                                    : root.export-subfolder-in == "In the Output folder" ? @tr("Saved in {} in the Output folder.", root.sub-name)
+                                    : @tr("Saved in {} beside each original.", root.sub-name);
                                 color: root.sub-problem != "" ? Theme.warn-yellow : Theme.text-secondary;
                                 font-size: Theme.font-sm;
                                 // Any character may break, so a long run

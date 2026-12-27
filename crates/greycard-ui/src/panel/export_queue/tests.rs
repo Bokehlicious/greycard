@@ -223,6 +223,23 @@ fn add_to_queue_keeps_what_export_would_take_and_writes_it() {
         third.sheet.subfolder().unwrap().as_deref(),
         Some(Path::new("export"))
     );
+
+    // In the Output folder instead: the entry keeps both, and its row
+    // names the two as one.
+    app.set_export_subfolder_in(crate::sheet::SUB_IN_FOLDER.into());
+    app.invoke_export_queue_add();
+    let fourth = state.borrow().work.export_queue[3].clone();
+    assert_eq!(fourth.folder.as_deref(), Some(dir.as_path()));
+    assert_eq!(
+        export_queue::place_shown(&fourth),
+        crate::files::path_shown(&dir.join("export"))
+    );
+    assert!(
+        crate::panel::queue_view::heading(&fourth).ends_with(&format!(
+            ", to {}",
+            crate::report::path_shown(&dir.join("export"))
+        ))
+    );
     crate::testing::remove_dir_retry(&dir);
 }
 

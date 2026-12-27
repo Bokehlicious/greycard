@@ -43,7 +43,7 @@ fn row(id: &str, name: &str, sheet: &Sheet) -> ExportMenuRow {
         id: id.into(),
         name: name.into(),
         detail: export_menu::line(sheet).into(),
-        place: export_menu::beside(sheet).unwrap_or_default().into(),
+        place: export_menu::sub_place(sheet).unwrap_or_default().into(),
     }
 }
 
@@ -53,12 +53,19 @@ pub(crate) fn last_line(st: &State, app: &App) -> (String, String) {
     let sheet = deliver::read_sheet(app);
     let detail =
         deliver::preset_in_use(app).unwrap_or_else(|| export_menu::format_and_size(&sheet));
-    let place = export_menu::beside(&sheet).unwrap_or_else(|| {
-        st.current
+    let place = if sheet.takes_folder() {
+        let folder = st
+            .current
             .and_then(|c| st.path_at(c))
             .map(|raw| leaf(&deliver::sheet_folder(st, raw)))
-            .unwrap_or_default()
-    });
+            .unwrap_or_default();
+        match sheet.subfolder().ok().flatten() {
+            Some(sub) => Path::new(&folder).join(sub).display().to_string(),
+            None => folder,
+        }
+    } else {
+        export_menu::sub_place(&sheet).unwrap_or_default()
+    };
     (detail, place)
 }
 
@@ -100,8 +107,8 @@ pub(crate) fn show(st: &State, app: &App) {
 /// `Some`, a saved preset).
 ///
 /// Validates the sheet up front so an invalid preset is refused before any
-/// folder is asked for. Presets with a subfolder export immediately next to
-/// each original; otherwise the folder chooser opens first, and the folder
+/// folder is asked for. Presets with a subfolder beside each original
+/// export into it immediately; otherwise the folder chooser opens first, and the folder
 /// chosen is remembered once it is known to take files.
 fn picked(state: &Rc<Shared>, app: &App, worker: &Rc<Worker>, sheet: Sheet, name: Option<String>) {
     let (start, pressed, paths) = {
@@ -131,7 +138,7 @@ fn picked(state: &Rc<Shared>, app: &App, worker: &Rc<Worker>, sheet: Sheet, name
         deliver::refuse(app, true, &why);
         return;
     }
-    let beside = menu.sheet.subfolder().ok().flatten().is_some();
+    let beside = !menu.sheet.takes_folder();
     let go = move |state: &Rc<Shared>, app: &App, worker: &Rc<Worker>, folder: Option<PathBuf>| {
         let with = With::Menu { menu, folder };
         crate::rows::request(

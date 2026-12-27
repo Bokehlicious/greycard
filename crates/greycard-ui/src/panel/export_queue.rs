@@ -303,8 +303,8 @@ pub(crate) fn open_at_launch(st: &mut State, app: &App, settings: Option<&Path>,
 
 /// Add to queue, the set's sidecars in hand: what Export would take
 /// from `pressed` and `frames` now, into the folder the sheet's Folder
-/// row shows or, with a subfolder on the sheet, into that beside each
-/// frame, appended to the queue. Nothing is exported.
+/// row shows (into the sheet's subfolder there) or, with a subfolder
+/// beside each original, into that beside each frame, appended to the queue. Nothing is exported.
 fn queue_pressed(state: &Rc<Shared>, app: &App, pressed: &crate::versions::Key, frames: &[usize]) {
     if state.borrow().work.export_choosing {
         return;
@@ -329,16 +329,13 @@ fn queue_pressed(state: &Rc<Shared>, app: &App, pressed: &crate::versions::Key, 
         return;
     }
     // A subfolder that is not one would stop the run; one that is
-    // goes beside each frame, and none goes into the folder the
-    // sheet's Folder row shows, as Export would.
-    let sub = match sheet.subfolder() {
-        Ok(sub) => sub,
-        Err(e) => {
-            app.set_status(tr!("not queued: {why}", why = e).into());
-            app.set_export_open(true);
-            return;
-        }
-    };
+    // goes where the sheet makes it, as Export would.
+    if let Err(e) = sheet.subfolder() {
+        app.set_status(tr!("not queued: {why}", why = e).into());
+        app.set_export_open(true);
+        return;
+    }
+    let takes_folder = sheet.takes_folder();
     let entry = entry_of(frames, sheet, preset_in_use(app));
     if entry.frames.is_empty() {
         app.set_status(tr!("nothing to queue").into());
@@ -347,9 +344,7 @@ fn queue_pressed(state: &Rc<Shared>, app: &App, pressed: &crate::versions::Key, 
     let mut st = state.borrow_mut();
     // Whether the folder is still there is looked at when the queue
     // runs, which stops on one that is not.
-    let folder = sub
-        .is_none()
-        .then(|| crate::panel::deliver::sheet_folder(&st, &raw));
+    let folder = takes_folder.then(|| crate::panel::deliver::sheet_folder(&st, &raw));
     add(&mut st, app, Entry { folder, ..entry });
 }
 

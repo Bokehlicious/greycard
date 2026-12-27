@@ -203,6 +203,7 @@ pub(crate) fn read_sheet(app: &App) -> Sheet {
         sharpen: app.get_export_sharpen().into(),
         on_exists: app.get_export_on_exists().into(),
         subfolder: app.get_export_subfolder().into(),
+        subfolder_in: app.get_export_subfolder_in().into(),
         name: app.get_export_name().into(),
         metadata: app.get_export_metadata().into(),
         mark: app.get_export_mark().into(),
@@ -239,6 +240,14 @@ pub(crate) fn show_sheet(app: &App, s: &Sheet) {
     app.set_export_sharpen(s.sharpen.as_str().into());
     app.set_export_on_exists(s.on_exists.as_str().into());
     app.set_export_subfolder(s.subfolder.as_str().into());
+    // The two the row offers: a place from another version is beside.
+    app.set_export_subfolder_in(
+        match s.subfolder_in.as_str() {
+            sheet::SUB_IN_FOLDER => sheet::SUB_IN_FOLDER,
+            _ => sheet::SUB_BESIDE,
+        }
+        .into(),
+    );
     app.set_export_name(s.name.as_str().into());
     app.set_export_metadata(s.metadata.as_str().into());
     app.set_export_mark(s.mark.as_str().into());
@@ -335,8 +344,8 @@ fn keep_presets(st: &State, app: &App) {
     });
 }
 
-/// The folder an export of `raw` writes to when the sheet names no
-/// subfolder: the one the sheet's Folder row shows and its chooser
+/// The folder an export of `raw` writes to, or makes the sheet's
+/// subfolder in, unless that goes beside each original: the one the sheet's Folder row shows and its chooser
 /// opens on. The folder last chosen, else the folder of `raw`. The
 /// disk is not asked here, on the window's thread: whether the folder
 /// still takes files is looked at where it is about to be written to
@@ -3112,17 +3121,17 @@ fn wire_subfolder(app: &App) {
 }
 
 /// What the sheet's Folder row says for a Subfolder field reading
-/// `typed`, the frame on screen and room for `room` characters: the
-/// subfolder beside each original when one is typed, else the folder
-/// Export writes to ([`sheet_folder`]), cut at the front so its leaf
-/// shows. Empty for a subfolder the export refuses (the line under the
+/// `typed` made in `place`, the frame on screen and room for `room`
+/// characters: the subfolder beside each original when it goes there,
+/// else the folder Export writes to ([`sheet_folder`], and the
+/// subfolder in it), cut at the front so its leaf shows. Empty for a subfolder the export refuses (the line under the
 /// field says why) and with no frame.
-pub(crate) fn folder_line(st: &State, typed: &str, room: usize) -> String {
+pub(crate) fn folder_line(st: &State, typed: &str, place: &str, room: usize) -> String {
     let (sub, problem) = Sheet::subfolder_shown(typed);
     if !problem.is_empty() {
         return String::new();
     }
-    if !sub.is_empty() {
+    if !sub.is_empty() && place != sheet::SUB_IN_FOLDER {
         let beside = tr!(" beside each original");
         let left = room.saturating_sub(beside.chars().count()).max(4);
         return format!("{}{beside}", Sheet::elide_front(&sub, left));
@@ -3130,12 +3139,16 @@ pub(crate) fn folder_line(st: &State, typed: &str, room: usize) -> String {
     let Some(raw) = st.current.and_then(|c| st.path_at(c)) else {
         return String::new();
     };
-    Sheet::elide_front(&sheet_folder(st, raw).display().to_string(), room.max(4))
+    let mut folder = sheet_folder(st, raw);
+    if !sub.is_empty() {
+        folder.extend(sub.split('/'));
+    }
+    Sheet::elide_front(&folder.display().to_string(), room.max(4))
 }
 
 /// The sheet's line under Name: the file the set's first frame is
-/// written as under `pattern`, in the subfolder `typed` or the folder
-/// the Folder row shows, in the format `format` names and under the
+/// written as under `pattern`, in the subfolder `typed` made in `place`
+/// or the folder the Folder row shows, in the format `format` names and under the
 /// Metadata `metadata` names. The name asked for, before the policy looks
 /// at what is there, but for a camera's file in the frame's own folder,
 /// which moves it on whatever the policy. Empty with no frame.
@@ -3143,6 +3156,7 @@ pub(crate) fn name_example(
     st: &State,
     pattern: &str,
     typed: &str,
+    place: &str,
     format: &str,
     metadata: &str,
 ) -> String {
@@ -3170,15 +3184,16 @@ pub(crate) fn name_example(
         format: format.into(),
         metadata: metadata.into(),
         subfolder: typed.into(),
+        subfolder_in: place.into(),
         ..Sheet::default()
     };
     let sub = sheet.subfolder().ok().flatten();
-    let folder = sub.is_none().then(|| sheet_folder(st, source));
-    let base = match (&folder, &sub) {
-        (Some(f), _) => f.clone(),
-        (None, Some(s)) => source.parent().unwrap_or(Path::new("")).join(s),
-        (None, None) => source.parent().unwrap_or(Path::new("")).to_path_buf(),
+    let folder = (sub.is_none() || sheet.takes_folder()).then(|| sheet_folder(st, source));
+    let mut base = match &folder {
+        Some(f) => f.clone(),
+        None => source.parent().unwrap_or(Path::new("")).to_path_buf(),
     };
+    base.extend(&sub);
     let version = frame_version(st, c);
     queue::named_as(
         &[(source.clone(), version.as_ref().map(|v| v.name.clone()))],
@@ -3337,8 +3352,9 @@ thread_local! {
 }
 
 /// The Folder row's Choose button: the chooser, on the folder the row
-/// shows. A folder chosen is where exports go from now on, and a typed
-/// subfolder is cleared, since it would otherwise still win. An export
+/// shows. A folder chosen is where exports go from now on: a typed
+/// subfolder is kept and made in it, since beside each original it
+/// would pass the folder just chosen over. An export
 /// whose folder is still being looked at is overtaken: its answer is
 /// dropped, and Export is pressed again for the new folder.
 fn choose_export_folder(state: &Rc<Shared>, app: &App) {
@@ -3374,8 +3390,8 @@ fn choose_export_folder(state: &Rc<Shared>, app: &App) {
         let mut line = match chosen {
             Ok(Some(folder)) => {
                 remember_export_last_folder(&mut st, app, &folder);
-                if !app.get_export_subfolder().trim().is_empty() {
-                    app.set_export_subfolder("".into());
+                if !read_sheet(app).takes_folder() {
+                    app.set_export_subfolder_in(sheet::SUB_IN_FOLDER.into());
                     show_edited(app, &st.work.export_presets);
                 }
                 tr!("exports go to {folder}", folder = folder.display())
@@ -3482,24 +3498,24 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
     wire_subfolder(app);
     {
         let state = state.clone();
-        app.on_export_folder_line(move |typed, _name, _index, _turn, room| {
+        app.on_export_folder_line(move |typed, place, _name, _index, _turn, room| {
             // Read while the state is lent out (a layout asked for from
             // inside a borrow), it says nothing rather than panic.
             let Ok(st) = state.try_borrow() else {
                 return slint::SharedString::default();
             };
-            folder_line(&st, &typed, room.max(0) as usize).into()
+            folder_line(&st, &typed, &place, room.max(0) as usize).into()
         });
     }
     {
         let state = state.clone();
         app.on_export_name_example(
-            move |pattern, typed, format, metadata, _name, _index, _count, _turn| {
+            move |pattern, typed, place, format, metadata, _name, _index, _count, _turn| {
                 // As the Folder row: nothing while the state is lent out.
                 let Ok(st) = state.try_borrow() else {
                     return slint::SharedString::default();
                 };
-                name_example(&st, &pattern, &typed, &format, &metadata).into()
+                name_example(&st, &pattern, &typed, &place, &format, &metadata).into()
             },
         );
         app.on_export_name_refused(|pattern| export_name::refused(&pattern));
@@ -3722,7 +3738,8 @@ pub(crate) enum With {
     Dialog,
     /// Use an explicit `MenuSheet` from the top bar's Export menu without
     /// reading or modifying the Export dialog's fields. `folder` is the chosen
-    /// destination, or `None` when the sheet specifies a subfolder.
+    /// destination, or `None` when the sheet's subfolder goes beside each
+    /// original.
     Menu {
         menu: Box<MenuSheet>,
         folder: Option<PathBuf>,
@@ -3882,10 +3899,10 @@ pub(crate) fn pressed_frames_as(
 }
 
 /// The export of what [`pressed_frames`] took, as a set whatever its
-/// size, with no dialog: with a subfolder on the sheet, into it beside
-/// each frame; else into the folder the sheet's Folder row shows for
-/// `raw`, or the one the menu's chooser gave, each frame under its
-/// own name there.
+/// size, with no dialog: with a subfolder beside each original on the
+/// sheet, into that; else into the folder the sheet's Folder row shows for
+/// `raw`, or the one the menu's chooser gave, and the sheet's subfolder
+/// there, each frame under its own name.
 fn export_gathered(state: &Rc<Shared>, app: &App, raw: PathBuf, frames: SetFrames, with: With) {
     let (menu, chosen) = match with {
         With::Dialog => (None, None),
@@ -3913,13 +3930,13 @@ fn export_gathered(state: &Rc<Shared>, app: &App, raw: PathBuf, frames: SetFrame
     }
     // The editor names every file, so the sheet's policy holds for
     // each, the frame on screen as much as a set.
-    if let Some(sub) = sub {
+    if !sheet.takes_folder() {
         let mut st = state.borrow_mut();
         let stems = set_stems(&st, &frames, &name);
         let set = Pending {
             frames,
             folder: None,
-            sub: Some(sub),
+            sub,
             settings,
             preset,
             stems,
@@ -3970,7 +3987,7 @@ fn export_gathered(state: &Rc<Shared>, app: &App, raw: PathBuf, frames: SetFrame
         let set = Pending {
             frames,
             folder: Some(folder),
-            sub: None,
+            sub,
             settings,
             preset,
             stems,

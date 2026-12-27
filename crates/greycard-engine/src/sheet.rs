@@ -17,6 +17,11 @@ pub const MARK_OFF: &str = "Off";
 pub const MARK_TEXT: &str = "Text";
 pub const MARK_IMAGE: &str = "Image";
 
+/// A subfolder's places, by the names the settings keep: under each
+/// frame's own folder, or under the one folder the Folder row shows.
+pub const SUB_BESIDE: &str = "Beside each original";
+pub const SUB_IN_FOLDER: &str = "In the Output folder";
+
 /// Everything the export sheet asks, by the names it shows. The field
 /// names in the file are the ones the settings have always used for
 /// the sheet, `export_` and all, so a settings file from before
@@ -47,6 +52,11 @@ pub struct Sheet {
     /// one folder the sheet's Folder row shows.
     #[serde(rename = "export_subfolder")]
     pub subfolder: String,
+    /// Where `subfolder` is made: [`SUB_BESIDE`] or [`SUB_IN_FOLDER`].
+    /// A sheet from before the choice, and a name this build does not
+    /// know, is beside each original.
+    #[serde(rename = "export_subfolder_in")]
+    pub subfolder_in: String,
     /// The pattern each file is named by: `{name}`, `{num}`, `{seq}`,
     /// `{date}`, `{yyyy}`, `{mm}`, `{dd}`, `{hours}`, `{mins}`, `{secs}`,
     /// `{ms}`, `{camera}`, and `{title}` among literal text.
@@ -101,6 +111,7 @@ impl Default for Sheet {
             sharpen: Sharpen::default().name().into(),
             on_exists: OnExists::default().name().into(),
             subfolder: String::new(),
+            subfolder_in: SUB_BESIDE.into(),
             name: NAME.into(),
             metadata: Metadata::default().name().into(),
             mark: MARK_OFF.into(),
@@ -161,8 +172,16 @@ impl Sheet {
         OnExists::from_name(&self.on_exists).unwrap_or_default()
     }
 
-    /// The folder under each frame's own that an export goes into,
-    /// none when the sheet writes to its one folder. Only names
+    /// Whether the files go to the one folder the sheet's Folder row
+    /// shows: with no subfolder typed, or with one made inside it. When
+    /// not, each goes into the subfolder beside its own original.
+    pub fn takes_folder(&self) -> bool {
+        self.subfolder_in == SUB_IN_FOLDER || self.subfolder.trim().is_empty()
+    }
+
+    /// The folder an export goes into under each frame's own, or under
+    /// the sheet's one folder ([`Sheet::takes_folder`]); none when
+    /// nothing is typed. Only names
     /// going down are taken (`export`, `export/web`): a path that is
     /// whole or climbs out would land the frames of a set wherever it
     /// pointed rather than beside each. Name's tokens are refused: a
@@ -272,6 +291,9 @@ impl Sheet {
         }
         s.custom = s.custom.trim().to_string();
         s.subfolder = s.subfolder.trim().to_string();
+        if s.subfolder.is_empty() || s.subfolder_in != SUB_IN_FOLDER {
+            s.subfolder_in = SUB_BESIDE.into();
+        }
         s.name = s.name.trim().to_string();
         if s.name.is_empty() {
             s.name = NAME.into();
@@ -802,6 +824,13 @@ mod tests {
             subfolder: " export ".into(),
             ..a.clone()
         }));
+        // Nor where a subfolder would be made with none typed.
+        let inside = |s: &Sheet| Sheet {
+            subfolder_in: SUB_IN_FOLDER.into(),
+            ..s.clone()
+        };
+        assert!(!sub.same(&inside(&sub)));
+        assert!(a.same(&inside(&a)));
     }
 
     #[test]
@@ -837,6 +866,27 @@ mod tests {
         // A settings file from before the field reads as none.
         let old: Sheet = serde_json::from_str(r#"{"export_format":"PNG"}"#).unwrap();
         assert_eq!(old.subfolder(), Ok(None));
+        assert!(old.takes_folder());
+    }
+
+    #[test]
+    fn a_sheet_from_before_the_choice_keeps_its_subfolder_beside_each_original() {
+        let read = |json: &str| serde_json::from_str::<Sheet>(json).unwrap();
+        let old = read(r#"{"export_subfolder":"web"}"#);
+        assert_eq!(old.subfolder_in, SUB_BESIDE);
+        assert!(!old.takes_folder());
+        // A place from another version is the default's.
+        let other = read(r#"{"export_subfolder":"web","export_subfolder_in":"Elsewhere"}"#);
+        assert!(!other.takes_folder());
+        assert!(other.same(&old));
+        let inside = Sheet {
+            subfolder_in: SUB_IN_FOLDER.into(),
+            ..old.clone()
+        };
+        assert!(inside.takes_folder());
+        assert_eq!(inside.subfolder(), Ok(Some(PathBuf::from("web"))));
+        let kept = serde_json::to_string(&inside).unwrap();
+        assert_eq!(read(&kept), inside);
     }
 
     #[test]

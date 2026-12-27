@@ -768,6 +768,43 @@ fn a_preset_exports_and_goes_first_among_the_recent() {
     crate::testing::remove_scratch(state, &dir);
 }
 
+/// A preset whose subfolder is made in the Output folder asks for that
+/// folder first, as one with no subfolder does, and exports into the
+/// subfolder there.
+#[test]
+fn a_preset_with_a_subfolder_in_the_output_folder_asks_for_the_folder() {
+    let app = crate::testing::window(1);
+    let dir = crate::testing::scratch_dir("export-menu-sub-in-folder");
+    let (state, _file, out) = with_a_picture(&app, &dir);
+    let sheet = Sheet {
+        subfolder: "proofs".into(),
+        subfolder_in: crate::sheet::SUB_IN_FOLDER.into(),
+        ..Sheet::default()
+    };
+    state.borrow_mut().work.export_presets = vec![preset("Proofs", sheet.clone())];
+    settle(&app);
+    CHOSEN.with(|c| *c.borrow_mut() = Some(Some(out.clone())));
+    open(&app);
+    assert_eq!(
+        line(&app, "preset:Proofs"),
+        "JPEG, quality 92 · Full size · proofs, in the Output folder"
+    );
+    pick(&app, "preset:Proofs");
+    assert_eq!(
+        ASKED.with(|a| a.borrow_mut().take()),
+        Some(dir.join("shoot"))
+    );
+    wait_for(&out.join("proofs").join("frame.jpg"));
+    set_over(&app, &state);
+    assert!(!dir.join("shoot").join("proofs").exists());
+
+    // The dialog on it: Ctrl+E's row names the folder and the subfolder.
+    show_sheet(&app, &sheet);
+    let (_, place) = super::last_line(&state.borrow(), &app);
+    assert_eq!(Path::new(&place), Path::new("out").join("proofs"));
+    crate::testing::remove_scratch(state, &dir);
+}
+
 /// A menu export refused, for its own settings or for the folder
 /// picked: said on the status bar, nothing written or remembered, and
 /// the dialog shut with its unsaved fields as they were, so Ctrl+E
