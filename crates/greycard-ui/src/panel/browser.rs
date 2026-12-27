@@ -1060,6 +1060,7 @@ pub(crate) fn turn_frames(
     st.develop.lens_depth_pending = false;
     st.develop.focus_shown = None;
     st.develop.asked.clear();
+    st.develop.sent_from.clear();
     st.develop.masks_failed.clear();
     crate::panel::mask::tries_afresh(st);
     // The open frame, turned from the culling loupe or among a
@@ -2124,13 +2125,14 @@ pub(super) fn seed_near(st: &State, worker: &Worker, row: Option<usize>) -> Opti
 /// ([`crate::thumbpool::near_rows`]), as the list stands now: by row,
 /// so a filter's hidden cells between two rows are never near. Compare
 /// on Developed's tiles are near wherever they stand, a pinned frame
-/// far off among them. Before any rows were on screen (a launch into
+/// far off among them, along with Compare versions' edited tiles.
+/// Before any rows were on screen (a launch into
 /// the Loupe with the strip put away), none, unless Compare on
 /// Developed shows tiles: then those and the rows about the open one,
 /// as [`seed_near`] has them, since the pool makes no edit's picture
 /// until it is told what is near.
 pub(crate) fn near_cells(st: &State) -> Option<std::collections::HashSet<usize>> {
-    let tiles = crate::panel::cull::developed_tiles(st);
+    let tiles = crate::panel::cull::edit_tiles(st);
     let len = st.views.shown.len();
     let rows = match st.views.near_rows {
         Some((first, last)) => crate::thumbpool::near_rows(first, last, len),
@@ -2954,10 +2956,12 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
                 drawn_generation: _,
                 drawn_planes: _,
                 picture_asked: _,
+                corners: _,
                 as_shot_white: _,
                 white_cache: _,
                 shown_white: _,
                 debounce: _,
+                held_pause: _,
                 live: _,
                 send_now: _,
                 held_reduced: _,
@@ -3023,6 +3027,7 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
                 part_dismissed: _,
                 picking: _,
                 wheel_rest: _,
+                curve_rest: _,
                 mask_drag: _,
                 rasters: _,
                 refined: _,
@@ -3046,6 +3051,8 @@ fn follow_paths(st: &mut State, was: &Path, to: &Path) {
                 depth: _,
                 depth_in_store: _,
                 asked: _,
+                sent_from: _,
+                tried: _,
                 mask_tries: _,
                 retries: _,
                 learned_version: _,

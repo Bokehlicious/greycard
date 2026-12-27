@@ -210,7 +210,7 @@ const DENOISE_PEAK_1024: u64 = 39 * TENTH_GIB;
 const DENOISE_PEAK_512: u64 = 15 * TENTH_GIB;
 const DENOISE_PEAK_384: u64 = 6 * TENTH_GIB;
 const DENOISE_PEAK_256: u64 = 5 * TENTH_GIB;
-const DENOISE_WEIGHTS: u64 = TENTH_GIB / 2;
+pub(super) const DENOISE_WEIGHTS: u64 = TENTH_GIB / 2;
 
 /// What loading the learned denoiser asks of the card, its warm-up on a
 /// small input in it: 0.07 GiB for the best tier, 0.05 and 0.04 for the

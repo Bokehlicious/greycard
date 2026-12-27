@@ -396,13 +396,19 @@ struct RafShape {
     rotated: bool,
 }
 
-/// A RAF's [`RafShape`] from the dummy read, which reads no sample.
-fn raf_shape(source: &RawSource) -> Option<RafShape> {
-    let image = decoder_of(source)
-        .ok()?
-        .raw_image(source, &RawDecodeParams::default(), true)
-        .ok()?;
-    Some(RafShape {
+/// A RAF's [`RafShape`] from the dummy read, which reads no sample;
+/// `None` when the read fails. A body rawler has no table entry for, or
+/// marks unsupported, is that error instead: its shape cannot be had
+/// however whole the file is.
+fn raf_shape(source: &RawSource) -> Result<Option<RafShape>> {
+    let Ok(decoder) = decoder_of(source) else {
+        return Ok(None);
+    };
+    decoder.check_supported().map_err(decoder_error)?;
+    let Ok(image) = decoder.raw_image(source, &RawDecodeParams::default(), true) else {
+        return Ok(None);
+    };
+    Ok(Some(RafShape {
         width: image.width,
         height: image.height,
         bps: image.bps,
@@ -410,7 +416,7 @@ fn raf_shape(source: &RawSource) -> Option<RafShape> {
             &image.photometric,
             RawPhotometricInterpretation::Cfa(c) if c.layout != ::rawler::cfa::CFALayout::Rectangular
         ),
-    })
+    }))
 }
 
 /// Refuse a file that looks half-copied, before its samples are
@@ -439,13 +445,18 @@ fn raf_shape(source: &RawSource) -> Option<RafShape> {
 /// test. rawler reports 16 bits for every RAF, so only data stored at
 /// two bytes a pixel counts as uncompressed here, and a packed 12- or
 /// 14-bit file keeps the byte rule, which is the conservative side.
-fn refuse_a_half_copy(bytes: &[u8], shape: impl FnOnce() -> Option<RafShape>) -> Result<UpFront> {
+/// `shape`'s error, a body rawler does not support, is given as it is:
+/// zeros say nothing of a copy when we cannot tell the kind of RAF.
+fn refuse_a_half_copy(
+    bytes: &[u8],
+    shape: impl FnOnce() -> Result<Option<RafShape>>,
+) -> Result<UpFront> {
     let refuse = |why: &str| Err(Error::Decode(why.into()));
     match raf_sections(bytes) {
         Some(raf) if raf.end > bytes.len() as u64 => refuse(RAF_HALF_COPIED),
         Some(raf) => match half_copied_bytes(bytes) {
             None => Ok(UpFront::Whole),
-            Some(why) => match shape() {
+            Some(why) => match shape()? {
                 Some(s) if !s.rotated && raf.cfa_len >= (s.width * s.height * s.bps / 8) as u64 => {
                     Ok(UpFront::JudgeRows)
                 }
@@ -3202,7 +3213,7 @@ mod tests {
         let whole = a_raf(data.len(), &padded);
         assert_eq!(half_copied_bytes(&whole), None);
         // The dummy read is asked for only when the data ends in zeros.
-        let unasked = || -> Option<RafShape> { panic!("the shape is not needed") };
+        let unasked = || -> Result<Option<RafShape>> { panic!("the shape is not needed") };
         assert_eq!(refuse_a_half_copy(&whole, unasked).unwrap(), UpFront::Whole);
 
         let past = a_raf(data.len() + 1, &data);
@@ -3222,12 +3233,12 @@ mod tests {
         let preallocated = a_raf(padded.len(), &padded);
         let shape = |width, rotated| {
             move || {
-                Some(RafShape {
+                Ok(Some(RafShape {
                     width,
                     height: 512,
                     bps: 16,
                     rotated,
-                })
+                }))
             }
         };
         assert_eq!(
@@ -3237,7 +3248,7 @@ mod tests {
         for refused in [
             refuse_a_half_copy(&preallocated, shape(257, false)),
             refuse_a_half_copy(&preallocated, shape(256, true)),
-            refuse_a_half_copy(&preallocated, || None),
+            refuse_a_half_copy(&preallocated, || Ok(None)),
         ] {
             match refused {
                 Err(Error::Decode(text)) => assert_eq!(text, HALF_COPIED),
@@ -3295,6 +3306,88 @@ mod tests {
         std::panic::set_hook(hook);
         let gave_up = gave_up.unwrap_err().to_string();
         assert!(gave_up.contains(RAF_HALF_COPIED), "{gave_up}");
+    }
+
+    /// A RAF rawler parses, its header, EXIF, and metadata built here:
+    /// `model`'s, naming a picture of 256 by `height` and 256 KiB of
+    /// CFA data, all zeros.
+    fn a_raf_ending_in_zeros(model: &str, height: u16) -> Vec<u8> {
+        const CFA: usize = 256 * 512 * 2;
+        let entry = |tag: u16, kind: u16, count: usize, value: usize| {
+            let mut e = [tag.to_le_bytes(), kind.to_le_bytes()].concat();
+            e.extend((count as u32).to_le_bytes());
+            e.extend((value as u32).to_le_bytes());
+            e
+        };
+        // IFD0 of three entries at 8, the EXIF IFD of one at 50, then
+        // the values.
+        let make = b"FUJIFILM\0";
+        let model = [model.as_bytes(), b"\0"].concat();
+        // The maker note: its name, its IFD's offset, and an empty IFD.
+        let note = b"FUJIFILM\x0c\0\0\0\0\0\0\0\0\0".as_slice();
+        assert!(model.len() > 4, "a value of four bytes sits in its entry");
+        let (make_at, model_at) = (68, 68 + make.len());
+        let note_at = model_at + model.len();
+        let tiff = [
+            b"II*\0\x08\0\0\0\x03\0".to_vec(),
+            entry(0x010f, 2, make.len(), make_at),
+            entry(0x0110, 2, model.len(), model_at),
+            entry(0x8769, 4, 1, 50),
+            vec![0; 4],
+            vec![1, 0],
+            entry(0x927c, 7, note.len(), note_at),
+            vec![0; 4],
+            make.to_vec(),
+            model,
+            note.to_vec(),
+        ]
+        .concat();
+        // The metadata: the size, height first, and the white balance.
+        let mut meta = 2u32.to_be_bytes().to_vec();
+        for v in [0x0100, 4, height, 256, 0x2ff0, 8, 302, 600, 302, 500] {
+            meta.extend(v.to_be_bytes());
+        }
+        let exif = [b"\xff\xd8\xff\xe1\0\0Exif\0\0".to_vec(), tiff].concat();
+        let meta_at = 0x100 + exif.len();
+        let words = [0x100, exif.len(), meta_at, meta.len(), 0x400, CFA];
+        let mut file = a_raf_head(words.map(|w| w as u32));
+        file[0x100..meta_at].copy_from_slice(&exif);
+        file[meta_at..meta_at + meta.len()].copy_from_slice(&meta);
+        file.resize(0x400 + CFA, 0);
+        file
+    }
+
+    /// A RAF whose CFA data ends in zeros, from a body rawler does not
+    /// know, is told as the unknown camera it is, not as a half copy;
+    /// a known body's is still judged: refused when compressed, left to
+    /// its rows when not. One cut short is a half copy from any body.
+    #[test]
+    fn a_raf_of_an_unknown_body_is_no_half_copy() {
+        let judged = |file: &[u8]| {
+            let source = RawSource::new_from_slice(file);
+            refuse_a_half_copy(source.buf(), || raf_shape(&source))
+        };
+        let unknown = a_raf_ending_in_zeros("X-T99", 512);
+        assert_eq!(half_copied_bytes(&unknown), Some(HALF_COPIED));
+        match RawlerDecoder.decode_bytes(&unknown) {
+            Err(Error::Unsupported(text)) => assert_eq!(text, "FUJIFILM X-T99: Unknown camera"),
+            other => panic!("{other:?}"),
+        }
+
+        let whole = a_raf_ending_in_zeros("X-T5", 512);
+        assert_eq!(judged(&whole).unwrap(), UpFront::JudgeRows);
+        let compressed = a_raf_ending_in_zeros("X-T5", 513);
+        match judged(&compressed) {
+            Err(Error::Decode(text)) => assert_eq!(text, HALF_COPIED),
+            other => panic!("{other:?}"),
+        }
+
+        for file in [unknown, whole] {
+            match judged(&file[..file.len() - 1]) {
+                Err(Error::Decode(text)) => assert_eq!(text, RAF_HALF_COPIED),
+                other => panic!("{other:?}"),
+            }
+        }
     }
 
     /// A copy that stopped short leaves the last row inside the crop
@@ -6833,6 +6926,62 @@ mod tests {
         }
     }
 
+    /// A raw's orientation is read from the pieces its metadata is in,
+    /// a directory at the file's end among them, and is the whole file's
+    /// for every way up; and no read of it takes the whole file.
+    #[test]
+    fn an_orientation_is_read_from_a_raw_s_pieces() {
+        let dir = crate::testing::Scratch::new("orientation-pieces");
+        for (i, orientation) in [
+            Orientation::Normal,
+            Orientation::FlipHorizontal,
+            Orientation::Rotate180,
+            Orientation::FlipVertical,
+            Orientation::Transpose,
+            Orientation::Rotate90,
+            Orientation::Transverse,
+            Orientation::Rotate270,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut frame = crate::develop::tests::flat_frame();
+            frame.orientation = orientation;
+            let (w, h) = (400, 300);
+            // Noise, which the writer's compression leaves near its size.
+            let data = (0..(w * h * 3) as u32)
+                .map(|i| (i.wrapping_mul(2_654_435_761) >> 16) as f32 / 65536.0)
+                .collect();
+            let image = crate::image::CameraImage::from_data(w, h, data).unwrap();
+            let mut buf = std::io::Cursor::new(Vec::new());
+            crate::dng::write_linear_dng(
+                &mut buf,
+                &frame,
+                &image,
+                [2.0, 1.0, 4.0],
+                &Default::default(),
+            )
+            .unwrap();
+            let path = dir.join(format!("{i}.dng"));
+            std::fs::write(&path, buf.into_inner()).unwrap();
+            let len = std::fs::metadata(&path).unwrap().len();
+            let (probe, read) = probe_pieces_counted(&path).unwrap();
+            assert!(2 * read < len, "{read} bytes read of {len}");
+            assert_eq!(probe, probe_path(&path).unwrap());
+            // A beat is a stretch of a whole file's read.
+            let beats = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let count = beats.clone();
+            let got = crate::decode::beating_reads(
+                std::sync::Arc::new(move || {
+                    count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }),
+                || crate::decode::orientation_path(&path).unwrap(),
+            );
+            let beats = beats.load(std::sync::atomic::Ordering::Relaxed);
+            assert_eq!((got, beats), (orientation, 0), "no read of the whole file");
+        }
+    }
+
     /// With `GREYCARD_TEST_RAWS` a folder of raws: each raw probed from
     /// its pieces alone ([`probe_pieces_counted`]) against the whole
     /// file's probe, required to agree, and the bytes and time of each
@@ -6885,6 +7034,12 @@ mod tests {
             match (whole, pieces) {
                 (Ok(whole), Ok((probe, read))) => {
                     assert_eq!(probe, whole, "{}", path.display());
+                    assert_eq!(
+                        crate::decode::orientation_path(path).unwrap(),
+                        whole.orientation,
+                        "{}",
+                        path.display()
+                    );
                     let row = totals.entry(format).or_default();
                     row.0 += 1;
                     row.1 += len;
@@ -9581,9 +9736,14 @@ fn probe_ends_counted(path: &Path) -> Result<(Probe, u64)> {
 /// never decoded (rawler's DNG decoder reads them whatever the dummy
 /// flag says, and from the pieces they are zeros). A file the pieces do
 /// not suit, an error, or a panic falls to [`probe_ends_counted`], so
-/// the answer is the whole file's.
+/// the answer is the whole file's. Pieces kept for this look at the file
+/// ([`crate::kept`]) answer first, with nothing read.
 pub fn probe_pieces_counted(path: &Path) -> Result<(Probe, u64)> {
     not_raw(path)?;
+    if let Some(probe) = probe_kept(path) {
+        return Ok((probe, 0));
+    }
+    crate::kept::note_read(path);
     let mut tried = 0;
     match read_pieces(path, super::sparse::fetch_metadata) {
         Ok(Some((buf, read))) => {
@@ -9600,15 +9760,21 @@ pub fn probe_pieces_counted(path: &Path) -> Result<(Probe, u64)> {
     probe_ends_counted(path).map(|(probe, read)| (probe, tried + read))
 }
 
+/// The probe from the pieces an earlier read kept ([`crate::kept`]);
+/// none where none are, or they will not give it.
+fn probe_kept(path: &Path) -> Option<Probe> {
+    let pieces = crate::kept::kept_raw(path)?;
+    let source = pieces.source().with_path(path);
+    guarded(|| None, || probe_source(&source))
+        .inspect_err(|e| log::debug!("{}: from its pieces kept: {e}; read again", path.display()))
+        .ok()
+}
+
 /// [`probe_ends_counted`] with the ends of the file to read given.
 fn probe_ends_with(path: &Path, ends: Ends) -> Result<(Probe, u64)> {
     not_raw(path)?;
-    if let Some(pieces) = crate::kept::kept_raw(path) {
-        let source = pieces.source().with_path(path);
-        match guarded(|| None, || probe_source(&source)) {
-            Ok(probe) => return Ok((probe, 0)),
-            Err(e) => log::debug!("{}: from its pieces kept: {e}; read again", path.display()),
-        }
+    if let Some(probe) = probe_kept(path) {
+        return Ok((probe, 0));
     }
     crate::kept::note_read(path);
     let mut tried = 0;

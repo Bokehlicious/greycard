@@ -59,7 +59,7 @@ pub(crate) use on_card::flag_lock;
 pub use on_card::{
     HELD, Held, OnCard, denoisers_off_card, denoisers_off_card_known, denoisers_off_here,
     forget_off_card, let_denoisers_back_on, off_card_path, on_card_now, put_off_card,
-    read_denoisers_off_card, runs_held, set_build_label,
+    read_denoisers_off_card, runs_held, says_device_lost, set_build_label,
 };
 #[cfg(any(test, feature = "testing"))]
 pub use on_card::{
@@ -1613,7 +1613,8 @@ pub(crate) fn open_raced(
             timed,
             &mut |s: &mut Session| warm(s, provider),
         );
-        if let (Some(r), Some(adapter)) = (remember, &adapter) {
+        let blamed = !matches!(&outcome, Err(e) if on_card::lost_ahead(&e.to_string()));
+        if let (Some(r), Some(adapter), true) = (remember, &adapter, blamed) {
             let entries = entries.get_or_insert_with(|| record::read(r.store_root));
             let recorded = match &outcome {
                 Ok(_) => record::Outcome::Worked,

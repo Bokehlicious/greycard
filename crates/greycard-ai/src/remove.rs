@@ -1875,6 +1875,10 @@ fn ahead_in<T, E>(
     })
 }
 
+/// How long [`prepare`] waits for a denoise run ahead to stop: a tile or
+/// two on a slow card.
+const AHEAD_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
+
 /// The UNet a removal by `steps` will run, opened now on a thread of
 /// its own and held for it, so its load, tens of seconds on a Mac's
 /// WebGPU, overlaps the drawing of the hole: for the moment a Fill
@@ -1907,6 +1911,11 @@ pub fn prepare(store: &Store, steps: Steps) {
                     policy.why
                 );
                 return;
+            }
+            // The next frame's denoise, which nobody asked for, off the
+            // card first.
+            if !runtime::HELD.ahead_gives_way(AHEAD_WAIT) {
+                log::info!("remove: a denoise ahead still runs as the UNet is opened");
             }
             // Not opened on a card without the room for its weights:
             // the removal itself is checked again before it begins.

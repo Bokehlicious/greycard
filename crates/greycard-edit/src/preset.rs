@@ -274,6 +274,7 @@ impl Section {
                 onto.geometry.aspect = from.geometry.aspect;
                 onto.geometry.portrait = from.geometry.portrait;
                 onto.geometry.past_edge = from.geometry.past_edge;
+                onto.geometry.fill_edge = from.geometry.fill_edge;
                 onto.geometry.angle = from.geometry.angle;
             }
             Section::Adjustments => {
@@ -283,9 +284,15 @@ impl Section {
                     .adjustments
                     .iter()
                     .enumerate()
-                    .map(|(i, a)| crate::Adjustment {
-                        id: i as u64 + 1,
-                        ..a.clone()
+                    .map(|(i, a)| {
+                        let mut copy = crate::Adjustment {
+                            id: i as u64 + 1,
+                            ..a.clone()
+                        };
+                        if let Some(brush) = &mut copy.quick_brush {
+                            brush.fresh = false;
+                        }
+                        copy
                     })
                     .collect();
             }
@@ -963,10 +970,29 @@ fn parts_in_order(parts: &[Part], whole: &[Section]) -> Vec<Part> {
 /// Whether `edit` has a mask that is `mask` in all but its id.
 fn has_mask(edit: &Edit, mask: &crate::Adjustment) -> bool {
     edit.adjustments.iter().any(|a| {
-        crate::Adjustment {
+        let matching = crate::Adjustment {
             id: mask.id,
             ..a.clone()
-        } == *mask
+        };
+        if matching == *mask {
+            return true;
+        }
+        // A joined copy may have lost its association to avoid two
+        // masks for one brush. It is still the same copied mask.
+        let collides = mask.quick_brush.as_ref().is_some_and(|brush| {
+            edit.adjustments.iter().any(|existing| {
+                existing
+                    .quick_brush
+                    .as_ref()
+                    .is_some_and(|other| other.id == brush.id)
+            })
+        });
+        if matching.quick_brush.is_none() && collides {
+            let mut detached = mask.clone();
+            detached.quick_brush = None;
+            return matching == detached;
+        }
+        false
     })
 }
 
@@ -1141,6 +1167,7 @@ impl Preset {
                 out.edit.geometry.aspect = g.aspect;
                 out.edit.geometry.portrait = g.portrait;
                 out.edit.geometry.past_edge = g.past_edge;
+                out.edit.geometry.fill_edge = g.fill_edge;
                 out.edit.geometry.angle = g.angle;
             }
             None => out.sections.retain(|s| *s != Section::Crop),
@@ -1171,7 +1198,21 @@ impl Preset {
                 for a in &self.edit.adjustments {
                     if onto.adjustments.len() < crate::MAX_MASKS && !has_mask(onto, a) {
                         let id = onto.next_id();
-                        onto.adjustments.push(crate::Adjustment { id, ..a.clone() });
+                        let mut copy = crate::Adjustment { id, ..a.clone() };
+                        if let Some(brush) = &mut copy.quick_brush {
+                            brush.fresh = false;
+                        }
+                        if let Some(brush) = &copy.quick_brush
+                            && onto.adjustments.iter().any(|existing| {
+                                existing
+                                    .quick_brush
+                                    .as_ref()
+                                    .is_some_and(|other| other.id == brush.id)
+                            })
+                        {
+                            copy.quick_brush = None;
+                        }
+                        onto.adjustments.push(copy);
                     }
                 }
             } else {
@@ -2508,6 +2549,55 @@ mod tests {
     }
 
     #[test]
+    fn a_quick_brush_copy_detaches_only_on_collision() {
+        let brush = crate::brush::QuickBrush {
+            id: "midtones-minus".into(),
+            ..Default::default()
+        };
+        let mut source = Edit::default();
+        source.adjustments.push(crate::Adjustment {
+            id: 1,
+            name: "Darker".into(),
+            quick_brush: Some(brush.clone()),
+            ..Default::default()
+        });
+        let mut duplicate = source.clone();
+        duplicate.duplicate_mask(0).unwrap();
+        assert_eq!(duplicate.adjustments[0].quick_brush, Some(brush.clone()));
+        assert_eq!(duplicate.adjustments[1].quick_brush, None);
+
+        let copied = Preset::of_mask(&source, 1);
+        let mut fresh_source = source.clone();
+        fresh_source.adjustments[0]
+            .quick_brush
+            .as_mut()
+            .unwrap()
+            .fresh = true;
+        let fresh_copy = Preset::of_mask(&fresh_source, 1);
+        assert!(
+            !fresh_copy.edit.adjustments[0]
+                .quick_brush
+                .as_ref()
+                .unwrap()
+                .fresh
+        );
+        let mut ordinary = source.clone();
+        ordinary.adjustments[0].quick_brush = None;
+        copied.apply(&mut ordinary);
+        assert_eq!(ordinary.adjustments.len(), 2);
+        assert!(ordinary.adjustments[1].quick_brush.is_some());
+        let mut target = Edit::default();
+        copied.apply(&mut target);
+        assert_eq!(target.adjustments[0].quick_brush, Some(brush));
+        target.adjustments[0].name = "Modified".into();
+        copied.apply(&mut target);
+        assert_eq!(target.adjustments.len(), 2);
+        assert_eq!(target.adjustments[1].quick_brush, None);
+        copied.apply(&mut target);
+        assert_eq!(target.adjustments.len(), 2);
+    }
+
+    #[test]
     fn adjustments_come_with_fresh_ids() {
         let mut edit = Edit::default();
         for id in [7, 9] {
@@ -3620,6 +3710,34 @@ mod tests {
         };
         e.light.exposure = 0.4;
         e
+    }
+
+    /// The fill of a crop's corners goes with the crop, on and off, as it
+    /// stands and fitted to the frame it lands on.
+    #[test]
+    fn a_crop_carries_whether_its_corners_are_filled() {
+        use crate::geometry::{Aspect, Stood};
+        let at = Stood {
+            shape: Some(1.5),
+            facing: None,
+        };
+        for fill in [true, false] {
+            let mut from = cropped([0.0, 0.0, 1.0, 1.0], Aspect::Free);
+            from.geometry.past_edge = true;
+            from.geometry.fill_edge = fill;
+            let mut onto = Edit::default();
+            onto.geometry.fill_edge = !fill;
+            let mut p = Preset::between_frames(&from, &Choice::whole(&[Section::Crop]));
+            assert!(!p.is_applied(&onto));
+            assert_eq!(p.applied(&onto).geometry.fill_edge, fill);
+            p.crop_from = Some((from.geometry.clone(), at));
+            // As it reaches the frame, whatever it stood at in hand.
+            p.edit.geometry.fill_edge = !fill;
+            let fitted = p.crop_onto(&onto.geometry, at);
+            assert_eq!(fitted.applied(&onto).geometry.fill_edge, fill);
+            let light = Preset::between_frames(&from, &Choice::whole(&[Section::Light]));
+            assert_eq!(light.applied(&onto).geometry.fill_edge, !fill);
+        }
     }
 
     #[test]

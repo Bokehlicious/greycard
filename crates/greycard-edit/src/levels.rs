@@ -58,6 +58,17 @@ pub const FILM_GRAIN_LEVEL: u32 = 36;
 /// number, settled at landing.
 pub const START_LEVEL: u32 = 37;
 
+/// The level of the fill of what a crop past the picture's edge leaves
+/// empty: a named number, settled at landing.
+pub const FILL_EDGE_LEVEL: u32 = 38;
+
+/// The level of a Fill frame shape: a named number, settled at landing.
+pub const FILL_FRAME_LEVEL: u32 = 39;
+
+/// The level of a saved Quick Brush association and its settings: a
+/// named number, settled at landing.
+pub const QUICK_BRUSH_LEVEL: u32 = 40;
+
 /// Every level, in order.
 pub const LEVELS: &[Level] = &[
     // 2026-11-27: a grain's Roughness away from its default. A build at
@@ -290,6 +301,34 @@ pub const LEVELS: &[Level] = &[
         name: "film.grain_amount",
         holds: |e| e.film.grain_amount != crate::film::FULL,
     },
+    // 2026-12-25: what a frame let past the picture's edge leaves empty
+    // filled. A build at 37 shows it black and would drop the field.
+    Level {
+        level: FILL_EDGE_LEVEL,
+        name: "geometry.fill_edge",
+        holds: |e| e.geometry.fill_edge,
+    },
+    // 2026-12-24: a Fill frame shape in a mask, switched off or not. A
+    // build at 38 reads it as its `Unknown` and would drop it from the
+    // mask.
+    Level {
+        level: FILL_FRAME_LEVEL,
+        name: "Shape::FillFrame",
+        holds: |e| {
+            e.adjustments
+                .iter()
+                .flat_map(|a| &a.mask.components)
+                .any(|c| matches!(c.shape, crate::mask::Shape::FillFrame {}))
+        },
+    },
+    // 2026-12-26: a Quick Brush's association with its mask, and its
+    // settings. A build before it reads the mask as an ordinary one and
+    // would drop them.
+    Level {
+        level: QUICK_BRUSH_LEVEL,
+        name: "adjustments.masking_brush",
+        holds: |e| e.adjustments.iter().any(|a| a.quick_brush.is_some()),
+    },
 ];
 
 /// A level a field outside every state holds: the meta, a line's
@@ -454,6 +493,15 @@ mod tests {
         assert!((LEVELS[8].holds)(&edit));
         edit.effects.diffusion.enabled = false;
         assert_eq!(write_floor([&edit]), 19);
+    }
+
+    #[test]
+    fn a_quick_brush_association_holds_its_level() {
+        let mut edit = Edit::default();
+        edit.adjustments.push(crate::Adjustment::default());
+        assert_eq!(write_floor([&edit]), VERSION);
+        edit.adjustments[0].quick_brush = Some(crate::brush::QuickBrush::default());
+        assert_eq!(write_floor([&edit]), QUICK_BRUSH_LEVEL);
     }
 
     /// A lens blur away from its default with an Amount holds level 20,
@@ -764,6 +812,22 @@ mod tests {
         assert_eq!(write_floor([&edit]), 13);
     }
 
+    /// The fill of the corners holds its level, with the crop let past
+    /// the edge or held on the picture; off, it holds nothing.
+    #[test]
+    fn a_fill_of_the_corners_holds_its_level() {
+        let mut edit = Edit::default();
+        edit.geometry.past_edge = true;
+        assert_eq!(write_floor([&edit]), 18);
+        edit.geometry.fill_edge = true;
+        assert_eq!(write_floor([&edit]), FILL_EDGE_LEVEL);
+        edit.geometry.past_edge = false;
+        assert_eq!(write_floor([&edit]), FILL_EDGE_LEVEL);
+        edit.geometry.fill_edge = false;
+        assert_eq!(write_floor([&edit]), VERSION);
+        const { assert!(KNOWN >= FILL_EDGE_LEVEL, "this build knows the level") };
+    }
+
     /// A curved linear gradient holds the curvature's level, switched
     /// off or not and bent either way; a straight one holds none.
     #[test]
@@ -788,6 +852,24 @@ mod tests {
                 };
                 assert_eq!(write_floor([&edit]), CURVATURE_LEVEL);
             }
+        }
+    }
+
+    /// A Fill frame shape holds its level, switched off or not: an
+    /// earlier build would drop it from the mask.
+    #[test]
+    fn a_fill_frame_holds_its_level_on_or_off() {
+        let mut edit = Edit::default();
+        edit.adjustments.push(crate::Adjustment::default());
+        assert_eq!(write_floor([&edit]), VERSION);
+        let shapes = &mut edit.adjustments[0].mask.components;
+        shapes.push(crate::mask::Component {
+            shape: crate::mask::Shape::of_kind("Fill frame"),
+            ..Default::default()
+        });
+        for enabled in [true, false] {
+            edit.adjustments[0].mask.components[0].enabled = enabled;
+            assert_eq!(write_floor([&edit]), FILL_FRAME_LEVEL);
         }
     }
 

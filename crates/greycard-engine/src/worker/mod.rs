@@ -17,12 +17,18 @@ use greycard_core::picture::{Picture, decode_picture_path, is_picture_path};
 use greycard_core::raw::{Shot, ShotSummary};
 use greycard_library::thumbs::{Tag, Thumb, Thumbs};
 
+mod ahead;
+#[cfg(test)]
+mod ahead_tests;
 mod base;
 mod decode;
 mod depth;
 #[cfg(test)]
 mod depth_tests;
 mod develop;
+mod edges;
+#[cfg(test)]
+mod edges_tests;
 mod engine;
 mod export;
 #[cfg(test)]
@@ -270,6 +276,16 @@ pub enum Job {
     /// the open picture's develop `generation` drawn without one: made
     /// from the base in hand, answered with `MaskPicture`.
     MaskPicture { edit: Box<Edit>, generation: u64 },
+    /// What the open picture's develop `generation` leaves empty past its
+    /// edge, filled to `reach`: made of the picture in hand once its fills
+    /// and its whole sharpen are done and the editor is quiet, answered
+    /// with `Edges`. `again` for one asked after a failure or a making cut
+    /// short, by turning the fill on.
+    Edges {
+        reach: greycard_render::edges::Reach,
+        generation: u64,
+        again: bool,
+    },
     /// `frame` was saved under `edit` at `turn`: when it is the open
     /// frame and its develop is in hand, the edit's pictures are made
     /// from it and kept (`edited`); when the develop is still to land,
@@ -338,6 +354,7 @@ impl Job {
             Job::People => "finding people",
             Job::Landscape => "the landscape masks",
             Job::MaskPicture { .. } => "the refined masks' picture",
+            Job::Edges { .. } => "the crop's corners",
             Job::Keep { .. } => "a save",
             Job::MasksFor(_) => "another frame's masks",
             Job::PersonOn(_) => "a person on another frame",
@@ -741,8 +758,12 @@ pub enum Outcome {
         /// A Part made empty, its person not settled on this picture.
         part: Option<crate::ai::Unresolved>,
     },
+    /// Mask generation failed for `shape` at `key` on `file` (`None` if no
+    /// frame was open).
     MaskFailed {
         key: Key,
+        shape: Shape,
+        file: Option<PathBuf>,
         message: String,
     },
     /// The frame's depth map made (or found made), asked for by the
@@ -795,6 +816,15 @@ pub enum Outcome {
     MaskPicture {
         generation: u64,
         picture: Option<Arc<greycard_render::refine::MaskPicture>>,
+    },
+    /// What lies past the edge of the develop `generation`'s picture, to
+    /// `reach` (`Job::Edges`), or why it is left empty.
+    /// [`crate::ai::NoFill::GivenUp`] for one something else asked for
+    /// was ahead of: to be asked for again, if it is still wanted.
+    Edges {
+        generation: u64,
+        reach: greycard_render::edges::Reach,
+        edges: Result<Arc<greycard_render::edges::Edges>, crate::ai::NoFill>,
     },
     /// A file of a model (or of the runtime) coming: its bytes so far
     /// and in all, zero when the server did not say.
@@ -854,6 +884,13 @@ pub enum Outcome {
     /// asks for its picture again.
     EditedKept {
         frame: Frame,
+    },
+    /// A frame's reduced develop did not produce a picture: failed
+    /// (`error: Some(...)`) or left aside (`error: None`, e.g. missing
+    /// model).
+    EditedFailed {
+        frame: Frame,
+        error: Option<String>,
     },
     /// The thumbnails' pool is making pictures the cache did not have
     /// (camera thumbnails, local previews, the edit's pictures): how
@@ -1003,6 +1040,9 @@ struct Queue {
     /// The refined masks' picture is wanted (`Job::MaskPicture`), the
     /// newest ask replacing an older.
     mask_picture: Option<Job>,
+    /// The crop's corners are wanted filled (`Job::Edges`), the newest
+    /// ask replacing an older.
+    edges: Option<Job>,
     /// The saves of the open frame (`Job::Keep`), the newest a frame,
     /// taken ahead of a develop or an open queued after them, so a frame
     /// left at once still has its picture in hand when its save is seen.
@@ -1086,6 +1126,9 @@ struct Queue {
     /// dropped, as a test has them (`Ai::free_memory_by_test`).
     #[cfg(test)]
     free_by_test: Option<(u64, u64)>,
+    /// What LaMa answers everywhere, for a test (`Ai::fill_by_test`).
+    #[cfg(test)]
+    lama_by_test: Option<f32>,
     /// Bytes of the card a test's window holds (`Ai::held_by_test`).
     #[cfg(test)]
     held_by_test: Option<Arc<std::sync::atomic::AtomicU64>>,
@@ -1121,6 +1164,18 @@ struct Queue {
     /// (`Ai::unet_by_test`).
     #[cfg(test)]
     unet_by_test: Option<(usize, u64)>,
+    /// A test's denoiser in the open frame's models, its tiling, and the
+    /// disk cache its answers go in.
+    #[cfg(test)]
+    denoiser_by_test: Option<(
+        crate::ai::DenoiserByTest,
+        greycard_ai::denoise::Tiling,
+        greycard_ai::DenoiseCache,
+    )>,
+    /// Which of the worker's other models a test has it hold: those of a
+    /// person looked for, of a set, and of the masks of frames not open.
+    #[cfg(test)]
+    others_by_test: Option<[bool; 3]>,
     /// Each of the open frame's fills begun, by name, and the side it
     /// ran at, for a test.
     #[cfg(test)]
@@ -1141,6 +1196,9 @@ struct Queue {
     /// frame's masks are read from and made with, as a test has them.
     #[cfg(test)]
     models_by_test: Option<greycard_ai::Store>,
+    /// The learned denoiser a prefetch asks, in place of the worker's.
+    #[cfg(test)]
+    denoises_by_test: Option<Box<dyn DenoisesByTest>>,
     /// The next open holds once its file is read, before what it read
     /// is said: it tells the first, then waits on the second.
     #[cfg(test)]
@@ -1153,6 +1211,14 @@ struct Queue {
     /// picture comes in as it runs.
     #[cfg(test)]
     settle_fails_by_test: Option<Job>,
+}
+
+/// A test's learned denoiser for the neighbors
+/// ([`ahead::Denoises`]), told whether a run is allowed before each
+/// prefetch.
+#[cfg(test)]
+trait DenoisesByTest: ahead::Denoises + Send {
+    fn may_run(&mut self, run: bool);
 }
 
 /// Where a test has an open panic: in the read of its file, once it
@@ -1360,6 +1426,13 @@ impl FrameDevelop {
         })
     }
 
+    /// What the finish reads beside the picture, for a test that changes
+    /// it.
+    #[cfg(test)]
+    pub(crate) fn finish_input(&self) -> crate::finish::FinishInput {
+        self.input.clone()
+    }
+
     /// The developed picture before its finish, in the working space:
     /// for a test that renders it another way.
     #[cfg(test)]
@@ -1386,6 +1459,7 @@ impl FrameDevelop {
                 camera: None,
                 eight_bit: false,
                 own_curve: None,
+                edges: None,
             },
             lift: None,
             left_out: Vec::new(),
@@ -1481,15 +1555,20 @@ impl FrameDevelop {
 #[derive(Debug, Clone, PartialEq)]
 enum Blame {
     Develop(u64),
-    Mask(Key),
+    Mask {
+        key: Key,
+        shape: Shape,
+        file: Option<PathBuf>,
+    },
     People,
     Landscape,
     PersonOn(u64, Frame),
+    Edges(u64, greycard_render::edges::Reach),
     Nobody,
 }
 
 impl Blame {
-    fn of(job: &Job) -> Self {
+    fn of(job: &Job, opened: Option<&std::path::Path>) -> Self {
         match job {
             Job::Open { generation, .. }
             | Job::Develop { generation, .. }
@@ -1500,9 +1579,16 @@ impl Blame {
             // A frame of a set is caught where it runs, and counted
             // there as the set's failure.
             Job::ExportSet { .. } | Job::ExportFrame { .. } => Blame::Nobody,
-            Job::Mask { key, .. } => Blame::Mask(*key),
+            Job::Mask { key, shape, .. } => Blame::Mask {
+                key: *key,
+                shape: shape.clone(),
+                file: opened.map(std::path::Path::to_path_buf),
+            },
             Job::People => Blame::People,
             Job::Landscape => Blame::Landscape,
+            Job::Edges {
+                generation, reach, ..
+            } => Blame::Edges(*generation, *reach),
             Job::PersonOn(job) => Blame::PersonOn(job.batch, job.frame.clone()),
             Job::Thumbnail { .. }
             | Job::CachedThumbnail { .. }
@@ -1524,7 +1610,12 @@ impl Blame {
                 generation,
                 message,
             },
-            Blame::Mask(key) => Outcome::MaskFailed { key, message },
+            Blame::Mask { key, shape, file } => Outcome::MaskFailed {
+                key,
+                shape,
+                file,
+                message,
+            },
             Blame::People => Outcome::People {
                 file: None,
                 people: Err(message),
@@ -1537,6 +1628,11 @@ impl Blame {
                 batch,
                 frame,
                 found: Err(message),
+            },
+            Blame::Edges(generation, reach) => Outcome::Edges {
+                generation,
+                reach,
+                edges: Err(crate::ai::NoFill::Failed(message)),
             },
             Blame::Nobody => return None,
         })
