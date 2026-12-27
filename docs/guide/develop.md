@@ -340,6 +340,9 @@ Shadows, Whites, and Blacks from the picture's own histogram, as one
 step in the history. It leaves Contrast and Midtones as they are. It
 never clips more than the default develop does, and it keeps a night
 frame's lights under white. Press it again and nothing changes.
+With **Film** on, Auto reads the picture before the film and sets the
+sliders for the film's print. It leaves Blacks at zero there, since the
+paper has a black of its own.
 
 **Highlights**, **Midtones**, and **Shadows** work on areas, not
 single pixels, so the texture inside a sky or a shadow keeps its
