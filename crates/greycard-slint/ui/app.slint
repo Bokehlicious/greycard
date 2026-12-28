@@ -3709,11 +3709,10 @@ export component App inherits Window {
     /// it is refused (each empty when there is nothing to say).
     pure callback export-subfolder-name(string) -> string;
     pure callback export-subfolder-problem(string) -> string;
-    /// The export sheet's Folder row for a typed subfolder, where it is
-    /// made (`export-subfolder-in`), the frame
-    /// (its name and its row), the turn below and room for so many
-    /// characters.
-    pure callback export-folder-line(string, string, string, int, int, int) -> string;
+    /// The folder the export sheet's Output folder row shows, for
+    /// where the files go (`export-place`), the turn below and room for
+    /// so many characters; empty when they go beside each original.
+    pure callback export-folder-line(string, int, int) -> string;
     /// Counts the folders chosen, so the row reads the new one.
     in property <int> export-folder-turn;
     /// The row's Choose button.
@@ -3731,11 +3730,10 @@ export component App inherits Window {
     in-out property <string> export-sharpen: "Standard";
     /// What an export does when a file of that name is already there.
     in-out property <string> export-on-exists: "Increment";
-    /// A folder to export into, made under each frame's own or under
-    /// the one the sheet's Folder row shows, as `export-subfolder-in`
-    /// says; empty for right in the latter.
+    /// Where the files go: beside each original, or in the folder
+    /// chosen; and a folder to export into there, empty for none.
     in-out property <string> export-subfolder: "";
-    in-out property <string> export-subfolder-in: "Beside each original";
+    in-out property <string> export-place: "Beside each original";
     /// The pattern each export's file is named by, and the sheet's
     /// line under it: the first frame's file as it names it (for a
     /// pattern, a subfolder and its place, a format, the frame by its name and its
@@ -3792,7 +3790,7 @@ export component App inherits Window {
     changed export-sharpen => { root.export-sheet-changed(); }
     changed export-on-exists => { root.export-sheet-changed(); }
     changed export-subfolder => { root.export-sheet-changed(); }
-    changed export-subfolder-in => { root.export-sheet-changed(); }
+    changed export-place => { root.export-sheet-changed(); }
     changed export-name => { root.export-sheet-changed(); }
     changed export-metadata => { root.export-sheet-changed(); }
     changed export-mark => { root.export-sheet-changed(); }
@@ -10208,7 +10206,7 @@ export component App inherits Window {
         frame-height <=> root.frame-height;
         custom-edge(a) => { return root.custom-edge(a); }
         export-subfolder-name(a) => { return root.export-subfolder-name(a); }
-        export-folder-line(a, b, c, d, e, f) => { return root.export-folder-line(a, b, c, d, e, f); }
+        export-folder-line(a, b, c) => { return root.export-folder-line(a, b, c); }
         frame-index: root.selected;
         export-folder-turn: root.export-folder-turn;
         export-folder-choose => { root.export-folder-choose(); }
@@ -10222,7 +10220,7 @@ export component App inherits Window {
         export-sharpen <=> root.export-sharpen;
         export-on-exists <=> root.export-on-exists;
         export-subfolder <=> root.export-subfolder;
-        export-subfolder-in <=> root.export-subfolder-in;
+        export-place <=> root.export-place;
         export-name <=> root.export-name;
         export-name-example(a, b, c, d, e, f, g, h, i) => { return root.export-name-example(a, b, c, d, e, f, g, h, i); }
         export-name-refused(a) => { return root.export-name-refused(a); }

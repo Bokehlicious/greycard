@@ -571,7 +571,13 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
             .collect::<Vec<_>>(),
     )));
     // What the last run left, unless the command line says otherwise.
-    let (sheet, preset) = opening_sheet(&cli, &remembered)?;
+    let (mut sheet, preset) = opening_sheet(&cli, &remembered)?;
+    // Settings from before the place was kept, and no folder ever
+    // chosen: beside each original, not in a folder picked later for a
+    // quick export.
+    if sheet.place.is_empty() && remembered_folder(&remembered).is_none() {
+        sheet.place = sheet::BESIDE.into();
+    }
     show_sheet(&app, &sheet);
     show_presets_picker(&app, &remembered.shared.export_presets, preset.as_deref());
     show_folds(&app, &remembered.collapsed, &remembered.unfolded);

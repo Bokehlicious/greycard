@@ -43,7 +43,7 @@ fn row(id: &str, name: &str, sheet: &Sheet) -> ExportMenuRow {
         id: id.into(),
         name: name.into(),
         detail: export_menu::line(sheet).into(),
-        place: export_menu::sub_place(sheet).unwrap_or_default().into(),
+        place: export_menu::place(sheet).unwrap_or_default().into(),
     }
 }
 
@@ -53,18 +53,11 @@ pub(crate) fn last_line(st: &State, app: &App) -> (String, String) {
     let sheet = deliver::read_sheet(app);
     let detail =
         deliver::preset_in_use(app).unwrap_or_else(|| export_menu::format_and_size(&sheet));
-    let place = if sheet.takes_folder() {
-        let folder = st
-            .current
-            .and_then(|c| st.path_at(c))
-            .map(|raw| leaf(&deliver::sheet_folder(st, raw)))
-            .unwrap_or_default();
-        match sheet.subfolder().ok().flatten() {
-            Some(sub) => Path::new(&folder).join(sub).display().to_string(),
-            None => folder,
-        }
-    } else {
-        export_menu::sub_place(&sheet).unwrap_or_default()
+    let sub = sheet.subfolder().ok().flatten();
+    let place = match (deliver::output_folder(st, &sheet), sub) {
+        (Some(folder), Some(sub)) => Path::new(&leaf(&folder)).join(sub).display().to_string(),
+        (Some(folder), None) => leaf(&folder),
+        (None, sub) => export_menu::beside_said(sub.as_deref()),
     };
     (detail, place)
 }
@@ -107,9 +100,9 @@ pub(crate) fn show(st: &State, app: &App) {
 /// `Some`, a saved preset).
 ///
 /// Validates the sheet up front so an invalid preset is refused before any
-/// folder is asked for. Presets with a subfolder beside each original
-/// export into it immediately; otherwise the folder chooser opens first, and the folder
-/// chosen is remembered once it is known to take files.
+/// folder is asked for. Presets that go beside each original export at
+/// once; otherwise the folder chooser opens first, and the folder chosen
+/// is remembered once it is known to take files.
 fn picked(state: &Rc<Shared>, app: &App, worker: &Rc<Worker>, sheet: Sheet, name: Option<String>) {
     let (start, pressed, paths) = {
         let st = state.borrow();

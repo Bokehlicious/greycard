@@ -19,7 +19,7 @@ frames**, and each frame is written under its own edit.
 ### Export again at once
 
 **Ctrl+E** exports the selected frames with the menu's choices as they
-stand, into the **Output folder** (or **Subfolder**), at once:
+stand, where **Output folder** and **Subfolder** say, at once:
 the menu does not open. The first time, before any export has gone
 out from the menu, **Ctrl+E** opens the menu instead, as
 **Ctrl+Shift+E** does.
@@ -43,11 +43,11 @@ open, a frame developing, or an export already running).
 | **Full-size JPEG** | Exports a JPEG at quality 92 at the original resolution. |
 | A preset | Exports with that preset. Up to three are shown (most recently used first), with the rest under **More presets**. |
 
-**Small JPEG**, **Full-size JPEG**, and presets without a **Subfolder**
-beside each original open the folder chooser first (starting at the last export folder).
-Picking a folder starts the export and updates the Export menu's
-**Output folder**; canceling exports nothing. Presets with a
-**Subfolder** beside each original export into it immediately.
+**Small JPEG**, **Full-size JPEG**, and presets saved with an **Output
+folder** open the folder chooser first (starting at the last export
+folder). Picking a folder starts the export, and an **Output folder**
+chosen in the Export menu becomes that one too; canceling exports
+nothing. Presets saved as **Beside each original** export at once.
 
 Quick exports and preset exports from this menu do not change the Export
 menu's settings, so **Ctrl+E** continues using whatever you configured
@@ -73,7 +73,7 @@ Use the arrow keys to navigate the menu, Enter to activate a row, Right to open
 | **Color profile** | **sRGB**, **Display P3**, **Rec.2020**, **Adobe RGB**, **ProPhoto RGB**, **Gray Gamma 2.2**, or a profile from **Add color profile from a file...** | sRGB | sRGB for the web and most screens. Display P3 for recent phones and Macs. Rec.2020 for the widest color. Adobe RGB for a print lab or a workflow that asks for it; it has its own gamma, and the file's profile says so. ProPhoto RGB for a workflow that works in it. **Add color profile from a file...** exports to an RGB matrix ICC profile you load; see [A profile from a file](#a-profile-from-a-file). Gray Gamma 2.2 writes one grey channel; see [Grey](#grey). |
 | **Embed profile** | on or off | on | Writes the color profile into the file, so other programs show its colors correctly. Leave it on. Outside sRGB, and in a JPEG XL, the color is always written, and the switch shows on and greyed. |
 | **Metadata** | **All**, **No edit**, **None** | All | What the file says about where it came from. See below. |
-| **Subfolder** | a folder name, then **Beside each original** or **In the Output folder** | empty | Where the file goes. See [Into a subfolder](#into-a-subfolder). |
+| **Subfolder** | a folder name | empty | A folder to put the files in, inside the **Output folder**. See [Into a subfolder](#into-a-subfolder). |
 | **Name** | a pattern | `{name}` | What each file is called. See [The file's name](#the-files-name). |
 | **If it exists** | **Increment**, **Overwrite**, **Overwrite if changed**, **Skip** | Increment | What happens when a file of that name is already there. See [When a file is already there](#when-a-file-is-already-there). |
 | **Watermark** | **Off**, **Text**, **PNG** | Off | A mark laid over the picture. See [Watermark](#watermark). |
@@ -191,26 +191,28 @@ A preset keeps every choice on the menu under a name, such as "Web
 - "(edited)" beside the name means the menu no longer matches the
   saved preset. Save it again to keep the change.
 
-A preset keeps its **Subfolder** and where that is made too, so a Web preset can write into
-`web` and a Print one into `print`. Presets are kept in the settings
-file.
+A preset keeps its **Subfolder** too, so a Web preset can write into
+`web` and a Print one into `print`, and whether the files go beside each
+original or in the **Output folder**. Which folder that is belongs to
+the menu, not to the preset. Presets are kept in the settings file.
 
 ## Where the files go
 
 ### The output folder
 
-At the foot of the menu, above its buttons, **Output folder** names the
-folder **Export** will write to, with **Choose...** beside it.
-**Export** writes there at once, without asking, for one frame or a set.
-The folder is the last one you chose, after a restart too, so a day's
-exports land in one place. Before you have chosen one, it is the frame's
-own folder.
+At the foot of the menu, above its buttons, **Output folder** says where
+**Export** will write. It writes there at once, without asking, for one
+frame or a set.
 
-**Choose...** opens on the folder shown. If that folder is gone, as on
-an unplugged drive, it opens on the nearest folder above it that is
-still there. A folder you choose is shown at once and kept. Choosing
-one while **Subfolder** has a name in it keeps the name and switches it
-to **In the Output folder**, so the files go where you just chose.
+Until you choose a folder it says **Beside each original**: each frame
+goes into its own raw's folder. **Choose...** picks one folder for all of
+them. It is kept, after a restart too, so a day's exports land in one
+place. **Reset**, beside a chosen folder, goes back to **Beside each
+original**.
+
+**Choose...** opens on the folder shown, or on the last one you chose
+after a **Reset**. If that folder is gone, as on an unplugged drive, it
+opens on the nearest folder above it that is still there.
 
 If the folder is missing or can't be written to when you press
 **Export**, the status line says so and the chooser opens. Choose
@@ -313,27 +315,26 @@ line and the queue name it "IMG_0001 (Warm)".
 ### Into a subfolder
 
 Type a folder name in **Subfolder**, such as `export` or `export/web`,
-and a choice shows under it of where that folder is, made when needed:
+and the files go into that folder, made when needed, inside the place
+**Output folder** shows:
 
-- **Beside each original**, the default: inside each raw's own folder.
-  Frames from three shoots land in three `export` folders, one beside
-  each shoot, whatever the **Output folder** is.
-- **In the Output folder**: inside the folder at the foot of the menu.
-  Frames from three shoots land in one `export` folder there.
+| **Output folder** | **Subfolder** | Frames from three shoots go into |
+|---|---|---|
+| Beside each original | empty | each shoot's own folder |
+| Beside each original | `web` | three `web` folders, one in each shoot |
+| `~/Exports` | empty | `~/Exports` |
+| `~/Exports` | `web` | `~/Exports/web` |
 
 Tokens such as `{yyyy}` go in **Name**, not **Subfolder**; a subfolder
 name with `{` or `}` is refused.
 
-The **Output folder** row says so, such as "edited beside each original"
-or the whole path with `edited` at its end, and so does a line under the
-choice: "Saved in edited beside each original." or "Saved in edited in
-the Output folder." Both show the name as it will be used, so `./export//web/`
-shows as `export/web`: spaces around the name, a leading `./` and
-doubled slashes are cleaned away. A long name is cut at the front in
-the row to fit it; the line under the field has it whole.
+A line under the field says so: "Saved in web beside each original." or
+"Saved in web in the Output folder." It shows the name as it will be
+used, so `./export//web/` shows as `export/web`: spaces around the name,
+a leading `./` and doubled slashes are cleaned away.
 
-The name must go down from the folder it is made in. A full path, or one with
-`..`, is refused: the reason shows under the field in yellow, and
+The name must go down from the folder it is made in. A full path, or
+one with `..`, is refused: the reason shows under the field in yellow, and
 **Export** is dimmed until the name is fixed.
 
 ## When a file is already there
@@ -396,8 +397,8 @@ The queue keeps exports to run later, such as a day's picks to send
 once you are done editing.
 
 1. Set up the menu as for an export.
-2. Click **Add to queue**. The batch goes to the **Output folder**, or to
-   the **Subfolder** when it has a name. Nothing is exported yet.
+2. Click **Add to queue**. The batch goes where **Output folder** and
+   **Subfolder** say now. Nothing is exported yet.
 3. Repeat for other frames or other presets.
 4. When ready, open the Export menu and click **Export the queue**.
 

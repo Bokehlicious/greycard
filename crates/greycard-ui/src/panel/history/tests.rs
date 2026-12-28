@@ -2660,6 +2660,7 @@ fn a_flip_back_keeps_a_step_an_export_waiting_on_its_folder_holds() {
     let (app, state) = flip_window();
     let dir = crate::testing::scratch_dir("flip-back-folder");
     state.borrow_mut().work.export_last_folder = Some(dir.join("gone"));
+    app.set_export_place(crate::sheet::IN_FOLDER.into());
     let n = state.borrow().sidecars[0].states();
     flip_lens(&app);
     HELD.with(|h| *h.borrow_mut() = Some(Vec::new()));

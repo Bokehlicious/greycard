@@ -1069,29 +1069,20 @@ fn a_pick_a_save_and_a_delete_are_written_at_once() {
     crate::testing::remove_dir_retry(&dir);
 }
 
-/// What the sheet's Folder row says, as the sheet asks it.
+/// The folder the sheet's Output folder row shows, as the sheet asks it;
+/// empty for beside each original.
 fn row(app: &App, room: i32) -> String {
-    let typed = app.get_export_subfolder();
-    let place = app.get_export_subfolder_in();
-    app.invoke_export_folder_line(
-        typed,
-        place,
-        "".into(),
-        0,
-        app.get_export_folder_turn(),
-        room,
-    )
-    .to_string()
+    app.invoke_export_folder_line(app.get_export_place(), app.get_export_folder_turn(), room)
+        .to_string()
 }
 
-/// The Folder row shows where Export writes: the frame's own folder
-/// until one is chosen, then the folder last chosen, in this run and
-/// after a restart (the settings file). Its Choose button opens the
-/// chooser on the folder shown, and an answer is the new folder, in
-/// the row and in the file; a cancel leaves it. A preset that names
-/// a subfolder shows that beside each original and leaves the
-/// remembered folder alone; one that names none shows the remembered
-/// folder, and its chooser opens there.
+/// The Output folder row shows where Export writes: beside each original
+/// until a folder is chosen, then that folder, in this run and after a
+/// restart (the settings file). Its Choose button opens the chooser on
+/// the folder shown, or the frame's own, and an answer is the new folder,
+/// in the row and in the file; a cancel leaves it. Reset goes back to
+/// beside each original, and the chooser still opens on the folder. A
+/// preset brings its own place, and leaves the remembered folder alone.
 #[test]
 fn the_folder_row_shows_where_the_export_goes_and_choose_sets_it() {
     let app = crate::testing::window(1);
@@ -1109,11 +1100,17 @@ fn the_folder_row_shows_where_the_export_goes_and_choose_sets_it() {
     }
     let shown = |p: &Path| p.display().to_string();
 
-    // Nothing chosen yet: the frame's own folder.
-    assert_eq!(sheet_folder(&state.borrow(), &raw), dir.join("shoot"));
-    assert_eq!(row(&app, 500), shown(&dir.join("shoot")));
+    // Nothing chosen yet: beside each original, and nothing to reset.
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 1400.0));
+    app.set_export_open(true);
+    let words = || crate::testing::label_of(&app, "ExportSheet::folder-beside-text");
+    let reset = "ExportSheet::folder-reset-button";
+    assert_eq!(row(&app, 500), "");
+    assert_eq!(words(), "Beside each original");
+    assert_eq!(crate::testing::count_id(&app, reset), 0);
 
-    // Choose: the chooser opens on the folder shown, and its
+    // Choose: the chooser opens on the frame's own folder, and its
     // answer is the row's and the file's at once.
     CHOSEN.with(|c| *c.borrow_mut() = Some(Some(out.clone())));
     app.invoke_export_folder_choose();
@@ -1148,6 +1145,16 @@ fn the_folder_row_shows_where_the_export_goes_and_choose_sets_it() {
         "{narrow}"
     );
 
+    // Reset: beside each original, and the chooser still opens where
+    // the last answer was.
+    let (at, size) = crate::testing::by_id(&app, reset);
+    crate::testing::click(&app, at.x + size.width / 2.0, at.y + size.height / 2.0);
+    assert_eq!(app.get_export_place(), sheet::BESIDE);
+    assert_eq!(row(&app, 500), "");
+    assert_eq!(words(), "Beside each original");
+    assert_eq!(crate::testing::count_id(&app, reset), 0);
+    assert_eq!(sheet_folder(&state.borrow(), &raw), out);
+
     // A preset with a subfolder: beside each original, the
     // remembered folder kept.
     state.borrow_mut().work.export_presets = vec![
@@ -1160,11 +1167,14 @@ fn the_folder_row_shows_where_the_export_goes_and_choose_sets_it() {
         },
         ExportPreset {
             name: "Plain".into(),
-            sheet: Sheet::default(),
+            sheet: Sheet {
+                place: sheet::IN_FOLDER.into(),
+                ..Sheet::default()
+            },
         },
     ];
     app.invoke_export_preset_chosen("Beside".into());
-    assert_eq!(row(&app, 500), "web beside each original");
+    assert_eq!(row(&app, 500), "");
     assert_eq!(sheet_folder(&state.borrow(), &raw), out);
     // Choosing a folder there keeps the subfolder and makes it in the
     // folder chosen, and the preset reads as edited.
@@ -1172,26 +1182,16 @@ fn the_folder_row_shows_where_the_export_goes_and_choose_sets_it() {
     CHOSEN.with(|c| *c.borrow_mut() = Some(Some(other.clone())));
     app.invoke_export_folder_choose();
     assert_eq!(app.get_export_subfolder(), "web");
-    assert_eq!(app.get_export_subfolder_in(), sheet::SUB_IN_FOLDER);
+    assert_eq!(app.get_export_place(), sheet::IN_FOLDER);
     assert!(app.get_export_preset_edited());
-    assert_eq!(row(&app, 500), shown(&other.join("web")));
-    // Back beside each original, and the folder is remembered.
-    app.set_export_subfolder_in(sheet::SUB_BESIDE.into());
-    assert_eq!(row(&app, 500), "web beside each original");
-    assert_eq!(sheet_folder(&state.borrow(), &raw), other);
+    assert_eq!(row(&app, 500), shown(&other));
 
-    // A preset with none: the remembered folder, and Choose opens
-    // the chooser there.
+    // One kept in the Output folder: the remembered folder, and Choose
+    // opens the chooser there.
     app.invoke_export_preset_chosen("Plain".into());
     assert_eq!(row(&app, 500), shown(&other));
     app.invoke_export_folder_choose();
     assert_eq!(ASKED.with(|a| a.borrow_mut().take()), Some(other.clone()));
-
-    // A subfolder the export refuses: the row says nothing, the line
-    // under the field says why.
-    app.set_export_subfolder("../out".into());
-    assert_eq!(row(&app, 500), "");
-    app.set_export_subfolder("".into());
 
     // After a restart, last, since a second window's state is the
     // one this thread's callbacks find from then on: the close
@@ -1207,6 +1207,7 @@ fn the_folder_row_shows_where_the_export_goes_and_choose_sets_it() {
     {
         let mut st = second.borrow_mut();
         st.work.export_last_folder = crate::panel::startup::remembered_folder(&kept);
+        show_sheet(&app2, &kept.shared.export);
         st.current = Some(0);
     }
     assert_eq!(row(&app2, 500), shown(&other));
@@ -1237,6 +1238,7 @@ fn the_name_line_is_the_first_frame_s_file_under_the_pattern() {
         st.current = Some(4);
         st.views.picked = (2..12).collect();
         st.work.export_last_folder = Some(PathBuf::from("/out"));
+        app.set_export_place(crate::sheet::IN_FOLDER.into());
     }
     app.set_set_count(10);
     // Tall enough that the name line is not scrolled out of view.
@@ -1247,7 +1249,7 @@ fn the_name_line_is_the_first_frame_s_file_under_the_pattern() {
         app.invoke_export_name_example(
             app.get_export_name(),
             app.get_export_subfolder(),
-            app.get_export_subfolder_in(),
+            app.get_export_place(),
             app.get_export_format(),
             app.get_export_metadata(),
             "".into(),
@@ -1275,10 +1277,9 @@ fn the_name_line_is_the_first_frame_s_file_under_the_pattern() {
     // Beside the frame, the name the editor writes there.
     app.set_export_subfolder("web".into());
     assert_eq!(line(), "101.png");
-    app.set_export_subfolder_in(sheet::SUB_IN_FOLDER.into());
+    app.set_export_place(sheet::BESIDE.into());
     assert_eq!(line(), "101.png");
     app.set_export_subfolder("".into());
-    state.borrow_mut().work.export_last_folder = None;
     assert_eq!(line(), "101.png");
 
     // Under Metadata None too: only a JPEG of a raw's own name is told
@@ -1308,8 +1309,8 @@ fn the_name_line_is_the_first_frame_s_file_under_the_pattern() {
 
 /// A subfolder in the Output folder: made there as the set's first
 /// frame goes in, frames of two folders into the one, and nothing made
-/// beside either. The choice shows only with a name typed, and is kept
-/// with the last settings.
+/// beside either. After a Reset, each frame goes beside its own, the
+/// folder and the subfolder alike left out of it.
 #[test]
 fn a_subfolder_in_the_output_folder_takes_every_frame() {
     let app = crate::testing::window(2);
@@ -1326,34 +1327,34 @@ fn a_subfolder_in_the_output_folder_takes_every_frame() {
         st.current = Some(0);
         st.views.picked = vec![0, 1];
         st.work.export_last_folder = Some(out.clone());
+        app.set_export_place(crate::sheet::IN_FOLDER.into());
     }
-    // Tall enough that the choice is not scrolled out of view.
-    app.window()
-        .set_size(slint::LogicalSize::new(1500.0, 1400.0));
-    app.set_export_open(true);
-    let choice = "ExportSheet::subfolder-in-row";
-    assert_eq!(crate::testing::count_id(&app, choice), 0, "none typed");
     app.set_export_subfolder("web/small".into());
-    assert_eq!(crate::testing::count_id(&app, choice), 1);
-    assert_eq!(app.get_export_subfolder_in(), sheet::SUB_BESIDE);
-    app.set_export_subfolder_in(sheet::SUB_IN_FOLDER.into());
     let into = out.join("web").join("small");
-    assert_eq!(row(&app, 500), into.display().to_string());
+    assert_eq!(row(&app, 500), out.display().to_string());
     let kept = crate::panel::startup::remember(&app).shared.export;
-    assert!(kept.takes_folder());
+    assert_eq!(kept.place(), sheet::IN_FOLDER);
     assert_eq!(kept.subfolder, "web/small");
-    app.set_export_open(false);
 
-    app.invoke_export();
-    for name in ["a.jpg", "b.jpg"] {
-        let start = Instant::now();
-        while !into.join(name).exists() {
-            assert!(start.elapsed() < Duration::from_secs(60), "{name} written");
-            std::thread::sleep(Duration::from_millis(50));
+    let written = |paths: [PathBuf; 2]| {
+        app.invoke_export();
+        for path in paths {
+            let start = Instant::now();
+            while !path.exists() {
+                assert!(start.elapsed() < Duration::from_secs(60), "{path:?}");
+                std::thread::sleep(Duration::from_millis(50));
+            }
         }
-    }
+        state.borrow_mut().work.exporting = None;
+    };
+    written([into.join("a.jpg"), into.join("b.jpg")]);
     assert!(!dir.join("one").join("web").exists());
     assert!(!dir.join("two").join("web").exists());
+
+    app.set_export_place(sheet::BESIDE.into());
+    app.set_export_subfolder("".into());
+    written(["one/a.jpg", "two/b.jpg"].map(|p| dir.join(p)));
+    assert!(!out.join("a.jpg").exists() && !out.join("b.jpg").exists());
     crate::testing::remove_scratch(state, &dir);
 }
 
@@ -1379,6 +1380,7 @@ fn a_set_is_written_under_the_name_pattern() {
         st.current = Some(0);
         st.views.picked = vec![0, 1];
         st.work.export_last_folder = Some(out.clone());
+        app.set_export_place(crate::sheet::IN_FOLDER.into());
     }
     let written = |name: &str| {
         let file = out.join(name);
@@ -1428,6 +1430,7 @@ fn ctrl_e_sends_the_selection_again_once_an_export_has_set_the_sheet() {
         let mut st = state.borrow_mut();
         st.current = Some(0);
         st.work.export_last_folder = Some(out.clone());
+        app.set_export_place(crate::sheet::IN_FOLDER.into());
         st.window.settings_file = Some(file.clone());
     }
     app.set_selected(0);
@@ -1496,6 +1499,7 @@ fn export_writes_into_the_shown_folder_with_no_dialog() {
         let mut st = state.borrow_mut();
         st.current = Some(0);
         st.work.export_last_folder = Some(out.clone());
+        app.set_export_place(crate::sheet::IN_FOLDER.into());
     }
     ASKED.with(|a| a.borrow_mut().take());
 
@@ -1563,6 +1567,7 @@ fn export_writes_into_the_shown_folder_with_no_dialog() {
     // Gone since it was chosen: said, and the chooser asked on it.
     let gone = dir.join("unplugged");
     state.borrow_mut().work.export_last_folder = Some(gone.clone());
+    app.set_export_place(crate::sheet::IN_FOLDER.into());
     app.invoke_export();
     assert_eq!(ASKED.with(|a| a.borrow_mut().take()), Some(gone.clone()));
     assert_eq!(
@@ -1600,6 +1605,7 @@ fn export_writes_into_the_shown_folder_with_no_dialog() {
         // Not where permissions are not kept (root).
         if folder_problem(&locked).is_some() {
             state.borrow_mut().work.export_last_folder = Some(locked.clone());
+            app.set_export_place(crate::sheet::IN_FOLDER.into());
             app.invoke_export();
             assert_eq!(ASKED.with(|a| a.borrow_mut().take()), Some(locked.clone()));
             assert_eq!(
@@ -1801,13 +1807,16 @@ fn a_subfolder_exports_beside_each_frame_without_a_chooser() {
 
 /// The sheet's primary button reads Export, for one frame and for a
 /// set alike, since no dialog follows; the chooser is the Folder
-/// row's Choose button, and there is no Choose file. The row names a
-/// typed subfolder by the reading the export goes by, cut at the
-/// front; one the export refuses stops the click.
+/// row's Choose button, and there is no Choose file. The line under a
+/// typed subfolder names it by the reading the export goes by, and where
+/// it is; one the export refuses stops the click.
 #[test]
-fn the_primary_button_reads_export_and_the_row_names_the_subfolder() {
+fn the_primary_button_reads_export_and_a_line_names_the_subfolder() {
     let app = crate::testing::window(2);
-    let (_state, _worker) = crate::testing::state_for(&app, crate::testing::folder(2));
+    // Tall enough that the line is not scrolled out of view.
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 1400.0));
+    let (first, _worker) = crate::testing::state_for(&app, crate::testing::folder(2));
     app.invoke_select(0);
     use crate::testing::{count_id, label_of};
     let (title, button) = ("ExportSheet::title", "ExportSheet::export-button");
@@ -1823,11 +1832,6 @@ fn the_primary_button_reads_export_and_the_row_names_the_subfolder() {
         "the Folder row's"
     );
     assert_eq!(count_id(&app, "ExportSheet::queue-add-button"), 1);
-    assert_eq!(
-        label_of(&app, "ExportSheet::folder-line-text"),
-        "/nowhere",
-        "the frame's own folder"
-    );
     // A set: the title counts the frames, the button is the same.
     app.set_set_count(3);
     assert_eq!(
@@ -1838,8 +1842,12 @@ fn the_primary_button_reads_export_and_the_row_names_the_subfolder() {
 
     let long = "a-very-long-subfolder/for-the-web-gallery";
     app.set_export_subfolder(long.into());
-    assert_eq!(row(&app, 500), format!("{long} beside each original"));
-    assert_eq!(row(&app, 30), "\u{2026}-gallery beside each original");
+    let line = || label_of(&app, "ExportSheet::subfolder-line-text");
+    assert_eq!(line(), format!("Saved in {long} beside each original."));
+    first.borrow_mut().work.export_last_folder = Some(PathBuf::from("/out"));
+    app.set_export_place(sheet::IN_FOLDER.into());
+    assert_eq!(line(), format!("Saved in {long} in the Output folder."));
+    app.set_export_place(sheet::BESIDE.into());
     assert_eq!(app.invoke_export_subfolder_name(long.into()), long);
     for typed in ["../out", "/tmp/x", ".", "{yyyy}", "a/{name}", "}"] {
         assert!(!app.invoke_export_subfolder_problem(typed.into()).is_empty());
@@ -1847,7 +1855,6 @@ fn the_primary_button_reads_export_and_the_row_names_the_subfolder() {
         let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(2));
         state.borrow_mut().current = Some(0);
         app.set_export_subfolder(typed.into());
-        assert_eq!(row(&app, 500), "", "{typed}");
         app.set_export_open(false);
         app.invoke_export();
         assert!(app.get_export_open(), "{typed}");
@@ -1968,6 +1975,7 @@ fn in_the_own_folder_overwrite_answered_leaves_what_we_did_not_write() {
         st.current = Some(0);
         st.views.picked = vec![0, 1];
         st.work.export_last_folder = Some(dir.to_path_buf());
+        app.set_export_place(crate::sheet::IN_FOLDER.into());
         let (bytes, hash) = queue::hash_file(&retouched).unwrap();
         let proof = queue::Proof {
             fingerprint: None,
@@ -2281,20 +2289,13 @@ fn the_name_line_reads_a_file_only_when_the_index_has_no_row() {
         st.views.index_reader = Some(lib);
         st.sidecars[0].meta.time_shift = 9 * 3600;
         st.work.export_last_folder = Some(dir.join("out"));
+        app.set_export_place(crate::sheet::IN_FOLDER.into());
     }
     forget_shots();
     let read = || SHOTS_READ.with(|n| *n.borrow());
     let before = read();
-    let line = |pattern: &str| {
-        name_example(
-            &state.borrow(),
-            pattern,
-            "",
-            sheet::SUB_BESIDE,
-            "JPEG",
-            "All",
-        )
-    };
+    let line =
+        |pattern: &str| name_example(&state.borrow(), pattern, "", sheet::BESIDE, "JPEG", "All");
     assert_eq!(line("{date} {camera}"), "2024-08-25 Canon EOS R5.jpg");
     // The line shows the path as the system writes it.
     assert_eq!(
@@ -2341,6 +2342,7 @@ fn an_offline_frames_name_with_ms_keeps_the_index_rows_date() {
         st.views.index_reader = Some(lib);
         st.sidecars[0].meta.time_shift = 9 * 3600;
         st.work.export_last_folder = Some(dir.join("out"));
+        app.set_export_place(crate::sheet::IN_FOLDER.into());
     }
     forget_shots();
     let read = || SHOTS_READ.with(|n| *n.borrow());
@@ -2350,7 +2352,7 @@ fn an_offline_frames_name_with_ms_keeps_the_index_rows_date() {
             &state.borrow(),
             "{date}-{ms}",
             "",
-            sheet::SUB_BESIDE,
+            sheet::BESIDE,
             "JPEG",
             "All",
         )
@@ -2382,19 +2384,11 @@ fn time_tokens_read_milliseconds_for_indexed_and_unindexed_frames() {
         st.sidecars[0].meta.time_shift = 9 * 3600;
         st.sidecars[1].meta.time_shift = 9 * 3600;
         st.work.export_last_folder = Some(dir.join("out"));
+        app.set_export_place(crate::sheet::IN_FOLDER.into());
     }
     forget_shots();
     let pattern = "{yyyy}{mm}{dd}-{hours}{mins}{secs}-{ms}";
-    let line = || {
-        name_example(
-            &state.borrow(),
-            pattern,
-            "",
-            sheet::SUB_BESIDE,
-            "JPEG",
-            "All",
-        )
-    };
+    let line = || name_example(&state.borrow(), pattern, "", sheet::BESIDE, "JPEG", "All");
     assert_eq!(line(), "20240825-003239-007.jpg");
     state.borrow_mut().current = Some(1);
     assert_eq!(line(), "20240825-003239-007.jpg");
@@ -2626,13 +2620,15 @@ fn the_export_sheet_fits_a_short_window_and_its_choices_scroll() {
     let height = 520.0;
     app.window()
         .set_size(slint::LogicalSize::new(1500.0, height));
-    let (_state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
     app.invoke_select(0);
     // Everything that makes it tall: a watermark's block and the
     // queue's row.
     app.set_export_mark("Text".into());
     app.set_export_queue_sets(2);
     app.set_export_queue_line("2 sets waiting".into());
+    state.borrow_mut().work.export_last_folder = Some(PathBuf::from("/out"));
+    app.set_export_place(sheet::IN_FOLDER.into());
     app.set_export_open(true);
 
     let bottom = |id: &str| {
@@ -2643,6 +2639,7 @@ fn the_export_sheet_fits_a_short_window_and_its_choices_scroll() {
     // Folder row with them: its folder by the path it shows.
     for id in [
         "ExportSheet::folder-line-text",
+        "ExportSheet::folder-reset-button",
         "ExportSheet::folder-choose-button",
         "ExportSheet::cancel-button",
         "ExportSheet::queue-add-button",
@@ -2705,6 +2702,7 @@ fn a_set_of_one_ends_on_the_file_s_own_line() {
         let mut st = state.borrow_mut();
         st.current = Some(0);
         st.work.export_last_folder = Some(dir.to_path_buf());
+        app.set_export_place(crate::sheet::IN_FOLDER.into());
     }
     app.invoke_export();
     let set = state.borrow().work.exporting.clone().expect("the set");
@@ -2824,6 +2822,7 @@ fn an_end_that_says_more_than_success_holds_the_card() {
         let mut st = state.borrow_mut();
         st.current = Some(0);
         st.work.export_last_folder = Some(dir.to_path_buf());
+        app.set_export_place(crate::sheet::IN_FOLDER.into());
     }
     let source = state.borrow().files[0].clone();
     // One set run to its end: `done` for each frame, then `tally`.
@@ -2922,6 +2921,7 @@ fn a_look_at_the_folder_that_is_slow_to_answer_holds_nothing_up() {
         let mut st = state.borrow_mut();
         st.current = Some(0);
         st.work.export_last_folder = Some(first.clone());
+        app.set_export_place(crate::sheet::IN_FOLDER.into());
     }
     HELD.with(|h| *h.borrow_mut() = Some(Vec::new()));
     app.invoke_export();
@@ -2975,25 +2975,6 @@ fn a_look_at_the_folder_that_is_slow_to_answer_holds_nothing_up() {
         "not exported: another export is under way"
     );
     crate::testing::remove_dir_retry(&dir);
-}
-
-/// The Folder row follows the frame, not its name: two frames of one
-/// name in two folders show two folders.
-#[test]
-fn the_folder_row_follows_the_frame_not_its_name() {
-    let app = crate::testing::window(2);
-    let files = vec![
-        PathBuf::from("/nowhere/card-one/IMG_0001.CR3"),
-        PathBuf::from("/nowhere/card-two/IMG_0001.CR3"),
-    ];
-    let (_state, _worker) = crate::testing::state_for(&app, files);
-    app.invoke_select(0);
-    app.set_export_open(true);
-    let folder = || crate::testing::label_of(&app, "ExportSheet::folder-line-text");
-    assert_eq!(folder(), "/nowhere/card-one");
-    app.invoke_select(1);
-    assert_eq!(app.get_file_name(), "IMG_0001.CR3");
-    assert_eq!(folder(), "/nowhere/card-two");
 }
 
 /// A probe name taken already is passed over, never read as the
@@ -5321,6 +5302,7 @@ fn export_three(
         st.current = Some(0);
         st.views.picked = vec![0, 1, 2];
         st.work.export_last_folder = Some(dir.to_path_buf());
+        app.set_export_place(crate::sheet::IN_FOLDER.into());
     }
     app.set_set_count(3);
     app.invoke_export();

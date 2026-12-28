@@ -302,14 +302,13 @@ pub(crate) fn open_at_launch(st: &mut State, app: &App, settings: Option<&Path>,
 }
 
 /// Add to queue, the set's sidecars in hand: what Export would take
-/// from `pressed` and `frames` now, into the folder the sheet's Folder
-/// row shows (into the sheet's subfolder there) or, with a subfolder
-/// beside each original, into that beside each frame, appended to the queue. Nothing is exported.
+/// from `pressed` and `frames` now, to where the sheet's Output folder
+/// row says, appended to the queue. Nothing is exported.
 fn queue_pressed(state: &Rc<Shared>, app: &App, pressed: &crate::versions::Key, frames: &[usize]) {
     if state.borrow().work.export_choosing {
         return;
     }
-    let Some((raw, _, frames, _)) = pressed_frames(state, app, pressed, frames) else {
+    let Some((_, _, frames, _)) = pressed_frames(state, app, pressed, frames) else {
         return;
     };
     let sheet = read_sheet(app);
@@ -328,14 +327,12 @@ fn queue_pressed(state: &Rc<Shared>, app: &App, pressed: &crate::versions::Key, 
         app.set_export_open(true);
         return;
     }
-    // A subfolder that is not one would stop the run; one that is
-    // goes where the sheet makes it, as Export would.
+    // A subfolder that is not one would stop the run.
     if let Err(e) = sheet.subfolder() {
         app.set_status(tr!("not queued: {why}", why = e).into());
         app.set_export_open(true);
         return;
     }
-    let takes_folder = sheet.takes_folder();
     let entry = entry_of(frames, sheet, preset_in_use(app));
     if entry.frames.is_empty() {
         app.set_status(tr!("nothing to queue").into());
@@ -344,7 +341,7 @@ fn queue_pressed(state: &Rc<Shared>, app: &App, pressed: &crate::versions::Key, 
     let mut st = state.borrow_mut();
     // Whether the folder is still there is looked at when the queue
     // runs, which stops on one that is not.
-    let folder = takes_folder.then(|| crate::panel::deliver::sheet_folder(&st, &raw));
+    let folder = crate::panel::deliver::output_folder(&st, &entry.sheet);
     add(&mut st, app, Entry { folder, ..entry });
 }
 

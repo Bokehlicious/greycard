@@ -16,17 +16,21 @@ pub const LISTED: usize = 3;
 /// Maximum number of recently used preset names kept in settings.
 pub const RECENT: usize = 10;
 
-/// Small JPEG quick export: default sheet with a 2048 px long edge.
+/// Small JPEG quick export: [`full`] with a 2048 px long edge.
 pub fn small() -> Sheet {
     Sheet {
         size: "2048".into(),
-        ..Sheet::default()
+        ..full()
     }
 }
 
-/// Full-size JPEG quick export: default sheet (JPEG quality 92, original size).
+/// Full-size JPEG quick export: default sheet (JPEG quality 92, original size),
+/// into the folder asked for.
 pub fn full() -> Sheet {
-    Sheet::default()
+    Sheet {
+        place: sheet::IN_FOLDER.into(),
+        ..Sheet::default()
+    }
 }
 
 /// Move `name` to the front of `recent` (deduplicating case-insensitively)
@@ -101,15 +105,14 @@ fn edge_said(settings: &Settings) -> Option<String> {
     settings.long_edge.map(|n| tr!("{n} px", n = n))
 }
 
-/// Subfolder destination label ("{sub}, next to each original", or
-/// "{sub}, in the Output folder" when `inside` it).
-fn sub_said(sub: &Path, inside: bool) -> String {
-    if inside {
-        // Export menu: subfolder destination inside the folder chosen
-        tr!("{}, in the Output folder", sub.display())
-    } else {
+/// Destination label beside each original, in a subfolder when there is
+/// one ("{sub}, next to each original").
+pub fn beside_said(sub: Option<&Path>) -> String {
+    match sub {
         // Export menu: subfolder destination next to each original
-        tr!("{}, next to each original", sub.display())
+        Some(sub) => tr!("{}, next to each original", sub.display()),
+        // Export menu: destination next to each original
+        None => tr!("Beside each original"),
     }
 }
 
@@ -141,14 +144,15 @@ pub fn line(sheet: &Sheet) -> String {
     parts.join(" · ")
 }
 
-/// Subfolder destination text if `sheet` has a valid subfolder, or `None`
-/// if it exports right into a chosen folder.
-pub fn sub_place(sheet: &Sheet) -> Option<String> {
-    sheet
-        .subfolder()
-        .ok()
-        .flatten()
-        .map(|sub| sub_said(&sub, sheet.takes_folder()))
+/// Destination text for `sheet`, or `None` if it exports right into the
+/// folder asked for.
+pub fn place(sheet: &Sheet) -> Option<String> {
+    let sub = sheet.subfolder().ok().flatten();
+    if !sheet.takes_folder() {
+        return Some(beside_said(sub.as_deref()));
+    }
+    // Export menu: subfolder destination inside the folder chosen
+    sub.map(|sub| tr!("{}, in the Output folder", sub.display()))
 }
 
 #[cfg(test)]
@@ -175,12 +179,11 @@ mod tests {
             ..full()
         };
         assert_eq!(line(&jxl), "JPEG XL, quality 92 · Full size");
-        assert_eq!(full(), Sheet::default());
         assert_eq!(
             small(),
             Sheet {
                 size: "2048".into(),
-                ..Sheet::default()
+                ..full()
             }
         );
     }
@@ -212,21 +215,22 @@ mod tests {
             ..Sheet::default()
         };
         assert_eq!(line(&custom), "JPEG, quality 90 · 1080 px");
-        assert_eq!(sub_place(&web), None);
+        assert_eq!(place(&full()), None);
+        assert_eq!(place(&web).as_deref(), Some("Beside each original"));
         let proofs = Sheet {
             subfolder: " proofs ".into(),
             ..Sheet::default()
         };
         assert_eq!(
-            sub_place(&proofs).as_deref(),
+            place(&proofs).as_deref(),
             Some("proofs, next to each original")
         );
         let inside = Sheet {
-            subfolder_in: sheet::SUB_IN_FOLDER.into(),
+            place: sheet::IN_FOLDER.into(),
             ..proofs
         };
         assert_eq!(
-            sub_place(&inside).as_deref(),
+            place(&inside).as_deref(),
             Some("proofs, in the Output folder")
         );
     }
