@@ -246,6 +246,11 @@ mask's white balance, have no presets.
 
 Press Escape to put the **Neutral** dropper down.
 
+With **Film** on, **Auto** reads the picture from before the film, and
+so does **Neutral**: Film is off in the picture while the dropper is in
+hand, and comes back when you put it down. A mask's **Neutral** reads
+the picture with the film on it.
+
 ## Camera profile
 
 You do not need one. The default, **Embedded**, uses the color matrix
@@ -736,7 +741,8 @@ you click it:
 - **Purple** and **Green** each have **Center** (the hue), **Width**
   (how many hues count) and **Amount**.
 - **Pick hue** gives you a dropper. Zoom to 1:1 and click a fringe to
-  center the nearer of the two on its hue.
+  center the nearer of the two on its hue. While you pick, the defringe
+  is off in the picture, and so is **Film**.
 
 ## Detail
 

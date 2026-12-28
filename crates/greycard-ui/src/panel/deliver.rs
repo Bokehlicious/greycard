@@ -1357,7 +1357,8 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
                 let under = line(None);
                 crate::panel::plate::landed(&mut st, app, status, under, done);
             } else {
-                show_hint(app, &mut st, &picking_hint(picking.as_str()));
+                let hint = picking_hint(&st, picking.as_str());
+                show_hint(app, &mut st, &hint);
                 crate::panel::plate::unstand(&mut st);
             }
             // Its line goes to the log; the status line says what shows.

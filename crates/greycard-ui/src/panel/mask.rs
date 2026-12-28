@@ -2195,7 +2195,7 @@ fn take_back(st: &mut State, app: &App, index: usize, which: usize) {
 /// others). The crop's tools are the Crop tab's alone, and a tab
 /// change puts the rest down. Whether a develop is due: the
 /// defringe's dropper had its pass off so it could see the fringes,
-/// and putting it down puts the pass back.
+/// Neutral had Film off, and putting them down puts those back.
 #[must_use]
 pub(crate) fn put_down(st: &mut State, app: &App) -> bool {
     settle_brush_row(st, app);

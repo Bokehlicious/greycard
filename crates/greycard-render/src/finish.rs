@@ -181,7 +181,12 @@ impl FilmPrint {
 /// the print is no measure of the picture the Exposure acts on.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BeforeFilm {
-    /// Of a grid of its pixels, before any exposure.
+    /// A grid of its pixels, before any exposure, row after row, in the
+    /// working space at the white it was developed at.
+    grid: Vec<[f32; 3]>,
+    /// How many points a row of the grid has.
+    across: usize,
+    /// Of the grid.
     histogram: greycard_edit::auto::Histogram,
     /// What it was: a raw's scene, or a picture already rendered.
     source: Source,
@@ -200,8 +205,16 @@ impl BeforeFilm {
             .collect();
         BeforeFilm {
             histogram: greycard_edit::auto::Histogram::of_pixels(&pixels),
+            grid: pixels,
+            across: on(image.width).count(),
             source,
         }
+    }
+
+    /// The grid and how many points a row of it has, as the viewport
+    /// gives a picture with no film: what Auto white balance reads.
+    pub fn grid(&self) -> (&[[f32; 3]], usize) {
+        (&self.grid, self.across)
     }
 
     /// The light Auto sets under `edit` over `print`, the film's of this
@@ -3491,6 +3504,28 @@ pub fn not_previewed(
 mod tests {
     use super::*;
     use greycard_edit::{Curves, Tone};
+
+    /// The scene before a film is kept on the viewport's own grid: every
+    /// pixel of a small picture, and of a wide one a point in the middle
+    /// of each step, row after row.
+    #[test]
+    fn the_scene_before_a_film_is_kept_on_the_viewports_grid() {
+        let picture = |w: usize, h: usize| {
+            let mut image = WorkingImage::new(w, h);
+            for (i, px) in image.data.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                *px = [(i % w) as f32, (i / w) as f32, 1.0];
+            }
+            image
+        };
+        let small = BeforeFilm::of(&picture(5, 3), Source::SCENE);
+        let (grid, across) = small.grid();
+        assert_eq!((grid.len(), across), (15, 5));
+        assert_eq!(grid[7], [2.0, 1.0, 1.0]);
+        let wide = BeforeFilm::of(&picture(2050, 10), Source::SCENE);
+        let (grid, across) = wide.grid();
+        assert_eq!((grid.len(), across), (2 * 512, 512));
+        assert_eq!((grid[0], grid[513]), ([2.0, 2.0, 1.0], [6.0, 6.0, 1.0]));
+    }
 
     /// The output sharpen held in bands of rows is the whole frame's,
     /// to the bit, across every seam: bands of seven rows over a frame
