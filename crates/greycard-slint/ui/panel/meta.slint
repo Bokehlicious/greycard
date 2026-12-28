@@ -6,7 +6,7 @@
 
 import { Theme } from "../theme.slint";
 import { KeywordChip, FrameTexts, FrameMarks } from "../structs.slint";
-import { ChoiceRow } from "../kit/dropdown.slint";
+import { ChoiceRow, MenuOption } from "../kit/dropdown.slint";
 import { MetaFields } from "../stores/meta-fields.slint";
 import { Section, Typing, Folds, TextField } from "../controls.slint";
 
@@ -183,6 +183,18 @@ export component MetaSection inherits Section {
     in-out property <int> keyword-pick;
     in property <int> set-count;
     in-out property <bool> collapsed-metadata;
+    // What the section's two menus offer.
+    property <[MenuOption]> fields-options: [
+        { key: "default", label: @tr("metadata fields" => "Default") },
+        { key: "exif", label: "EXIF" },
+        { key: "iptc", label: "IPTC" },
+        { key: "exif-iptc", label: "EXIF + IPTC" },
+    ];
+    property <[MenuOption]> status-options: [
+        { key: "unknown", label: @tr("copyright status" => "Unknown") },
+        { key: "copyrighted", label: @tr("Copyrighted") },
+        { key: "public-domain", label: @tr("Public domain") },
+    ];
     /// A field sent: its place in `meta::Text::ALL`, and its text.
     callback text-edited(int, string);
     /// The Fields menu's choice; what is typed is to be sent first.
@@ -217,12 +229,7 @@ export component MetaSection inherits Section {
             : MetaFields.shown == "iptc" ? "IPTC"
             : MetaFields.shown == "exif-iptc" ? "EXIF + IPTC"
             : @tr("metadata fields" => "Default");
-        options: [
-            { key: "default", label: @tr("metadata fields" => "Default") },
-            { key: "exif", label: "EXIF" },
-            { key: "iptc", label: "IPTC" },
-            { key: "exif-iptc", label: "EXIF + IPTC" },
-        ];
+        options: root.fields-options;
         selected(key) => { root.fields-picked(key); }
     }
     Rectangle { height: Theme.space-1; }
@@ -513,11 +520,7 @@ export component MetaSection inherits Section {
                 : MetaFields.status == "unknown" ? @tr("copyright status" => "Unknown")
                 : @tr("Mixed");
             enabled: root.frame-meta-on;
-            options: [
-                { key: "unknown", label: @tr("copyright status" => "Unknown") },
-                { key: "copyrighted", label: @tr("Copyrighted") },
-                { key: "public-domain", label: @tr("Public domain") },
-            ];
+            options: root.status-options;
             selected(key) => { MetaFields.status-picked(key); }
         }
         // METADATA section: the field of what the frame may be used for
