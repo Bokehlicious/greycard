@@ -282,10 +282,12 @@ Each step is named for what it did:
 | A step from | Reads like |
 |---|---|
 | One slider | "Exposure +0.50" |
+| One control of a section | "Film halation 50%", "Vignette feather 75%" |
 | A section's switch | "Color tint off" |
 | A section's Reset | "Color tint reset" |
 | One grading wheel | "Color grading shadows 40°" |
-| Several sections | "Light, Curves off, Grain" |
+| The grading's harmony | "Color grading harmony Triad", then "Color grading harmony 60°" for a turn, by the anchor's hue |
+| Several sections | "Light, Curves off, Grain 50%" |
 | A preset | "Preset: Warm Negative" |
 | A preset on a selection | "Preset ×3: Warm Negative" |
 | A sync | "Sync from IMG_0001.CR3" |
@@ -490,7 +492,7 @@ own picture.
   correction keeps its own straighten and takes the crop alone.
   **Crop** starts unchecked every time the menu opens.
 - The turns, the flips, the perspective and the retouch are never
-  copied.
+  copied. **Desqueeze**, for an anamorphic lens, goes with **Lens**.
 - A camera profile goes only to frames from the same camera. The status
   line names any frame it skipped.
 - **Noise** brings the learned denoiser and its blends along, unlike a

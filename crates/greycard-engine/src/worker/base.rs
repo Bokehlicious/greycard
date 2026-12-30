@@ -607,11 +607,13 @@ impl WorkerModels<'_> {
                     self.fills.failed.push((patch.name(), why));
                 }
                 Some(NoFill::Memory) => {
+                    self.fills.no_memory.push(patch.name());
                     self.fills
                         .failed
                         .push((patch.name(), NoFill::MEMORY.into()));
                 }
                 Some(NoFill::CutShort(_)) => {
+                    self.fills.cut_short.push(patch.name());
                     self.fills
                         .failed
                         .push((patch.name(), NoFill::CUT_SHORT.into()));
@@ -833,6 +835,19 @@ impl WorkerModels<'_> {
         stop: &dyn Fn() -> bool,
     ) -> Result<Vec<f32>, NoLearned> {
         let cache = self.cache;
+        // Asked during the look on the disk: no load for nobody.
+        if stop() {
+            return Err(NoLearned::Failed("stopped".into()));
+        }
+        #[cfg(test)]
+        let stop: &dyn Fn() -> bool = &|| {
+            TILES_BY_TEST.with(|t| {
+                if let Some(before) = &*t.borrow() {
+                    before();
+                }
+            });
+            stop()
+        };
         self.load_denoiser(model)?;
         let on = match self.ai.denoise_room_for(model) {
             Ok(on) => on,
@@ -871,6 +886,14 @@ impl WorkerModels<'_> {
         self.denoise_steps.push((step.into(), seconds));
         loaded
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Called on this thread before each tile of a learned denoise of a
+    /// develop's, as a test has it: a slow network's.
+    #[allow(clippy::type_complexity)]
+    pub(super) static TILES_BY_TEST: std::cell::RefCell<Option<Box<dyn Fn()>>> = const { std::cell::RefCell::new(None) };
 }
 
 /// What the disk cache was looked in by for a denoiser's answer: the
@@ -1165,12 +1188,14 @@ impl crate::walk::Models for WorkerModels<'_> {
                 if self.patient {
                     self.short = Some(format!("fill {}: {}", patch.name(), NoFill::MEMORY));
                 }
+                self.fills.no_memory.push(patch.name());
                 self.fills
                     .failed
                     .push((patch.name(), NoFill::MEMORY.into()));
                 None
             }
             Err(NoFill::CutShort(_)) => {
+                self.fills.cut_short.push(patch.name());
                 self.fills
                     .failed
                     .push((patch.name(), NoFill::CUT_SHORT.into()));

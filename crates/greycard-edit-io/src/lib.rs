@@ -6,9 +6,11 @@
 //! [`Stores`]. The edit itself, its sidecar, and its migrations are
 //! `greycard-edit`'s; this crate reads files into them.
 
+pub mod disk;
 pub mod embedded;
 pub mod geotag;
 pub mod gpx;
+pub mod kept;
 pub mod key;
 pub mod lightroom;
 pub mod looks;
@@ -21,5 +23,8 @@ mod stores;
 // XMP interop for the meta section (§72): read and write the
 // standard fields in an `.xmp` beside the frame.
 pub mod xmp;
+
+// Any encoding's bytes as text, for the XMP.
+mod encoding;
 
 pub use stores::Stores;

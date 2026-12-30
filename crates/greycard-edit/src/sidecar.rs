@@ -3597,6 +3597,7 @@ mod before_versions {
             // A mark from before the location was read.
             place: false,
             paths: false,
+            credit: false,
             unturned: None,
             said: None,
             stood: None,

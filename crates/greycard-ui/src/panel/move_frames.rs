@@ -1439,7 +1439,7 @@ mod tests {
             st.sidecars[0].meta.rating = 4;
             crate::sidecars::write_file(&mut st, 0);
             st.files = vec![c.clone()];
-            st.sidecars = vec![Sidecar::default()];
+            st.sidecars = vec![Sidecar::default()].into();
         }
 
         land_all(&mut state.borrow_mut(), &app, &worker);
@@ -1493,7 +1493,7 @@ mod tests {
                 crate::sidecars::write_file(&mut st, 0);
                 if left {
                     st.files = vec![c.clone()];
-                    st.sidecars = vec![Sidecar::default()];
+                    st.sidecars = vec![Sidecar::default()].into();
                 }
             }
             land_all(&mut state.borrow_mut(), &app, &worker);
@@ -1996,7 +1996,7 @@ mod tests {
                 hear();
             }
             let files = vec![moved_a.clone()];
-            let held = files
+            let held: Vec<_> = files
                 .iter()
                 .map(|f| crate::rows::from_disk(f, Some(Placement::Beside), &Default::default()))
                 .collect();
@@ -2056,7 +2056,7 @@ mod tests {
                 hear();
             }
             let files = vec![moved_a.clone(), theirs.clone()];
-            let held = files
+            let held: Vec<_> = files
                 .iter()
                 .map(|f| crate::rows::from_disk(f, Some(Placement::Beside), &Default::default()))
                 .collect();
