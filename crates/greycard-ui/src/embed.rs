@@ -641,7 +641,7 @@ mod tests {
 
         // Moved, and a save of another frame lands meanwhile.
         let to = dir.join("moved.jpg");
-        std::fs::rename(&files[1], &to).unwrap();
+        greycard_core::testing::rename_retry(&files[1], &to);
         moved(&mut st, &files[1], &to);
         resume(&mut st);
         finish(&mut st, None);
