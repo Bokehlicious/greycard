@@ -25,6 +25,11 @@ blake3.workspace = true
 # white. Already in the tree through greycard-core.
 rawcolor.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+# What a picture's file carries beside its bytes, kept when a rating is
+# written into it.
+xattr.workspace = true
+
 [features]
 # The record of which thread asked for a frame's position
 # (`xmp::POSITION_READS`), for other crates' tests.

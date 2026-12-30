@@ -2113,6 +2113,7 @@ dependencies = [
  "rawcolor",
  "roxmltree",
  "thiserror 2.0.21",
+ "xattr",
 ]
 
 [[package]]

@@ -498,12 +498,13 @@ impl Found {
 impl Plan {
     /// Write the file as it is to be: `from`, the file it was found in,
     /// copied to `to` with the edits in their places. `moved` is called
-    /// at each piece copied, for a wait that gives up on a stall.
+    /// at each piece copied, for a wait that gives up on a stall; its
+    /// error ends the copy.
     pub fn write(
         &self,
         from: &mut (impl Read + Seek),
         to: &mut impl Write,
-        mut moved: impl FnMut(),
+        mut moved: impl FnMut() -> std::io::Result<()>,
     ) -> std::io::Result<()> {
         let mut buf = vec![0; 1 << 20];
         let mut copy = |range: Range<u64>, to: &mut dyn Write| -> std::io::Result<()> {
@@ -514,7 +515,7 @@ impl Plan {
                 from.read_exact(&mut buf[..n])?;
                 to.write_all(&buf[..n])?;
                 left -= n as u64;
-                moved();
+                moved()?;
             }
             Ok(())
         };
@@ -551,7 +552,7 @@ mod tests {
         let mut from = Cursor::new(file);
         let plan = find(&mut from, file.len() as u64)?.with(packet, stars)?;
         let mut out = Vec::new();
-        plan.write(&mut from, &mut out, || {})?;
+        plan.write(&mut from, &mut out, || Ok(()))?;
         Ok(out)
     }
 

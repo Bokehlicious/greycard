@@ -574,7 +574,7 @@ pub(crate) fn start_move(
         save_edit(st, edit);
     }
     crate::panel::saves::finish(st, None);
-    crate::embed::finish(st, None);
+    crate::embed::hold(st, &frames);
 
     let n = frames.len();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -629,6 +629,7 @@ pub(crate) fn start_move(
     };
     if !send_off(app, job) {
         st.sheets.moving = None;
+        crate::embed::resume(st);
         app.set_status(tr!("the move could not be started; nothing was moved").into());
     }
 }
@@ -832,6 +833,13 @@ pub(crate) fn land(st: &mut State, app: &App, worker: &Worker, dest: PathBuf, re
     for (path, why) in &result.skipped {
         tracing::warn!("{} left where it is: {why}", file_name(path));
     }
+
+    // A rating held while its frame moved goes into the file where it
+    // is now, and one of a frame that stayed where it was.
+    for (from, to) in result.moved.iter().chain(&result.companions) {
+        crate::embed::moved(st, from, to);
+    }
+    crate::embed::resume(st);
 
     let shown_dest = dunce::simplified(&dest).display().to_string();
     let mut status = if result.failed {
@@ -1039,7 +1047,7 @@ fn rescan_folders(planned: &HashSet<PathBuf>, dest: &Path, result: &MoveResult) 
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::cell::RefCell;
 
     use super::*;
@@ -1066,7 +1074,7 @@ mod tests {
         dir
     }
 
-    fn land_all(st: &mut State, app: &App, worker: &Worker) {
+    pub(crate) fn land_all(st: &mut State, app: &App, worker: &Worker) {
         let jobs: Vec<Job> = SENT.with(|s| std::mem::take(&mut *s.borrow_mut()));
         for job in jobs {
             let (dest, res) = job.run();

@@ -22,6 +22,8 @@ pub enum Put {
     /// The caller held it back, asked once the file was known to need a
     /// write.
     Held,
+    /// The caller ended the write, and the old file is as it was.
+    Stopped,
 }
 
 /// Whether the file at `path` is one the stars and the label can be put
@@ -65,16 +67,18 @@ fn plan(file: &mut std::fs::File, meta: &Meta) -> std::io::Result<Option<embed::
 
 /// Put `meta`'s stars and label into the picture at `path`. `may` is
 /// asked once the file is known to need it, with nothing written yet;
-/// `moved` is called as the copy goes on.
+/// `go_on` is asked as the copy goes on and before the new file takes
+/// the old one's name, and its no leaves the old one.
 ///
 /// A link stays a link and the file it names is the one written; the
-/// file's permissions stay; one that may not be written is refused. The
-/// file's time is the write's, so a backup sees it changed.
+/// file's permissions, extended attributes, and creation date stay
+/// ([`carry_over`]); one that may not be written is refused. The file's
+/// time is the write's, so a backup sees it changed.
 pub fn put_marks(
     path: &Path,
     meta: &Meta,
     may: impl FnOnce() -> bool,
-    moved: impl FnMut(),
+    mut go_on: impl FnMut() -> bool,
 ) -> std::io::Result<Put> {
     let mut file = std::fs::File::open(path)?;
     let was = file.metadata()?;
@@ -91,12 +95,26 @@ pub fn put_marks(
     } else {
         path.to_path_buf()
     };
-    let staged = greycard_edit::Staged::write_with(&target, |to| plan.write(&mut file, to, moved))?;
+    let mut stopped = false;
+    let staged = greycard_edit::Staged::write_with(&target, |to| {
+        plan.write(&mut file, to, || {
+            stopped = !go_on();
+            if stopped {
+                return Err(std::io::Error::other("stopped"));
+            }
+            Ok(())
+        })
+    });
+    if stopped {
+        return Ok(Put::Stopped);
+    }
+    let staged = staged?;
     if self::plan(&mut std::fs::File::open(staged.temp())?, meta)?.is_some() {
         return Err(std::io::Error::other(
             "the file written does not say the rating; the old one is left",
         ));
     }
+    carry_over(&file, &was, staged.temp());
     // A volume with no permissions to set still takes the write.
     if let Err(e) = std::fs::set_permissions(staged.temp(), was.permissions()) {
         log::debug!("{}: its permissions not kept: {e}", target.display());
@@ -108,8 +126,56 @@ pub fn put_marks(
         ));
     }
     drop(file);
-    staged.commit()?;
-    Ok(Put::Written)
+    Ok(if staged.commit_while(go_on)? {
+        Put::Written
+    } else {
+        Put::Stopped
+    })
+}
+
+/// What the file `from` carries beside its bytes and its permissions,
+/// put on the one at `to`: its extended attributes, where a Mac keeps
+/// the Finder's tags and comments and Linux the access lists; and, where
+/// the system has a way to set it (a Mac, Windows), its creation date
+/// from `was`. What the volume at `to` does not take is left out, with a
+/// line in the log: the rating is not worth less for it, and the
+/// system's own attributes are refused as a rule.
+fn carry_over(from: &std::fs::File, was: &std::fs::Metadata, to: &Path) {
+    #[cfg(unix)]
+    {
+        use xattr::FileExt;
+        let names = from.list_xattr().map(Iterator::collect::<Vec<_>>);
+        for name in names.unwrap_or_default() {
+            let put = match from.get_xattr(&name) {
+                Ok(Some(value)) => xattr::set(to, &name, &value),
+                Ok(None) => Ok(()),
+                Err(e) => Err(e),
+            };
+            if let Err(e) = put {
+                log::debug!("{}: its {name:?} not kept: {e}", to.display());
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = from;
+    #[cfg(any(target_os = "macos", windows))]
+    {
+        #[cfg(target_os = "macos")]
+        use std::os::macos::fs::FileTimesExt;
+        #[cfg(windows)]
+        use std::os::windows::fs::FileTimesExt;
+        let put = was.created().and_then(|made| {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(to)?
+                .set_times(std::fs::FileTimes::new().set_created(made))
+        });
+        if let Err(e) = put {
+            log::debug!("{}: its creation date not kept: {e}", to.display());
+        }
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let _ = was;
 }
 
 #[cfg(test)]
@@ -128,7 +194,7 @@ mod tests {
     }
 
     fn put(path: &Path, meta: &Meta) -> Put {
-        put_marks(path, meta, || true, || {}).unwrap()
+        put_marks(path, meta, || true, || true).unwrap()
     }
 
     /// The stars and the label as greycard reads them inside a file.
@@ -233,7 +299,7 @@ mod tests {
         std::fs::remove_file(tiff).unwrap();
         let m = meta(3, Label::None);
         let good = std::fs::read(&jpeg).unwrap();
-        assert_eq!(put_marks(&jpeg, &m, || false, || {}).unwrap(), Put::Held);
+        assert_eq!(put_marks(&jpeg, &m, || false, || true).unwrap(), Put::Held);
         assert_eq!(std::fs::read(&jpeg).unwrap(), good);
 
         let mut torn = vec![0xff, 0xd8, 0xff, 0xe1, 0, 37];
@@ -242,7 +308,7 @@ mod tests {
         torn.extend(&good[2..]);
         for bytes in [torn, b"not a picture at all".to_vec()] {
             std::fs::write(&jpeg, &bytes).unwrap();
-            assert!(put_marks(&jpeg, &m, || true, || {}).is_err());
+            assert!(put_marks(&jpeg, &m, || true, || true).is_err());
             assert_eq!(std::fs::read(&jpeg).unwrap(), bytes);
         }
 
@@ -252,7 +318,7 @@ mod tests {
             std::fs::write(&jpeg, &theirs).unwrap();
             true
         };
-        assert!(put_marks(&jpeg, &m, meanwhile, || {}).is_err());
+        assert!(put_marks(&jpeg, &m, meanwhile, || true).is_err());
         assert_eq!(std::fs::read(&jpeg).unwrap(), theirs);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
     }
@@ -277,9 +343,98 @@ mod tests {
         mode(0o440);
         // Root may write any file, and is not refused.
         if std::fs::OpenOptions::new().write(true).open(&jpeg).is_err() {
-            let e = put_marks(&jpeg, &meta(4, Label::None), || true, || {}).unwrap_err();
+            let e = put_marks(&jpeg, &meta(4, Label::None), || true, || true).unwrap_err();
             assert_eq!(e.kind(), std::io::ErrorKind::PermissionDenied);
             assert_eq!(said(&jpeg).0, Some(3));
+        }
+    }
+
+    /// The new file has the old one's extended attributes, and its
+    /// creation date where the system lets one be set.
+    #[test]
+    fn what_a_file_carries_beside_its_bytes_stays() {
+        let dir = Scratch::new("carried");
+        for path in pictures(&dir) {
+            #[cfg(unix)]
+            let has = {
+                let names = [
+                    "user.greycard.test",
+                    #[cfg(target_os = "macos")]
+                    "com.apple.metadata:_kMDItemUserTags",
+                ];
+                // Some file systems keep none, a test's own among them.
+                let put = |n: &&str| xattr::set(&path, n, b"red\n6").is_ok();
+                let has: Vec<&str> = names.into_iter().filter(put).collect();
+                assert!(!has.is_empty() || !cfg!(target_os = "macos"));
+                has
+            };
+            #[cfg(any(target_os = "macos", windows))]
+            let made = {
+                #[cfg(target_os = "macos")]
+                use std::os::macos::fs::FileTimesExt;
+                #[cfg(windows)]
+                use std::os::windows::fs::FileTimesExt;
+                let made = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+                let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+                file.set_times(std::fs::FileTimes::new().set_created(made))
+                    .unwrap();
+                made
+            };
+            assert_eq!(put(&path, &meta(3, Label::Red)), Put::Written);
+            #[cfg(unix)]
+            for name in has {
+                let kept = xattr::get(&path, name).unwrap();
+                assert_eq!(kept.as_deref(), Some(b"red\n6".as_slice()), "{name}");
+            }
+            #[cfg(any(target_os = "macos", windows))]
+            assert_eq!(std::fs::metadata(&path).unwrap().created().unwrap(), made);
+        }
+    }
+
+    /// A write told to stop, in the copy or just before the new file
+    /// would take its place, leaves the old one and nothing beside it.
+    #[test]
+    fn a_write_told_to_stop_leaves_the_file() {
+        let dir = Scratch::new("stopped");
+        for path in pictures(&dir) {
+            let before = std::fs::read(&path).unwrap();
+            let files = || std::fs::read_dir(path.parent().unwrap()).unwrap().count();
+            let there = files();
+            let mut asked = 0;
+            let count = |stop_at: usize, asked: &mut usize| {
+                *asked = 0;
+                put_marks(
+                    &path,
+                    &meta(4, Label::None),
+                    || true,
+                    || {
+                        *asked += 1;
+                        *asked != stop_at
+                    },
+                )
+                .unwrap()
+            };
+            assert_eq!(count(1, &mut asked), Put::Stopped);
+            // The last ask of a write let through is the one at the end.
+            let copy = dir.join("whole").with_extension(path.extension().unwrap());
+            std::fs::copy(&path, &copy).unwrap();
+            let mut asks = 0;
+            let put = put_marks(
+                &copy,
+                &meta(4, Label::None),
+                || true,
+                || {
+                    asks += 1;
+                    true
+                },
+            );
+            assert_eq!(put.unwrap(), Put::Written);
+            std::fs::remove_file(&copy).unwrap();
+            assert!(asks > 1);
+            assert_eq!(count(asks, &mut asked), Put::Stopped);
+            assert_eq!(asked, asks);
+            assert_eq!(std::fs::read(&path).unwrap(), before);
+            assert_eq!(files(), there);
         }
     }
 }

@@ -51,6 +51,14 @@ the rating, and renamed over the old one, only while the old one has the
 size and time it was read with. A link stays a link, the permissions
 stay, and a read-only file is refused.
 
+It is a new file, so what the old one carried beside its bytes is put on
+it before it takes the name: the extended attributes on a Mac and Linux
+(the Finder's tags and comments, Linux's access lists), and the creation
+date on a Mac and Windows, whose systems let one be set. An attribute the
+volume refuses is left out with a line in the log, as the system's own
+are refused as a rule. A Mac's and Windows' access lists and Windows'
+alternate data streams are not carried, which the guide says.
+
 ## The hash
 
 A file's content hash is of its first 64 KB and its size, so a rewritten
@@ -72,9 +80,23 @@ indexer's word that a file was rewritten in place. Two things do not:
 
 The writes go one at a time on a thread of their own (`embed.rs` in the
 editor), behind the sidecars' own writer, since a TIFF may be some
-hundreds of MB. A frame rated again before its turn is written once. A
-move, a delete, and a backup wait for the thread; the quit does while it
-moves, and gives up after 5 s of nothing, which leaves the old file whole
+hundreds of MB. A frame rated again before its turn is written once.
+
+A move, a delete, and Move rejects take their own frames out of the queue
+and let the rest go on (`hold`). One being written is told to stop, which
+the copy hears at every megabyte, and is waited for 2 s at the most; past
+that it still never takes the file's name, since it asks again right
+before the rename. What was taken out is held while the frame is in hand,
+follows it to its new path, and is sent off once the move lands. A frame
+and the files beside it under its name count as one, as a move takes the
+camera's JPEG with its raw. A deleted frame is owed nothing: its rating is
+in the sidecar that went with it.
+
+A backup waits for the thread while it moves. After 2 s of nothing the
+one being written is stopped, and it and those not begun are held until
+the copy is done, or until its sheet is closed. By then a file the backup
+took has a copy on the archive, and is left alone as any other such file.
+The quit gives up after 5 s of nothing, which leaves the old file whole
 and the rating in the sidecar.
 
 ## Left open
@@ -82,14 +104,15 @@ and the rating in the sidecar.
 - A write that fails, or a file left alone, is said in the log only.
 - A camera's maker note may point at a larger preview after the picture's
   end by an offset of its own. The first write into such a JPEG moves
-  that preview, and the pointer is not mended.
-- `MicrosoftPhoto:Rating` in the packet, extended attributes, and a hard
-  link's other names are not followed.
+  that preview, and the pointer is not mended. The guide says so.
+- `MicrosoftPhoto:Rating` in the packet and a hard link's other names are
+  not followed.
 - A frame with no capture time in its EXIF sorts by its file's time,
   which the write moves.
 - An exported JPEG rated in greycard is no longer the bytes its export
   recorded, so the next export under Overwrite if changed takes it for
-  another's file and does not write over it unasked.
+  another's file and does not write over it unasked: the Export menu
+  asks, and the queue and the command line write beside it.
 - The camera's JPEG that goes with a raw as one frame is not written.
 - Keywords, title, and caption are not written into the file.
 - The change could go into the archive's copy too, which would keep the

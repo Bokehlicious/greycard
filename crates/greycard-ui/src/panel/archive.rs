@@ -937,6 +937,8 @@ fn close(st: &mut State, app: &App) {
     st.archive.asked = None;
     st.archive.plan = None;
     app.set_archive_open(false);
+    // The ratings held where the look gave up waiting for them.
+    crate::embed::resume(st);
     rejects::run_due(st, app);
 }
 

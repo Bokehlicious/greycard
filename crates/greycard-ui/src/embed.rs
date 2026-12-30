@@ -5,10 +5,12 @@
 //! The sidecar is the truth and goes first: a change is noted as its
 //! save is made ([`note`]), and handed to one thread once the save is on
 //! disk ([`saved`]). A picture of some hundred MB is copied whole there,
-//! so the window never waits for one but where the file is about to be
-//! moved, deleted, or backed up ([`finish`]), and at the quit. A frame
-//! rated again before its file's turn is written once, as it was rated
-//! last.
+//! so the window waits for one only before a backup and at the quit,
+//! while it moves ([`finish`]). A frame about to be moved or deleted is
+//! taken out of the queue, its write stopped if it was under way
+//! ([`hold`]), and goes once the move or the delete is done, from where
+//! it is then. A frame rated again before its file's turn is written
+//! once, as it was rated last.
 //!
 //! A file with a copy on an archive is left alone: its bytes are what
 //! pairs it with the copy, and a backup never writes over a picture
@@ -17,8 +19,9 @@
 //! is known once it is done ([`resume`]).
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -36,9 +39,14 @@ pub(crate) struct Embeds {
     /// The frames whose rating or label changed in a save not on disk
     /// yet, each with its meta then.
     owed: HashMap<PathBuf, Meta>,
-    /// Those whose save is on disk, held for a backup to end.
+    /// Those whose save is on disk, held for a backup, or the move or
+    /// the delete they are in, to end.
     held: HashMap<PathBuf, Meta>,
     queue: Arc<Queue>,
+    /// A test's own: the queue is left to its thread, not waited for as
+    /// it is filled.
+    #[cfg(test)]
+    unwaited: bool,
 }
 
 impl Embeds {
@@ -50,7 +58,24 @@ impl Embeds {
             }
         }
     }
+
+    /// Jobs not begun, and the write under way, stopped: held again. A
+    /// file rated since keeps its last rating: what is held already is
+    /// the newest, and what waits is newer than what is being written.
+    fn hold_back(&mut self, waiting: VecDeque<Job>, now: Option<&Writing>) {
+        for job in waiting {
+            self.held.entry(job.path).or_insert(job.meta);
+        }
+        if let Some((path, meta, stop)) = now {
+            stop.store(true, Ordering::Relaxed);
+            let _ = (self.held.entry(path.clone())).or_insert_with(|| meta.clone());
+        }
+    }
 }
+
+/// The file being written, what goes into it, and the word that ends
+/// the write.
+type Writing = (PathBuf, Meta, Arc<AtomicBool>);
 
 #[derive(Default)]
 struct Queue {
@@ -58,11 +83,15 @@ struct Queue {
     done: Condvar,
     /// Pieces copied, by every write: whether one still moves.
     moved: AtomicUsize,
+    /// A test's hold on the thread, before each write.
+    #[cfg(test)]
+    gate: Mutex<()>,
 }
 
 #[derive(Default)]
 struct Waiting {
     jobs: VecDeque<Job>,
+    now: Option<Writing>,
     /// The thread is there, and takes what is put in.
     running: bool,
     /// The files written since the window last asked.
@@ -138,7 +167,65 @@ pub(crate) fn forget(st: &mut State, path: &Path) {
     st.work.embeds.held.remove(path);
 }
 
-/// Send off what is held, unless a copy to or from an archive runs.
+/// The most a move or a delete waits for the write of a file of its own
+/// to stop.
+const STOP_WAIT: Duration = crate::sidecars::LEAVE_WRITE_WAIT;
+
+/// Pictures told by folder and by name without the extension, as a
+/// move or a delete takes the JPEG beside its raw.
+struct Touched<'a>(HashSet<(&'a Path, &'a OsStr)>);
+
+impl<'a> Touched<'a> {
+    fn key(path: &Path) -> Option<(&Path, &OsStr)> {
+        Some((path.parent()?, path.file_stem()?))
+    }
+
+    fn of(frames: impl IntoIterator<Item = &'a PathBuf>) -> Self {
+        Self(frames.into_iter().filter_map(|f| Self::key(f)).collect())
+    }
+
+    fn has(&self, path: &Path) -> bool {
+        Self::key(path).is_some_and(|k| self.0.contains(&k))
+    }
+}
+
+/// `frames` are about to be moved or deleted: those waiting are taken
+/// out of the queue and held, and the write of one is stopped and waited
+/// for, [`STOP_WAIT`] at the most. The other files go on. A write that
+/// does not answer by then ends without taking its file's name, whenever
+/// it does.
+pub(crate) fn hold(st: &mut State, frames: &[PathBuf]) {
+    let touched = Touched::of(frames);
+    let queue = Arc::clone(&st.work.embeds.queue);
+    let mut state = queue.lock();
+    let (theirs, others): (VecDeque<Job>, VecDeque<Job>) =
+        (state.jobs.drain(..)).partition(|j| touched.has(&j.path));
+    state.jobs = others;
+    let since = Instant::now();
+    let now = state.now.as_ref().filter(|(path, ..)| touched.has(path));
+    st.work.embeds.hold_back(theirs, now);
+    while state.now.as_ref().is_some_and(|(p, ..)| touched.has(p)) {
+        let left = STOP_WAIT.saturating_sub(since.elapsed());
+        if left.is_zero() {
+            tracing::warn!("ratings: a picture's file does not answer; not waited for");
+            break;
+        }
+        state = (queue.done.wait_timeout(state, left))
+            .unwrap_or_else(PoisonError::into_inner)
+            .0;
+    }
+    drop(state);
+    land(st);
+}
+
+/// The frame at `was` is at `to` after a move, and what it is owed with
+/// it: before [`resume`].
+pub(crate) fn moved(st: &mut State, was: &Path, to: &Path) {
+    st.work.embeds.file_moved(was, to);
+}
+
+/// Send off what is held, unless a copy to or from an archive runs; and
+/// but for what a move or a delete under way has in hand.
 pub(crate) fn resume(st: &mut State) {
     if st.archive.busy() || st.work.embeds.held.is_empty() {
         return;
@@ -146,9 +233,19 @@ pub(crate) fn resume(st: &mut State) {
     let roots = &st.views.library.roots;
     let archives =
         (!roots.archives().is_empty()).then(|| (st.views.index_path.clone(), roots.clone()));
+    let in_hand = Touched::of(
+        (st.sheets.moving.iter().flat_map(|m| &m.planned))
+            .chain(st.sheets.deleting.iter().flat_map(|d| &d.planned)),
+    );
+    let free: Vec<(PathBuf, Meta)> = (st.work.embeds.held)
+        .extract_if(|path, _| !in_hand.has(path))
+        .collect();
+    if free.is_empty() {
+        return;
+    }
     let queue = Arc::clone(&st.work.embeds.queue);
     let mut state = queue.lock();
-    for (path, meta) in st.work.embeds.held.drain() {
+    for (path, meta) in free {
         state.jobs.retain(|j| j.path != path);
         state.jobs.push_back(Job {
             path,
@@ -171,29 +268,38 @@ pub(crate) fn resume(st: &mut State) {
     }
     drop(state);
     #[cfg(test)]
-    finish(st, None);
+    if !st.work.embeds.unwaited {
+        finish(st, None);
+    }
 }
 
 /// The thread: each file in its turn, until none waits.
 fn run(queue: &Queue) {
     loop {
-        let job = {
+        let (job, stop) = {
             let mut state = queue.lock();
+            state.now = None;
+            queue.done.notify_all();
             let Some(job) = state.jobs.pop_front() else {
                 state.running = false;
-                queue.done.notify_all();
                 break;
             };
-            job
+            let stop = Arc::new(AtomicBool::new(false));
+            state.now = Some((job.path.clone(), job.meta.clone(), Arc::clone(&stop)));
+            (job, stop)
         };
+        #[cfg(test)]
+        drop(queue.gate.lock());
+        let go_on = || !stop.load(Ordering::Relaxed);
         let name = file_name(&job.path);
         let put = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             embedded::put_marks(
                 &job.path,
                 &job.meta,
-                || !on_an_archive(&job),
+                || go_on() && !on_an_archive(&job) && go_on(),
                 || {
                     queue.moved.fetch_add(1, Ordering::Relaxed);
+                    go_on()
                 },
             )
         }))
@@ -201,6 +307,10 @@ fn run(queue: &Queue) {
         queue.moved.fetch_add(1, Ordering::Relaxed);
         match put {
             Ok(Put::Same) => {}
+            Ok(Put::Held | Put::Stopped) if !go_on() => {
+                tracing::debug!("{name}: its rating waits, the file being in use");
+            }
+            Ok(Put::Stopped) => {}
             Ok(Put::Held) => tracing::info!(
                 "{name}: it has a copy on an archive, so its rating is in the sidecar alone"
             ),
@@ -260,10 +370,11 @@ fn land(st: &mut State) {
     }
 }
 
-/// Wait for the files being written: before one is moved, deleted, or
-/// copied to an archive, and at the quit. With `stall`, given up once
-/// nothing has moved for that long, those not begun let go: their rating
-/// is in the sidecar, and one cut off leaves the old file whole.
+/// Wait for the files being written: before a copy to an archive, and at
+/// the quit. With `stall`, given up once nothing has moved for that
+/// long: the one being written is stopped, and it and those not begun are
+/// held, to go when the copy is done. At the quit they go no more: their
+/// rating is in the sidecar, and one cut off leaves the old file whole.
 pub(crate) fn finish(st: &mut State, stall: Option<Duration>) {
     let queue = Arc::clone(&st.work.embeds.queue);
     let mut state = queue.lock();
@@ -280,11 +391,12 @@ pub(crate) fn finish(st: &mut State, stall: Option<Duration>) {
         }
         if stall.is_some_and(|s| since.elapsed() >= s) && state.running {
             tracing::warn!(
-                "ratings: a picture's file does not answer; {} more left with their rating in \
-                 the sidecar alone",
+                "ratings: a picture's file does not answer; {} more wait with it, their rating \
+                 in the sidecar",
                 state.jobs.len()
             );
-            state.jobs.clear();
+            let waiting = std::mem::take(&mut state.jobs);
+            st.work.embeds.hold_back(waiting, state.now.as_ref());
             break;
         }
     }
@@ -453,6 +565,265 @@ mod tests {
         assert_eq!(std::fs::read(&files[0]).unwrap(), before);
         assert_eq!(rated(&files[0]), 4);
         assert_eq!(stars(&files[1]), Some(4));
+        drop(st);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    type Unwaited = (
+        crate::App,
+        std::rc::Rc<crate::Shared>,
+        std::rc::Rc<crate::Worker>,
+        Vec<PathBuf>,
+    );
+
+    /// A window over JPEGs of `names`, the queue left to its thread.
+    fn unwaited(dir: &Path, names: &[&str]) -> Unwaited {
+        let files: Vec<PathBuf> = names.iter().map(|n| dir.join(n)).collect();
+        for f in &files {
+            write_jpeg_with_packet(f, None);
+        }
+        let app = window(files.len());
+        let (state, worker) = state_for(&app, files.clone());
+        {
+            let mut st = state.borrow_mut();
+            st.window.write_sidecars = true;
+            st.window.embed_ratings = true;
+            st.work.embeds.unwaited = true;
+        }
+        (app, state, worker, files)
+    }
+
+    /// Until the thread has taken up a file.
+    fn taken_up(queue: &Queue) {
+        let since = Instant::now();
+        while queue.lock().now.is_none() {
+            assert!(
+                since.elapsed() < Duration::from_secs(20),
+                "nothing taken up"
+            );
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// A frame about to be moved is taken out of the queue at once,
+    /// whatever is written before it; one whose own write does not
+    /// answer is waited for no longer than the limit, and the write
+    /// never lands under the old name. Neither goes while the move has
+    /// it, and both go into the files where they are after it. The rest
+    /// of the queue goes on.
+    #[test]
+    fn a_move_waits_for_its_own_files_alone() {
+        let dir = scratch("hold");
+        let (_app, state, _worker, files) = unwaited(&dir, &["a.jpg", "b.jpg", "c.jpg"]);
+        let mut st = state.borrow_mut();
+        let queue = Arc::clone(&st.work.embeds.queue);
+        let gate = queue.gate.lock().unwrap();
+        for (i, stars) in [(0, 3), (1, 4), (2, 5)] {
+            rate(&mut st, i, stars);
+        }
+        taken_up(&queue);
+
+        let since = Instant::now();
+        hold(&mut st, &files[1..2]);
+        assert!(
+            since.elapsed() < STOP_WAIT,
+            "another's write not waited for"
+        );
+        hold(&mut st, &files[..1]);
+        assert!(since.elapsed() >= STOP_WAIT);
+        assert_eq!(st.work.embeds.held.len(), 2);
+        drop(gate);
+        finish(&mut st, None);
+        assert_eq!(
+            files.iter().map(|f| stars(f)).collect::<Vec<_>>(),
+            [None, None, Some(5)]
+        );
+
+        // Moved, and a save of another frame lands meanwhile.
+        let to = dir.join("moved.jpg");
+        std::fs::rename(&files[1], &to).unwrap();
+        moved(&mut st, &files[1], &to);
+        resume(&mut st);
+        finish(&mut st, None);
+        assert_eq!((stars(&files[0]), stars(&to)), (Some(3), Some(4)));
+        assert!(!files[1].exists());
+        drop(st);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// A write already copying stops for a delete of its file.
+    #[test]
+    fn a_write_under_way_stops_for_its_file() {
+        let dir = scratch("stop");
+        let (_app, state, _worker, files) = unwaited(&dir, &["a.jpg"]);
+        let mut st = state.borrow_mut();
+        let queue = Arc::clone(&st.work.embeds.queue);
+        let (up, is_up) = std::sync::mpsc::channel();
+        let answers = std::thread::scope(|s| {
+            s.spawn(|| {
+                // The write let go on once it has been told to stop.
+                let gate = queue.gate.lock().unwrap();
+                up.send(()).unwrap();
+                let told = |q: &Waiting| {
+                    (q.now.as_ref()).is_some_and(|(.., stop)| stop.load(Ordering::Relaxed))
+                };
+                let since = Instant::now();
+                while !told(&queue.lock()) && since.elapsed() < Duration::from_secs(20) {
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+                drop(gate);
+            });
+            is_up.recv().unwrap();
+            rate(&mut st, 0, 3);
+            taken_up(&queue);
+            let since = Instant::now();
+            hold(&mut st, &files);
+            since.elapsed()
+        });
+        assert!(answers < STOP_WAIT, "{answers:?}");
+        assert_eq!(stars(&files[0]), None);
+        forget(&mut st, &files[0]);
+        resume(&mut st);
+        finish(&mut st, None);
+        assert_eq!(stars(&files[0]), None, "a deleted frame is owed nothing");
+        drop(st);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// While a move has a frame in hand, a rating of another sends that
+    /// one alone; the camera's JPEG beside a raw counts as the raw's.
+    #[test]
+    fn what_a_move_has_in_hand_is_told_by_its_name() {
+        let frames = [PathBuf::from("/p/a.CR3"), PathBuf::from("/p/b.jpg")];
+        let touched = Touched::of(&frames);
+        for (path, has) in [
+            ("/p/a.jpg", true),
+            ("/p/b.jpg", true),
+            ("/p/c.jpg", false),
+            ("/q/a.jpg", false),
+            ("/p/a-1.jpg", false),
+        ] {
+            assert_eq!(touched.has(Path::new(path)), has, "{path}");
+        }
+    }
+
+    /// A drive that stalls as a backup begins: the wait ends, no rating
+    /// is let go of, and all are in their files once it is done.
+    #[test]
+    fn a_stall_holds_the_ratings_for_later() {
+        let dir = scratch("stall");
+        let (_app, state, _worker, files) = unwaited(&dir, &["a.jpg", "b.jpg", "c.jpg"]);
+        let mut st = state.borrow_mut();
+        let queue = Arc::clone(&st.work.embeds.queue);
+        let gate = queue.gate.lock().unwrap();
+        for (i, stars) in [(0, 3), (1, 4), (2, 5)] {
+            rate(&mut st, i, stars);
+        }
+        taken_up(&queue);
+        finish(&mut st, Some(Duration::from_millis(100)));
+        assert_eq!(st.work.embeds.held.len(), 3);
+        drop(gate);
+        finish(&mut st, None);
+        assert!(files.iter().all(|f| stars(f).is_none()), "held");
+        resume(&mut st);
+        finish(&mut st, None);
+        assert_eq!(
+            files.iter().map(|f| stars(f)).collect::<Vec<_>>(),
+            [Some(3), Some(4), Some(5)]
+        );
+        drop(st);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// Move rejects goes ahead with ratings waiting, and each is in its
+    /// file where the move put it, and in one that stayed.
+    #[test]
+    fn the_rejects_take_their_ratings_with_them() {
+        let dir = scratch("rejects");
+        let (app, state, worker, files) = unwaited(&dir, &["a.jpg", "b.jpg", "c.jpg"]);
+        let mut st = state.borrow_mut();
+        let queue = Arc::clone(&st.work.embeds.queue);
+        let gate = queue.gate.lock().unwrap();
+        for (i, stars) in [(0, 3), (1, 4), (2, 5)] {
+            if i > 0 {
+                st.sidecars[i].meta.flag = greycard_edit::meta::Flag::Reject;
+            }
+            rate(&mut st, i, stars);
+        }
+        taken_up(&queue);
+        let since = Instant::now();
+        crate::panel::cull::move_rejects(&mut st, &app, &worker);
+        assert!(since.elapsed() < STOP_WAIT, "a's write not waited for");
+        assert_eq!(st.files, files[..1]);
+        drop(gate);
+        finish(&mut st, None);
+        let out = |name: &str| dir.join("rejects").join(name);
+        assert_eq!(
+            [&files[0], &out("b.jpg"), &out("c.jpg")].map(|f| stars(f)),
+            [Some(3), Some(4), Some(5)]
+        );
+        assert!(!files[1].exists() && !files[2].exists());
+        assert!(st.work.embeds.held.is_empty());
+        drop(st);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// A move on its own thread the same, a rating of another frame
+    /// given meanwhile sending off no more than that one.
+    #[test]
+    fn a_move_takes_its_ratings_with_it() {
+        use crate::panel::move_frames::{start_move, tests::land_all};
+        let dir = scratch("moves");
+        let dest = dir.join("dest");
+        std::fs::create_dir_all(&dest).unwrap();
+        let (app, state, worker, files) = unwaited(&dir, &["a.jpg", "b.jpg", "c.jpg"]);
+        let mut st = state.borrow_mut();
+        let queue = Arc::clone(&st.work.embeds.queue);
+        let gate = queue.gate.lock().unwrap();
+        for (i, stars) in [(0, 3), (1, 4)] {
+            rate(&mut st, i, stars);
+        }
+        taken_up(&queue);
+        start_move(&mut st, &app, &worker, vec![files[1].clone()], dest.clone());
+        rate(&mut st, 2, 5);
+        let held: Vec<_> = st.work.embeds.held.keys().cloned().collect();
+        assert_eq!(held, files[1..2]);
+        land_all(&mut st, &app, &worker);
+        assert!(st.work.embeds.held.is_empty());
+        drop(gate);
+        finish(&mut st, None);
+        assert_eq!(
+            [&files[0], &dest.join("b.jpg"), &files[2]].map(|f| stars(f)),
+            [Some(3), Some(4), Some(5)]
+        );
+        assert!(!files[1].exists());
+        drop(st);
+        crate::testing::remove_dir_retry(&dir);
+    }
+
+    /// A frame rated again while its first rating is being written keeps
+    /// the last through a stall, however often.
+    #[test]
+    fn the_last_rating_is_the_one_held() {
+        let dir = scratch("last");
+        let (_app, state, _worker, files) = unwaited(&dir, &["a.jpg"]);
+        let mut st = state.borrow_mut();
+        let queue = Arc::clone(&st.work.embeds.queue);
+        let gate = queue.gate.lock().unwrap();
+        rate(&mut st, 0, 3);
+        taken_up(&queue);
+        rate(&mut st, 0, 4);
+        let stall = Some(Duration::from_millis(50));
+        finish(&mut st, stall);
+        assert_eq!(st.work.embeds.held[&files[0]].rating, 4);
+        // Again, the first write still there and a newer one held.
+        st.work.embeds.held.get_mut(&files[0]).unwrap().rating = 5;
+        finish(&mut st, stall);
+        assert_eq!(st.work.embeds.held[&files[0]].rating, 5);
+        resume(&mut st);
+        drop(gate);
+        finish(&mut st, None);
+        assert_eq!(stars(&files[0]), Some(5));
         drop(st);
         crate::testing::remove_dir_retry(&dir);
     }
