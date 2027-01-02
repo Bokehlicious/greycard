@@ -366,6 +366,9 @@ fn with_the_archive_away_the_write_waits_and_the_catch_up_converges() {
     );
     assert_eq!(pending_for(&db, &nas).len(), 1);
     assert_eq!(app.get_sync_note(), "1 edit waiting for Archive");
+    // The cloud says it too, from the save alone: marked, no count.
+    assert_eq!(app.get_archive_header(), "1 edit waiting for Archive");
+    assert!(app.get_archive_header_behind());
     {
         let mut st = state.borrow_mut();
         st.current = Some(1);
@@ -401,6 +404,8 @@ fn with_the_archive_away_the_write_waits_and_the_catch_up_converges() {
     );
     assert!(pending_for(&db, &nas).is_empty());
     assert_eq!(app.get_sync_note(), "");
+    assert_eq!(app.get_archive_header(), "Back up...");
+    assert!(!app.get_archive_header_behind());
     {
         let mut st = state.borrow_mut();
         heard_from(&mut st, &app, &nas, true);
@@ -576,8 +581,9 @@ fn a_copy_a_newer_build_saved_is_left_and_so_is_ours() {
     land_sent(&state, &app, &worker);
     let copy = nas.join("shoot").join("a.tif");
     let path = Sidecar::find(&copy).unwrap();
-    let newer = r#"{"floors": {"read": 10, "write": 48}, "current": {"version": 48, "light": {"exposure": -1.0}}, "saved": 99}"#;
-    std::fs::write(&path, newer).unwrap();
+    let newer = r#"{"floors": {"read": 10, "write": NEWER}, "current": {"version": NEWER, "light": {"exposure": -1.0}}, "saved": 99}"#
+        .replace("NEWER", &(greycard_edit::Floors::KNOWN + 1).to_string());
+    std::fs::write(&path, &newer).unwrap();
     save(&state, 2.0);
     land_sent(&state, &app, &worker);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);

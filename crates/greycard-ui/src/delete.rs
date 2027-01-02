@@ -441,133 +441,361 @@ pub fn shared_xmp(raw: &Path, companions: &[PathBuf], folders: &mut Folders) -> 
     (!others).then_some(short)
 }
 
+/// The most that goes to the trash in one call; one frame always does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Batch {
+    pub frames: usize,
+    /// Of paths, each with [`PATH_OVERHEAD`].
+    pub bytes: usize,
+}
+
+/// The bound for the Finder. A call is one `osascript`, which waits for
+/// it: a call a frame made twenty frames take minutes. The Finder is
+/// given two minutes to answer an Apple event, so a call is not let
+/// grow without end either. The whole list is one argument of the
+/// `osascript`, and macOS allows 1 MiB of arguments and environment
+/// together; escaping can at worst triple a path, which still leaves
+/// most of it.
+pub const FINDER: Batch = Batch {
+    frames: 32,
+    bytes: 64 * 1024,
+};
+
+/// A call a frame, where a call costs next to nothing: a refusal then
+/// stops before any other frame is asked for.
+pub const ONE_FRAME: Batch = Batch {
+    frames: 1,
+    bytes: usize::MAX,
+};
+
+/// This platform's.
+pub const BATCH: Batch = if cfg!(target_os = "macos") {
+    FINDER
+} else {
+    ONE_FRAME
+};
+
+/// What the script puts around each path: `POSIX file "", `.
+const PATH_OVERHEAD: usize = 16;
+
+/// A frame checked at the moment it goes, and what of it is there.
+struct Ready {
+    frame: PathBuf,
+    /// Whether the frame itself is; its sidecars go without it too.
+    there: bool,
+    companions: Vec<PathBuf>,
+    sidecars: Vec<PathBuf>,
+}
+
+impl Ready {
+    /// Each of `d`'s files checked again, or why the frame is refused.
+    fn check(d: &Doomed, allowed: &[PathBuf]) -> Result<Self, String> {
+        let present = |paths: &[PathBuf]| -> Result<Vec<PathBuf>, String> {
+            let (mut out, mut refused) = (Vec::new(), None);
+            for p in paths {
+                match deletable(p, allowed) {
+                    Ok(true) => out.push(p.clone()),
+                    Ok(false) => {}
+                    Err(why) => refused = Some(why),
+                }
+            }
+            refused.map_or(Ok(out), Err)
+        };
+        Ok(Self {
+            there: deletable(&d.frame, allowed)?,
+            sidecars: present(&d.sidecars)?,
+            companions: present(&d.companions)?,
+            frame: d.frame.clone(),
+        })
+    }
+
+    /// Its files that are there, the frame first.
+    fn files(&self) -> impl Iterator<Item = &PathBuf> {
+        self.there
+            .then_some(&self.frame)
+            .into_iter()
+            .chain(&self.companions)
+            .chain(&self.sidecars)
+    }
+
+    /// Count it as deleted whole.
+    fn went(self, done: &mut Deleted) {
+        done.sidecars += self.sidecars.len();
+        done.companions.extend(self.companions);
+        done.vanished += usize::from(!self.there);
+        done.frames.push(self.frame);
+    }
+
+    /// Count what of it the disk says went, when the trash stopped: a
+    /// frame whose raw went is gone though a sidecar stayed. Its files
+    /// still there are given back, and how many sidecars went.
+    fn went_in_part(self, done: &mut Deleted) -> (Vec<PathBuf>, usize) {
+        let left: Vec<PathBuf> = self
+            .companions
+            .iter()
+            .chain(&self.sidecars)
+            .filter(|p| still(p))
+            .cloned()
+            .collect();
+        let sidecars_gone = self.sidecars.iter().filter(|s| !still(s)).count();
+        if !still(&self.frame) {
+            done.sidecars += sidecars_gone;
+            done.companions
+                .extend(self.companions.into_iter().filter(|c| !still(c)));
+            done.vanished += usize::from(!self.there);
+            done.frames.push(self.frame);
+        }
+        (left, sidecars_gone)
+    }
+
+    /// The trash refused it, `why`: what went is counted, and the
+    /// refusal said from what is on disk.
+    fn refused(self, why: String, done: &mut Deleted) {
+        let (frame, was_gone) = (self.frame.clone(), !self.there);
+        let frame_gone = !still(&frame);
+        let (left, sidecars_gone) = self.went_in_part(done);
+        done.trash_refused = Some(Refusal {
+            frame,
+            why,
+            frame_gone,
+            was_gone,
+            left,
+            sidecars_gone,
+        });
+    }
+}
+
+/// Whether anything is at `p`, a link itself included, or may be: a file
+/// is known gone only where its folder is still there without it. A
+/// drive pulled out or a share dropped while the trash had a batch
+/// would else have every frame of it counted deleted.
+fn still(p: &Path) -> bool {
+    match std::fs::symlink_metadata(p) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let folder = p.parent().filter(|d| !d.as_os_str().is_empty());
+            !folder.unwrap_or(Path::new(".")).is_dir()
+        }
+        _ => true,
+    }
+}
+
 /// Delete what `plan` names, `how`. `trash` is the system trash for
 /// [`How::Trash`] (the window's `panel::delete::system_trash`, or a
 /// stand-in under test) and is never called for [`How::Permanent`].
 ///
-/// Each frame is checked again at the moment it goes: one gone since
+/// Each frame is checked again just before it goes: one gone since
 /// the sheet counts as gone and its sidecars still go; one that has
-/// become a link, or whose folder has, is refused. The trash takes a
-/// frame's files in one call, the frame first. It stops at its first
-/// error, so after a refusal what went is read back from the disk: a
-/// frame whose raw went is counted gone even when a sidecar stayed.
-/// The first refusal stops the delete, the frames after it untried,
-/// and the permanent path is never taken in its place.
+/// become a link, or whose folder has, is refused. The trash takes the
+/// files of up to [`BATCH`]'s frames in one call, each frame's
+/// together and the frame first; what a call that failed left is read
+/// back from the disk and tried a frame at a time, so what is said is
+/// what a call a frame would have said. A frame whose raw went is
+/// counted gone even when a sidecar stayed. The first frame refused
+/// stops the delete, the frames after it untried, and the permanent
+/// path is never taken in its place.
 pub fn delete(
     plan: &Plan,
     how: How,
     allowed: &[PathBuf],
     trash: impl Fn(&[PathBuf]) -> Result<(), String>,
 ) -> Deleted {
+    delete_in(plan, how, allowed, BATCH, trash)
+}
+
+/// [`delete`] with the most a call may take given, so the batches are
+/// tested on every platform.
+fn delete_in(
+    plan: &Plan,
+    how: How,
+    allowed: &[PathBuf],
+    most: Batch,
+    trash: impl Fn(&[PathBuf]) -> Result<(), String>,
+) -> Deleted {
     let mut done = Deleted::default();
-    for (n, d) in plan.frames.iter().enumerate() {
-        let there = match deletable(&d.frame, allowed) {
-            Ok(there) => there,
+    match how {
+        How::Trash => {
+            let mut rest = &plan.frames[..];
+            while !rest.is_empty() && done.trash_refused.is_none() {
+                let batch = next_batch(rest, allowed, most);
+                let (now, after) = rest.split_at(batch.len());
+                trash_batch(now, batch, allowed, &trash, &mut done);
+                rest = after;
+            }
+            done.untried += rest.len();
+        }
+        How::Permanent => {
+            for d in &plan.frames {
+                match Ready::check(d, allowed) {
+                    Ok(ready) => remove(ready, &mut done),
+                    Err(why) => done.failed.push((d.frame.clone(), why)),
+                }
+            }
+        }
+    }
+    done
+}
+
+/// The first of `frames` that go to the trash in one call, each checked:
+/// as many as `most` lets, and always one. A frame naming a file the
+/// batch already has waits for the next, where it is found gone.
+fn next_batch(frames: &[Doomed], allowed: &[PathBuf], most: Batch) -> Vec<Result<Ready, String>> {
+    let mut batch = Vec::new();
+    let mut held: HashSet<PathBuf> = HashSet::new();
+    let mut bytes = 0;
+    for d in frames.iter().take(most.frames) {
+        let checked = Ready::check(d, allowed);
+        if let Ok(ready) = &checked {
+            bytes += ready
+                .files()
+                .map(|p| p.as_os_str().len() + PATH_OVERHEAD)
+                .sum::<usize>();
+            if !held.is_empty() && (bytes > most.bytes || ready.files().any(|p| held.contains(p))) {
+                break;
+            }
+            held.extend(ready.files().cloned());
+        }
+        batch.push(checked);
+    }
+    batch
+}
+
+/// Put `batch`, the frames `doomed` as checked, in the trash: in one
+/// call, then a call a frame for those the disk says it left. A frame
+/// it took part of before it failed is the one it refused.
+fn trash_batch(
+    doomed: &[Doomed],
+    batch: Vec<Result<Ready, String>>,
+    allowed: &[PathBuf],
+    trash: &impl Fn(&[PathBuf]) -> Result<(), String>,
+    done: &mut Deleted,
+) {
+    let files: Vec<PathBuf> = batch
+        .iter()
+        .flatten()
+        .flat_map(Ready::files)
+        .cloned()
+        .collect();
+    let failed = if files.is_empty() {
+        None
+    } else {
+        trash(&files).err()
+    };
+    let asked: Vec<usize> = (0..batch.len())
+        .filter(|&n| batch[n].as_ref().is_ok_and(|r| r.files().next().is_some()))
+        .collect();
+    // A frame alone in its call: the call's answer is the frame's.
+    let alone = asked.len() == 1;
+    if let Some(why) = &failed
+        && !alone
+    {
+        tracing::warn!(
+            "the trash failed on {} frames in one call: {why}",
+            asked.len()
+        );
+    }
+    // Failed, with no frame left to ask it again about: it stopped at
+    // the last.
+    let stopped_at = asked
+        .last()
+        .copied()
+        .filter(|_| alone || !files.iter().any(|p| still(p)));
+    for (n, (d, checked)) in doomed.iter().zip(batch).enumerate() {
+        if done.trash_refused.is_some() {
+            after_refusal(checked, failed.as_deref(), done);
+            continue;
+        }
+        let ready = match checked {
+            Ok(ready) => ready,
             Err(why) => {
                 done.failed.push((d.frame.clone(), why));
                 continue;
             }
         };
-        let mut sidecars = Vec::new();
-        let mut refused = None;
-        for s in &d.sidecars {
-            match deletable(s, allowed) {
-                Ok(true) => sidecars.push(s.clone()),
-                Ok(false) => {}
-                Err(why) => refused = Some(why),
+        let all = ready.files().count();
+        let left = ready.files().filter(|p| still(p)).count();
+        match &failed {
+            Some(why) if stopped_at == Some(n) || (0 < left && left < all) => {
+                ready.refused(why.clone(), done);
             }
-        }
-        if let Some(why) = refused {
-            done.failed.push((d.frame.clone(), why));
-            continue;
-        }
-        let mut companions = Vec::new();
-        for c in &d.companions {
-            match deletable(c, allowed) {
-                Ok(true) => companions.push(c.clone()),
-                Ok(false) => {}
-                Err(why) => refused = Some(why),
-            }
-        }
-        if let Some(why) = refused {
-            done.failed.push((d.frame.clone(), why));
-            continue;
-        }
-        match how {
-            How::Trash => {
-                let all: Vec<PathBuf> = there
-                    .then(|| d.frame.clone())
-                    .into_iter()
-                    .chain(companions.iter().cloned())
-                    .chain(sidecars.iter().cloned())
-                    .collect();
-                if !all.is_empty()
-                    && let Err(why) = trash(&all)
-                {
-                    let still = |p: &PathBuf| std::fs::symlink_metadata(p).is_ok();
-                    let left_sidecars = sidecars.iter().filter(|s| still(s)).count();
-                    let sidecars_gone = sidecars.len() - left_sidecars;
-                    let companions_gone: Vec<PathBuf> =
-                        companions.iter().filter(|c| !still(c)).cloned().collect();
-                    let left: Vec<PathBuf> = companions
-                        .iter()
-                        .chain(&sidecars)
-                        .filter(|s| still(s))
-                        .cloned()
-                        .collect();
-                    let frame_gone = !still(&d.frame);
-                    if frame_gone {
-                        done.frames.push(d.frame.clone());
-                        done.sidecars += sidecars_gone;
-                        done.companions.extend(companions_gone);
-                        if !there {
-                            done.vanished += 1;
-                        }
+            _ if alone || left == 0 => ready.went(done),
+            _ => {
+                // Checked again, as it goes now and not with the batch.
+                let again: Vec<PathBuf> = match Ready::check(d, allowed) {
+                    Ok(now) => now.files().cloned().collect(),
+                    Err(why) => {
+                        done.failed.push((d.frame.clone(), why));
+                        continue;
                     }
-                    done.trash_refused = Some(Refusal {
-                        frame: d.frame.clone(),
-                        why,
-                        frame_gone,
-                        was_gone: !there,
-                        left,
-                        sidecars_gone,
-                    });
-                    done.untried = plan.frames.len() - n - 1;
-                    break;
-                }
-                done.sidecars += sidecars.len();
-                done.companions.extend(companions);
-            }
-            How::Permanent => {
-                if there && let Err(e) = std::fs::remove_file(&d.frame) {
-                    done.failed.push((d.frame.clone(), e.to_string()));
-                    continue;
-                }
-                for c in companions {
-                    match std::fs::remove_file(&c) {
-                        Ok(()) => done.companions.push(c),
-                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                        Err(e) => {
-                            tracing::warn!("{}: not deleted with its raw: {e}", c.display());
-                            done.companions_left.push((c, e.to_string()));
-                        }
-                    }
-                }
-                for s in &sidecars {
-                    match std::fs::remove_file(s) {
-                        Ok(()) => done.sidecars += 1,
-                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                        Err(e) => tracing::warn!("{}: not deleted: {e}", s.display()),
-                    }
+                };
+                let answer = if again.is_empty() {
+                    Ok(())
+                } else {
+                    trash(&again)
+                };
+                match answer {
+                    Ok(()) => ready.went(done),
+                    Err(why) => ready.refused(why, done),
                 }
             }
         }
-        if !there {
-            done.vanished += 1;
-        }
-        done.frames.push(d.frame.clone());
     }
-    done
+}
+
+/// A frame of a batch after the one refused: not tried on its own, but
+/// the call may have taken it, or part of it, all the same. `failed` is
+/// the call's error, said of a JPEG it left when it took the raw.
+fn after_refusal(checked: Result<Ready, String>, failed: Option<&str>, done: &mut Deleted) {
+    let Ok(ready) = checked else {
+        done.untried += 1;
+        return;
+    };
+    if ready.files().all(|p| still(p)) {
+        done.untried += 1;
+        return;
+    }
+    let frame = ready.frame.clone();
+    if still(&frame) {
+        done.untried += 1;
+    } else if let Some(why) = failed {
+        let left = ready.companions.iter().filter(|c| still(c));
+        done.companions_left
+            .extend(left.map(|c| (c.clone(), why.to_string())));
+    }
+    let (left, _) = ready.went_in_part(done);
+    if !left.is_empty() {
+        tracing::warn!("{}: the trash left {left:?} of it", frame.display());
+    }
+}
+
+/// Remove a frame and what goes with it for good. A sidecar or a JPEG
+/// that will not go stays, said; the frame itself that will not go
+/// keeps them all.
+fn remove(ready: Ready, done: &mut Deleted) {
+    if ready.there
+        && let Err(e) = std::fs::remove_file(&ready.frame)
+    {
+        done.failed.push((ready.frame, e.to_string()));
+        return;
+    }
+    for c in ready.companions {
+        match std::fs::remove_file(&c) {
+            Ok(()) => done.companions.push(c),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                tracing::warn!("{}: not deleted with its raw: {e}", c.display());
+                done.companions_left.push((c, e.to_string()));
+            }
+        }
+    }
+    for s in &ready.sidecars {
+        match std::fs::remove_file(s) {
+            Ok(()) => done.sidecars += 1,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => tracing::warn!("{}: not deleted: {e}", s.display()),
+        }
+    }
+    done.vanished += usize::from(!ready.there);
+    done.frames.push(ready.frame);
 }
 
 /// The camera's JPEGs that go with the frames, as a list's middle
@@ -936,1065 +1164,4 @@ pub(crate) mod known {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::known::*;
-    use super::*;
-    use greycard_edit::meta::Flag;
-
-    fn scratch(what: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "greycard-delete-{what}-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    /// Every file under `dir`, by its path below it, sorted.
-    fn all(dir: &Path) -> Vec<String> {
-        fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
-            for e in std::fs::read_dir(dir).unwrap().flatten() {
-                let p = e.path();
-                if e.file_type().unwrap().is_dir() {
-                    walk(root, &p, out);
-                } else {
-                    out.push(p.strip_prefix(root).unwrap().to_string_lossy().into_owned());
-                }
-            }
-        }
-        let mut out = Vec::new();
-        walk(dir, dir, &mut out);
-        out.sort();
-        out
-    }
-
-    /// A shoot of five: A with a `.gcd` beside and an XMP of each name,
-    /// B with its `.gcd` under the hidden folder, C with nothing, D a
-    /// JPEG beside a raw of the same stem sharing an XMP, and a note
-    /// that is no one's.
-    fn shoot(dir: &Path) -> Vec<PathBuf> {
-        let names = ["A.CR3", "B.CR3", "C.CR3", "D.CR3", "D.JPG"];
-        let files: Vec<PathBuf> = names.iter().map(|n| dir.join(n)).collect();
-        for f in &files {
-            std::fs::write(f, b"raw").unwrap();
-        }
-        let mut s = Sidecar::default();
-        s.meta.flag = Flag::Reject;
-        s.save(&files[0]).unwrap();
-        greycard_edit_io::xmp::save(&files[0], &s.meta, None).unwrap();
-        std::fs::write(
-            greycard_edit_io::xmp::long_path(&files[0]),
-            greycard_edit_io::xmp::fresh(&s.meta, None),
-        )
-        .unwrap();
-        s.save_unchecked(&files[1], Placement::Folder).unwrap();
-        std::fs::write(dir.join("D.xmp"), b"shared").unwrap();
-        std::fs::write(dir.join("notes.txt"), b"mine").unwrap();
-        files
-    }
-
-    fn never(_: &[PathBuf]) -> Result<(), String> {
-        panic!("the trash is not for a permanent delete");
-    }
-
-    #[test]
-    fn the_sheet_offers_the_trash_where_there_is_one_and_never_both_unasked() {
-        // A platform with a trash: the trash alone.
-        assert_eq!(
-            offer(true, false),
-            Offer {
-                trash: true,
-                permanent: false
-            }
-        );
-        // The trash refused this folder before: both, the trash still
-        // the default and the permanent one a choice.
-        assert_eq!(
-            offer(true, true),
-            Offer {
-                trash: true,
-                permanent: true
-            }
-        );
-        // No trash at all: the permanent one alone.
-        for refused in [false, true] {
-            assert_eq!(
-                offer(false, refused),
-                Offer {
-                    trash: false,
-                    permanent: true
-                }
-            );
-        }
-        // Every platform this is built for has one.
-        const { assert!(TRASH_SUPPORTED) };
-    }
-
-    #[test]
-    fn a_permanent_delete_takes_the_frames_and_their_sidecars_and_nothing_else() {
-        let dir = scratch("selection");
-        let files = shoot(&dir);
-        let ok = allowed(std::slice::from_ref(&dir));
-        // A, B and the JPEG of D.
-        let chosen = [files[0].clone(), files[1].clone(), files[4].clone()];
-        let p = plan(&chosen, &[], &ok, false);
-        assert!(p.refused.is_empty(), "{:?}", p.refused);
-        assert_eq!(p.frames.len(), 3);
-        // A's .gcd and both XMPs, B's .gcd under the hidden folder;
-        // D's XMP is the raw's and the JPEG's both, so neither's.
-        assert_eq!(p.sidecars(), 4);
-        let done = delete(&p, How::Permanent, &ok, never);
-        assert_eq!(done.frames, chosen);
-        assert_eq!(done.sidecars, 4);
-        assert_eq!(done.vanished, 0);
-        assert!(done.failed.is_empty() && done.trash_refused.is_none());
-        assert_eq!(all(&dir), ["C.CR3", "D.CR3", "D.xmp", "notes.txt"]);
-        greycard_render::testing::remove_dir_retry(&dir);
-    }
-
-    /// What saves put aside beside a frame's `.gcd`, in either place
-    /// (other writers' files kept, files that would not parse), goes to
-    /// the trash with it; names of the shape that are another frame's,
-    /// or none of ours, stay.
-    #[test]
-    fn what_saves_put_aside_goes_to_the_trash_with_the_frame() {
-        let dir = scratch("asides");
-        let bin = dir.join("bin");
-        let shoot_dir = dir.join("shoot");
-        std::fs::create_dir_all(&bin).unwrap();
-        std::fs::create_dir_all(shoot_dir.join(greycard_edit::SIDECAR_FOLDER)).unwrap();
-        let files = shoot(&shoot_dir);
-        for name in [
-            "A.CR3.gcd.other",
-            "A.CR3.gcd.3.other",
-            "A.CR3.gcd.bad",
-            ".greycard/A.CR3.gcd.2.other",
-            "A.CR3.gcd.1.other",
-            "AA.CR3.gcd.other",
-            "C.CR3.gcd.other",
-        ] {
-            std::fs::write(shoot_dir.join(name), b"x").unwrap();
-        }
-        let ok = allowed(std::slice::from_ref(&shoot_dir));
-        let p = plan(&[files[0].clone()], &[], &ok, false);
-        assert_eq!(
-            p.sidecars(),
-            3 + 4,
-            "the .gcd, two XMPs, and four set aside"
-        );
-        let trashed = std::cell::RefCell::new(Vec::new());
-        let done = delete(&p, How::Trash, &ok, |paths: &[PathBuf]| {
-            for p in paths {
-                let to = bin.join(trashed.borrow().len().to_string());
-                greycard_core::testing::rename_retry(p, &to);
-                trashed
-                    .borrow_mut()
-                    .push(p.strip_prefix(&shoot_dir).unwrap().to_path_buf());
-            }
-            Ok(())
-        });
-        assert_eq!(done.sidecars, 7);
-        let mut trashed = trashed.into_inner();
-        trashed.sort();
-        let want: Vec<PathBuf> = [
-            ".greycard/A.CR3.gcd.2.other",
-            "A.CR3",
-            "A.CR3.gcd",
-            "A.CR3.gcd.3.other",
-            "A.CR3.gcd.bad",
-            "A.CR3.gcd.other",
-            "A.CR3.xmp",
-            "A.xmp",
-        ]
-        .iter()
-        .map(PathBuf::from)
-        .collect();
-        assert_eq!(trashed, want);
-        for stays in ["A.CR3.gcd.1.other", "AA.CR3.gcd.other", "C.CR3.gcd.other"] {
-            assert!(shoot_dir.join(stays).exists(), "{stays}");
-        }
-        greycard_render::testing::remove_dir_retry(&dir);
-    }
-
-    /// A raw takes the camera's JPEG beside it, the JPEG's own sidecar
-    /// and the short XMP the two share, said in the summary; apart, or
-    /// with the JPEG chosen as a frame of its own, the raw goes alone.
-    #[test]
-    fn a_raw_takes_its_jpeg_and_their_shared_xmp_unless_apart() {
-        let dir = scratch("pair");
-        for name in [
-            "P.CR3",
-            "P.JPG",
-            "P.xmp",
-            "P.JPG.gcd",
-            "Q.CR3",
-            "Q.JPG",
-            "R.CR3",
-        ] {
-            std::fs::write(dir.join(name), b"x").unwrap();
-        }
-        let ok = allowed(std::slice::from_ref(&dir));
-        let p = plan(&[dir.join("P.CR3"), dir.join("R.CR3")], &[], &ok, false);
-        assert!(p.refused.is_empty(), "{:?}", p.refused);
-        assert_eq!(p.frames[0].companions, [dir.join("P.JPG")]);
-        assert!(p.frames[1].companions.is_empty());
-        assert_eq!(p.companions(), 1);
-        assert_eq!(p.sidecars(), 2, "the JPEG's .gcd and the pair's XMP");
-        let done = delete(&p, How::Permanent, &ok, never);
-        assert_eq!(
-            (done.frames.len(), done.companions.len(), done.sidecars),
-            (2, 1, 2)
-        );
-        assert_eq!(all(&dir), ["Q.CR3", "Q.JPG"]);
-        assert_eq!(
-            summary(&done, How::Permanent, &[]),
-            "deleted permanently: 2 frames, 1 camera JPEG and 2 sidecars"
-        );
-        // Half a pair, a JPEG that would not go with its raw, is said.
-        let half = Deleted {
-            companions_left: vec![(dir.join("P.JPG"), "denied".into())],
-            ..done.clone()
-        };
-        assert!(
-            summary(&half, How::Permanent, &[])
-                .ends_with("; 1 camera JPEG left where it was when its raw went (P.JPG: denied)"),
-            "{}",
-            summary(&half, How::Permanent, &[])
-        );
-        // Apart, the raw is planned alone; and a JPEG chosen beside its
-        // raw is a frame of its own, not the raw's.
-        let p = plan(&[dir.join("Q.CR3")], &[], &ok, true);
-        assert!(p.frames[0].companions.is_empty());
-        let both = [dir.join("Q.CR3"), dir.join("Q.JPG")];
-        let p = plan(&both, &both, &ok, false);
-        assert_eq!(p.frames.len(), 2);
-        assert_eq!(p.companions(), 0);
-        greycard_render::testing::remove_dir_retry(&dir);
-    }
-
-    /// Issue 469: an export of ours named as the camera's JPEG beside
-    /// its raw is no companion. A delete of the raw leaves it, and takes
-    /// the raw's short XMP, which the export makes no claim on; one with
-    /// no packet that the raw's sidecar records is left too. The camera's
-    /// JPEG beside another raw goes with it as ever.
-    #[test]
-    fn a_raw_leaves_an_export_of_ours_named_as_its_jpeg() {
-        use greycard_core::testing::exports;
-        let dir = scratch("export");
-        for name in ["P.CR3", "P.xmp", "Q.CR3", "R.CR3"] {
-            std::fs::write(dir.join(name), b"x").unwrap();
-        }
-        exports::write_later(&dir.join("P.jpg"), &exports::marked_jpeg("P.CR3"));
-        std::fs::write(dir.join("Q.JPG"), exports::plain_jpeg()).unwrap();
-        // R's exported with no packet, as under Metadata None, and on
-        // record in its sidecar.
-        let (r, out) = (dir.join("R.CR3"), dir.join("R.jpg"));
-        let mut bytes = exports::plain_jpeg();
-        bytes.extend(b"R");
-        exports::write_later(&out, &bytes);
-        let mut sidecar = Sidecar::default();
-        let edit = sidecar.current().clone();
-        assert!(sidecar.record_export(
-            &edit,
-            greycard_edit::Exported {
-                file: out.to_string_lossy().into_owned(),
-                preset: None,
-                at: 1,
-                fingerprint: None,
-                bytes: Some(bytes.len() as u64),
-                hash: Some(blake3::hash(&bytes).to_hex().to_string()),
-            }
-        ));
-        sidecar.save(&r).unwrap();
-        let ok = allowed(std::slice::from_ref(&dir));
-        let chosen = [dir.join("P.CR3"), dir.join("Q.CR3"), r.clone()];
-        let p = plan(&chosen, &[], &ok, false);
-        assert!(p.refused.is_empty(), "{:?}", p.refused);
-        assert!(p.frames[0].companions.is_empty());
-        assert_eq!(p.frames[0].sidecars, [dir.join("P.xmp")]);
-        assert_eq!(p.frames[1].companions, [dir.join("Q.JPG")]);
-        assert!(p.frames[2].companions.is_empty());
-        delete(&p, How::Permanent, &ok, never);
-        assert_eq!(all(&dir), ["P.jpg", "R.jpg"]);
-        greycard_render::testing::remove_dir_retry(&dir);
-    }
-
-    /// What a delete of 2,000 of the camera's pairs, each raw with a
-    /// sidecar, reads on the window's thread to tell the JPEGs from
-    /// exports of ours. With the library's rows of the folder: no head
-    /// and no sidecar, a stat of each JPEG and of each raw's `.gcd`
-    /// only. Without them: each JPEG's head once, kept for the next
-    /// plan, and each raw's sidecar, since a JPEG with no packet of ours
-    /// may be an export under Metadata None that the sidecar records.
-    #[test]
-    fn a_plan_over_the_cameras_pairs_reads_each_head_once_and_none_the_index_knows() {
-        use greycard_core::kept::{reads_of, unwatch_reads_under, watch_reads_under};
-        const PAIRS: usize = 2000;
-        let root = scratch("camera-pairs");
-        let dir = root.join("shoot");
-        std::fs::create_dir_all(&dir).unwrap();
-        let (raws, jpegs) = camera_pairs(&dir, PAIRS);
-        let (lib, marks) = indexed(&root.join("library.sqlite"), &[&dir]);
-        let ok = allowed(std::slice::from_ref(&dir));
-        let heads = || jpegs.iter().map(|j| reads_of(j)).sum::<u64>();
-        watch_reads_under(&dir, std::time::Duration::ZERO);
-        let known = plan_with(
-            &raws,
-            companions_known(&raws, &[], false, Some(&marks)),
-            &ok,
-        );
-        let by_index = (heads(), sidecars_read(&dir));
-        let p = plan(&raws, &[], &ok, false);
-        let first = (heads(), sidecars_read(&dir));
-        let again = plan(&raws, &[], &ok, false);
-        let second = (heads(), sidecars_read(&dir));
-        unwatch_reads_under(&dir);
-        assert_eq!(by_index, (0, 0), "the index's rows, nothing read");
-        assert_eq!(first, (PAIRS as u64, PAIRS), "each head and sidecar once");
-        assert_eq!(second, (PAIRS as u64, 2 * PAIRS), "the heads kept");
-        assert_eq!(p.companions(), PAIRS);
-        assert_eq!(known, p);
-        assert_eq!(again, p);
-        drop(lib);
-        greycard_render::testing::remove_dir_retry(&root);
-    }
-
-    /// Issue 469, a shoot copied with its exports by a copy that keeps
-    /// no times: a raw and an export of ours of one time. A delete of
-    /// the raw leaves the export, by its packet, and leaves one with no
-    /// packet that the raw's sidecar records; the camera's JPEG of the
-    /// same time goes with its raw. With the index's rows too, a JPEG
-    /// written over since the index read it is read again.
-    #[test]
-    fn a_raw_copied_with_its_export_leaves_it_whatever_the_times() {
-        use greycard_core::testing::exports;
-        let root = scratch("copied");
-        let dir = root.join("shoot");
-        std::fs::create_dir_all(&dir).unwrap();
-        let chosen = copied_shoot(&dir);
-        let ok = allowed(std::slice::from_ref(&dir));
-        let check = |p: &Plan| {
-            assert!(p.refused.is_empty(), "{:?}", p.refused);
-            assert!(p.frames[0].companions.is_empty(), "the export stays");
-            assert_eq!(p.frames[1].companions, [dir.join("Q.JPG")]);
-            assert!(p.frames[2].companions.is_empty(), "the recorded one stays");
-        };
-        check(&plan(&chosen, &[], &ok, false));
-        let (lib, marks) = indexed(&root.join("library.sqlite"), &[&dir]);
-        let known = |chosen: &[PathBuf]| {
-            plan_with(
-                chosen,
-                companions_known(chosen, &[], false, Some(&marks)),
-                &ok,
-            )
-        };
-        check(&known(&chosen));
-        // The camera's JPEG written over with an export since the pass:
-        // its row is stale, so it is read, and stays.
-        exports::write_later(&dir.join("Q.JPG"), &exports::marked_jpeg("Q.CR3"));
-        assert!(known(&chosen).frames[1].companions.is_empty());
-        let p = plan(&chosen, &[], &ok, false);
-        delete(&p, How::Permanent, &ok, never);
-        assert_eq!(all(&dir), ["P.jpg", "Q.JPG", "R.jpg"]);
-        drop(lib);
-        greycard_render::testing::remove_dir_retry(&root);
-    }
-
-    /// An export retouched in a program that drops our mark is neither
-    /// marked nor the bytes on record: a delete of its raw leaves it by
-    /// the record's name and folder, with the index's rows and without.
-    /// The camera's JPEG goes, its raw exported elsewhere or never.
-    #[test]
-    fn a_retouched_export_stays_when_its_raw_is_deleted() {
-        for by_index in [false, true] {
-            let root = scratch(if by_index {
-                "retouched-known"
-            } else {
-                "retouched"
-            });
-            let dir = root.join("shoot");
-            std::fs::create_dir_all(&dir).unwrap();
-            let raws = retouched_shoot(&dir);
-            let (lib, marks) = indexed(&root.join("library.sqlite"), &[&dir]);
-            let ok = allowed(std::slice::from_ref(&dir));
-            let found = companions_known(&raws, &[], false, by_index.then_some(&marks));
-            let p = plan_with(&raws, found, &ok);
-            assert!(p.refused.is_empty(), "{:?}", p.refused);
-            delete(&p, How::Permanent, &ok, never);
-            assert_eq!(all(&dir), ["P.jpg"], "by index: {by_index}");
-            drop(lib);
-            greycard_render::testing::remove_dir_retry(&root);
-        }
-    }
-
-    /// A `.dng` beside the camera's raw, exported and the export
-    /// retouched: a delete of the camera's raw, which the JPEG pairs with
-    /// by name, or of both raws, leaves it, with the index's rows and
-    /// without, and when the export was written while the sheet was open.
-    #[test]
-    fn a_retouched_export_of_the_dng_stays_when_the_cameras_raw_is_deleted() {
-        use greycard_core::testing::exports;
-        for (by_index, both) in [(false, false), (false, true), (true, false), (true, true)] {
-            let root = scratch("retouched-dng");
-            let dir = root.join("shoot");
-            std::fs::create_dir_all(&dir).unwrap();
-            let raws = [dir.join("P.CR3"), dir.join("P.DNG")];
-            for raw in &raws {
-                std::fs::write(raw, b"x").unwrap();
-            }
-            let jpeg = dir.join("P.jpg");
-            std::fs::write(&jpeg, exports::plain_jpeg()).unwrap();
-            let before = stamped(companions_known(&raws, &[], false, None));
-            assert_eq!(before[&raws[0]].len(), 1, "the camera's so far");
-            recorded_export(&raws[1], &jpeg, b"P");
-            let mut retouched = exports::plain_jpeg();
-            retouched.extend(b"retouched");
-            std::fs::write(&jpeg, &retouched).unwrap();
-            assert!(still_companions(before, &[]).is_empty());
-            set_times(&dir, yesterday());
-            let (lib, marks) = indexed(&root.join("library.sqlite"), &[&dir]);
-            let ok = allowed(std::slice::from_ref(&dir));
-            let chosen = if both { &raws[..] } else { &raws[..1] };
-            let found = companions_known(chosen, &[], false, by_index.then_some(&marks));
-            delete(&plan_with(chosen, found, &ok), How::Permanent, &ok, never);
-            assert!(!raws[0].exists());
-            assert!(jpeg.is_file(), "by index: {by_index}, both: {both}");
-            drop(lib);
-            greycard_render::testing::remove_dir_retry(&root);
-        }
-    }
-
-    /// Issue 469: a raw whose `.gcd` will not parse, or a newer build
-    /// wrote speaking of exports, keeps the JPEG beside it with the
-    /// index's rows too: the row says the `.gcd` is not to be taken at
-    /// its word, so the sidecar is asked, and fails safe.
-    #[test]
-    fn a_raw_whose_sidecar_will_not_read_leaves_its_jpeg() {
-        for broken in [true, false] {
-            let root = scratch(if broken { "broken-gcd" } else { "newer-gcd" });
-            let dir = root.join("shoot");
-            std::fs::create_dir_all(&dir).unwrap();
-            let (lib, marks, raw, jpeg) =
-                unsure_sidecar(&root.join("library.sqlite"), &dir, broken);
-            let row = &marks[&greycard_library::key_folder(&dir).join("IMG_1.CR3")];
-            assert!(row.sidecar_unsure && !row.exported, "{row:?}");
-            let ok = allowed(std::slice::from_ref(&dir));
-            let chosen = std::slice::from_ref(&raw);
-            let p = plan_with(
-                chosen,
-                companions_known(chosen, &[], false, Some(&marks)),
-                &ok,
-            );
-            assert!(p.frames[0].companions.is_empty(), "broken {broken}");
-            delete(&p, How::Permanent, &ok, never);
-            assert!(jpeg.is_file());
-            drop(lib);
-            greycard_render::testing::remove_dir_retry(&root);
-        }
-    }
-
-    /// Issue 469: a JPEG the index cannot vouch for, whose head will not
-    /// read, stays with the index's rows as without them.
-    #[test]
-    fn a_jpeg_whose_head_will_not_read_stays_with_the_index_too() {
-        use greycard_core::testing::exports;
-        let root = scratch("head-fails");
-        let dir = root.join("shoot");
-        std::fs::create_dir_all(&dir).unwrap();
-        let (raws, jpegs) = camera_pairs(&dir, 1);
-        let (lib, marks) = indexed(&root.join("library.sqlite"), &[&dir]);
-        // Written over since the pass, and not to be read.
-        let mut other = exports::plain_jpeg();
-        other.extend(b"since");
-        std::fs::write(&jpegs[0], &other).unwrap();
-        set_time(&jpegs[0], yesterday());
-        greycard_edit_io::ours::fail_reads_of(&jpegs[0]);
-        let ok = allowed(std::slice::from_ref(&dir));
-        let known = plan_with(
-            &raws,
-            companions_known(&raws, &[], false, Some(&marks)),
-            &ok,
-        );
-        let blind = plan(&raws, &[], &ok, false);
-        greycard_edit_io::ours::read_again(&jpegs[0]);
-        assert!(known.frames[0].companions.is_empty());
-        assert!(blind.frames[0].companions.is_empty());
-        drop(lib);
-        greycard_render::testing::remove_dir_retry(&root);
-    }
-
-    /// Issue 469: a raw come beside an export of ours whose row is from
-    /// before schema 37 (its mark never looked for) leaves the export:
-    /// the row vouches for nothing, so the export is read.
-    #[test]
-    fn a_raw_come_beside_an_export_from_before_the_step_leaves_it() {
-        let root = scratch("before-step");
-        let dir = root.join("shoot");
-        std::fs::create_dir_all(&dir).unwrap();
-        let (lib, marks, raw, export) =
-            export_from_before_the_step(&root.join("library.sqlite"), &dir);
-        let row = &marks[&greycard_library::key_folder(&dir).join("IMG_1.jpg")];
-        assert!(!row.read && row.made_from.is_none());
-        let ok = allowed(std::slice::from_ref(&dir));
-        let chosen = std::slice::from_ref(&raw);
-        let p = plan_with(
-            chosen,
-            companions_known(chosen, &[], false, Some(&marks)),
-            &ok,
-        );
-        assert!(p.frames[0].companions.is_empty(), "{:?}", p.frames[0]);
-        delete(&p, How::Permanent, &ok, never);
-        assert!(export.is_file());
-        drop(lib);
-        greycard_render::testing::remove_dir_retry(&root);
-    }
-
-    /// Issue 469: a camera's JPEG written over with an export of ours
-    /// while the delete's sheet is open stays at the confirm; another
-    /// companion, unchanged, goes as the sheet said.
-    #[test]
-    fn a_jpeg_written_over_while_the_sheet_is_open_is_asked_again() {
-        use greycard_core::testing::exports;
-        let dir = scratch("confirm");
-        for n in ["P", "Q"] {
-            std::fs::write(dir.join(format!("{n}.CR3")), b"x").unwrap();
-            std::fs::write(dir.join(format!("{n}.JPG")), exports::plain_jpeg()).unwrap();
-        }
-        let raws = [dir.join("P.CR3"), dir.join("Q.CR3")];
-        let found = stamped(companions_known(&raws, &[], false, None));
-        assert_eq!(found.len(), 2);
-        exports::write_later(&dir.join("P.JPG"), &exports::marked_jpeg("P.CR3"));
-        let at_confirm = still_companions(found, &[]);
-        assert!(!at_confirm.contains_key(&raws[0]), "{at_confirm:?}");
-        assert_eq!(at_confirm[&raws[1]], [dir.join("Q.JPG")]);
-        let ok = allowed(std::slice::from_ref(&dir));
-        let p = plan_with(&raws, at_confirm, &ok);
-        delete(&p, How::Permanent, &ok, never);
-        assert_eq!(all(&dir), ["P.JPG"]);
-        greycard_render::testing::remove_dir_retry(&dir);
-    }
-
-    /// Issue 469: the index's row is taken for a file only while it can
-    /// vouch for the file as it is on disk now; in every other case the
-    /// file is read. Each case a pair of its own, against a pass a day
-    /// old, said by whether the JPEG goes with its raw and what was
-    /// read: the JPEG's head, the raw's sidecar.
-    #[test]
-    fn a_row_the_disk_has_moved_on_from_is_read_past() {
-        use greycard_core::kept::{reads_of, unwatch_reads_under, watch_reads_under};
-        use greycard_core::testing::exports;
-        let root = scratch("stale");
-        let dir = root.join("shoot");
-        std::fs::create_dir_all(&dir).unwrap();
-        let names = [
-            "Fresh", "Replaced", "SameTime", "Recorded", "Coarse", "Grown", "JpegGone", "GcdGone",
-        ];
-        for n in names {
-            std::fs::write(dir.join(format!("{n}.CR3")), b"x").unwrap();
-            std::fs::write(dir.join(format!("{n}.JPG")), exports::plain_jpeg()).unwrap();
-            Sidecar::default()
-                .save(&dir.join(format!("{n}.CR3")))
-                .unwrap();
-        }
-        // Coarse: a sidecar padded to the length it will have once it
-        // records an export, so the record changes neither its size nor,
-        // on a coarse clock, its time: only that it was written a moment
-        // ago says the row may be behind.
-        let (raw, jpg) = (dir.join("Coarse.CR3"), dir.join("Coarse.JPG"));
-        let plain = std::fs::read(gcd(&raw)).unwrap();
-        let bytes = recorded_export(&raw, &jpg, b"C");
-        let recording = std::fs::read(gcd(&raw)).unwrap();
-        let mut padded = plain.clone();
-        padded.resize(recording.len(), b' ');
-        std::fs::write(gcd(&raw), &padded).unwrap();
-        std::fs::write(&jpg, &bytes).unwrap();
-        let day = yesterday();
-        set_times(&dir, day);
-        let now = std::time::SystemTime::now() - std::time::Duration::from_secs(1);
-        set_time(&gcd(&raw), now);
-        let (lib, marks) = indexed(&root.join("library.sqlite"), &[&dir]);
-
-        // Since the pass:
-        // Replaced: the JPEG written over with an export of ours.
-        let older = day - std::time::Duration::from_secs(3600);
-        std::fs::write(
-            dir.join("Replaced.JPG"),
-            exports::marked_jpeg("Replaced.CR3"),
-        )
-        .unwrap();
-        set_time(&dir.join("Replaced.JPG"), older);
-        // SameTime: the same, given back the time the row has.
-        std::fs::write(
-            dir.join("SameTime.JPG"),
-            exports::marked_jpeg("SameTime.CR3"),
-        )
-        .unwrap();
-        set_time(&dir.join("SameTime.JPG"), day);
-        let row = |n: &str| &marks[&greycard_library::key_folder(&dir).join(n)];
-        assert_eq!(
-            greycard_library::mtime_of(&std::fs::metadata(dir.join("SameTime.JPG")).unwrap()),
-            row("SameTime.JPG").mtime
-        );
-        // Recorded: the JPEG an export with no packet, now on record in
-        // the raw's sidecar, both of another time than the row's.
-        let (raw, jpg) = (dir.join("Recorded.CR3"), dir.join("Recorded.JPG"));
-        let bytes = recorded_export(&raw, &jpg, b"R");
-        std::fs::write(&jpg, &bytes).unwrap();
-        set_time(&jpg, older);
-        set_time(&gcd(&raw), older);
-        // Coarse: the record written over the padding, of the same size
-        // and the time the row has.
-        let raw = dir.join("Coarse.CR3");
-        std::fs::write(gcd(&raw), &recording).unwrap();
-        set_time(&gcd(&raw), now);
-        assert_eq!(row("Coarse.CR3").sidecar_size, Some(recording.len() as u64));
-        assert!(!row("Coarse.CR3").exported, "the pass saw no record");
-        // Grown: the same, of the time the row has and another size.
-        let (raw, jpg) = (dir.join("Grown.CR3"), dir.join("Grown.JPG"));
-        let at = std::fs::metadata(gcd(&raw)).unwrap().modified().unwrap();
-        let bytes = recorded_export(&raw, &jpg, b"G");
-        std::fs::write(&jpg, &bytes).unwrap();
-        set_time(&jpg, older);
-        set_time(&gcd(&raw), at);
-        // JpegGone and GcdGone: a file the row is of, removed.
-        std::fs::remove_file(dir.join("JpegGone.JPG")).unwrap();
-        std::fs::remove_file(gcd(&dir.join("GcdGone.CR3"))).unwrap();
-
-        let raws: Vec<PathBuf> = names.iter().map(|n| dir.join(format!("{n}.CR3"))).collect();
-        watch_reads_under(&dir, std::time::Duration::ZERO);
-        let before = sidecars_read(&dir);
-        let found = companions_known(&raws, &[], false, Some(&marks));
-        let asked: Vec<PathBuf> = greycard_edit_io::ours::RECORD_READS
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|p| p.starts_with(&dir))
-            .skip(before)
-            .cloned()
-            .collect();
-        let heads: Vec<u64> = names
-            .iter()
-            .map(|n| reads_of(&dir.join(format!("{n}.JPG"))))
-            .collect();
-        unwatch_reads_under(&dir);
-        let goes = |n: &str| {
-            found
-                .get(&dir.join(format!("{n}.CR3")))
-                .is_some_and(|c| c.contains(&dir.join(format!("{n}.JPG"))))
-        };
-        let read = |n: &str| asked.contains(&dir.join(format!("{n}.CR3")));
-        // (goes with its raw, head read, sidecar read)
-        let said = |n: &str, i: usize| (goes(n), heads[i] > 0, read(n));
-        assert_eq!(said("Fresh", 0), (true, false, false), "the row vouches");
-        assert_eq!(said("Replaced", 1), (false, true, false), "another time");
-        assert_eq!(said("SameTime", 2), (false, true, false), "another size");
-        assert_eq!(said("Recorded", 3), (false, true, true), "another .gcd");
-        assert_eq!(
-            said("Coarse", 4),
-            (false, false, true),
-            "a .gcd just written"
-        );
-        assert_eq!(
-            said("Grown", 5),
-            (false, true, true),
-            "a .gcd of another size"
-        );
-        assert_eq!(
-            said("JpegGone", 6),
-            (false, false, false),
-            "nothing to ask of"
-        );
-        assert_eq!(said("GcdGone", 7), (true, false, true), "the .gcd gone");
-        drop(lib);
-        greycard_render::testing::remove_dir_retry(&root);
-    }
-
-    /// Issue 229: another program's sidecar of the stem (`P.on1`) is no
-    /// picture. A raw's short XMP beside one goes with the raw, and so
-    /// does the one a raw and its JPEG share; the `.on1` stays.
-    #[test]
-    fn another_programs_sidecar_of_the_stem_leaves_the_short_xmp_with_the_raw() {
-        let dir = scratch("on1");
-        for name in [
-            "P.CR3", "P.xmp", "P.on1", "Q.CR3", "Q.JPG", "Q.xmp", "Q.on1",
-        ] {
-            std::fs::write(dir.join(name), b"x").unwrap();
-        }
-        let ok = allowed(std::slice::from_ref(&dir));
-        let p = plan(&[dir.join("P.CR3"), dir.join("Q.CR3")], &[], &ok, false);
-        assert!(p.refused.is_empty(), "{:?}", p.refused);
-        assert_eq!(p.frames[0].sidecars, [dir.join("P.xmp")]);
-        assert_eq!(p.frames[1].sidecars, [dir.join("Q.xmp")]);
-        delete(&p, How::Permanent, &ok, never);
-        assert_eq!(all(&dir), ["P.on1", "Q.on1"]);
-        greycard_render::testing::remove_dir_retry(&dir);
-    }
-
-    /// The first `.ORF` in `GREYCARD_SAMPLES` with its `.ORI` beside
-    /// it, copied to a scratch folder with a stem XMP: deleted with the
-    /// ORI there, the XMP goes with the ORF; with the ORF gone first,
-    /// it stays, nobody's. Nothing is touched beside the samples.
-    #[test]
-    #[ignore = "reads the folder named by GREYCARD_SAMPLES"]
-    fn the_samples_orf_deleted_beside_its_ori() {
-        let Some(samples) = std::env::var_os("GREYCARD_SAMPLES").map(PathBuf::from) else {
-            eprintln!("set GREYCARD_SAMPLES to a folder with an ORF and its ORI");
-            return;
-        };
-        let mut orfs: Vec<PathBuf> = std::fs::read_dir(&samples)
-            .unwrap()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("orf")))
-            .filter(|p| p.with_extension("ORI").is_file())
-            .collect();
-        orfs.sort();
-        let orf = orfs.first().expect("an ORF with its ORI");
-        for gone_first in [false, true] {
-            let dir = scratch("samples-ori");
-            let (here, ori) = (
-                dir.join(orf.file_name().unwrap()),
-                dir.join(orf.with_extension("ORI").file_name().unwrap()),
-            );
-            std::fs::copy(orf, &here).unwrap();
-            std::fs::copy(orf.with_extension("ORI"), &ori).unwrap();
-            let xmp = greycard_edit_io::xmp::short_path(&here);
-            std::fs::write(&xmp, b"<x/>").unwrap();
-            if gone_first {
-                std::fs::remove_file(&here).unwrap();
-            }
-            let ok = allowed(std::slice::from_ref(&dir));
-            let p = plan(std::slice::from_ref(&here), &[], &ok, false);
-            let done = delete(&p, How::Permanent, &ok, never);
-            println!(
-                "ORF {}: {} sidecars went; left {:?}",
-                if gone_first { "gone first" } else { "there" },
-                done.sidecars,
-                all(&dir)
-            );
-            assert_eq!(xmp.exists(), gone_first);
-            assert!(ori.exists());
-            greycard_render::testing::remove_dir_retry(&dir);
-        }
-    }
-
-    /// A High Res Shot's merge goes with its JPEG and the stem's XMP;
-    /// its single frame stays, with its own sidecars, and takes none of
-    /// the merge's.
-    #[test]
-    fn an_orf_takes_the_stems_xmp_and_leaves_its_ori_whole() {
-        let dir = scratch("ori");
-        for name in [
-            "P.ORF",
-            "P.ORI",
-            "P.JPG",
-            "P.xmp",
-            "P.ORF.gcd",
-            "P.ORI.gcd",
-            "P.ORI.xmp",
-        ] {
-            std::fs::write(dir.join(name), b"x").unwrap();
-        }
-        // A JPEG and sidecars that read, the ORI's too: where one will
-        // not, the JPEG is left as an export of ours may be.
-        std::fs::write(
-            dir.join("P.JPG"),
-            greycard_core::testing::exports::plain_jpeg(),
-        )
-        .unwrap();
-        std::fs::write(dir.join("P.ORF.gcd"), b"{}").unwrap();
-        std::fs::write(dir.join("P.ORI.gcd"), b"{}").unwrap();
-        let ok = allowed(std::slice::from_ref(&dir));
-        let ori = plan(&[dir.join("P.ORI")], &[], &ok, false);
-        assert!(ori.frames[0].companions.is_empty());
-        assert_eq!(ori.sidecars(), 2, "its .gcd and its own XMP");
-        let p = plan(&[dir.join("P.ORF")], &[], &ok, false);
-        assert_eq!(p.frames[0].companions, [dir.join("P.JPG")]);
-        assert_eq!(p.sidecars(), 2, "its .gcd and the stem's XMP");
-        delete(&p, How::Permanent, &ok, never);
-        assert_eq!(all(&dir), ["P.ORI", "P.ORI.gcd", "P.ORI.xmp"]);
-        greycard_render::testing::remove_dir_retry(&dir);
-
-        // The ORF gone from the disk already: a delete of the ORF
-        // takes its `.gcd` alone, and the ORI's takes its own only;
-        // the stem's XMP is neither's and stays.
-        let dir = scratch("ori-gone");
-        for name in ["P.ORI", "P.ORI.gcd", "P.xmp", "P.ORF.gcd"] {
-            std::fs::write(dir.join(name), b"x").unwrap();
-        }
-        let ok = allowed(std::slice::from_ref(&dir));
-        let p = plan(&[dir.join("P.ORF")], &[], &ok, false);
-        assert_eq!(p.sidecars(), 1, "its .gcd, not the stem's XMP");
-        delete(&p, How::Permanent, &ok, never);
-        assert_eq!(all(&dir), ["P.ORI", "P.ORI.gcd", "P.xmp"]);
-        let ori = plan(&[dir.join("P.ORI")], &[], &ok, false);
-        assert_eq!(ori.sidecars(), 1, "its .gcd alone");
-        delete(&ori, How::Permanent, &ok, never);
-        assert_eq!(all(&dir), ["P.xmp"]);
-        greycard_render::testing::remove_dir_retry(&dir);
-    }
-
-    #[test]
-    fn a_path_outside_the_folder_or_a_link_is_refused_whole() {
-        let dir = scratch("outside");
-        let shoot_dir = dir.join("shoot");
-        let elsewhere = dir.join("elsewhere");
-        std::fs::create_dir_all(&shoot_dir).unwrap();
-        std::fs::create_dir_all(&elsewhere).unwrap();
-        let files = shoot(&shoot_dir);
-        let away = elsewhere.join("E.CR3");
-        std::fs::write(&away, b"raw").unwrap();
-        let ok = allowed(std::slice::from_ref(&shoot_dir));
-        // Outside the folder; and through `..` back out of it.
-        let sneaky = shoot_dir.join("..").join("elsewhere").join("E.CR3");
-        let p = plan(&[away.clone(), sneaky, files[2].clone()], &[], &ok, false);
-        assert_eq!(p.frames.len(), 1);
-        assert_eq!(p.refused.len(), 2);
-        assert!(p.refused[0].1.contains("not in the folder open"));
-        let done = delete(&p, How::Permanent, &ok, never);
-        assert_eq!(done.frames, [files[2].clone()]);
-        assert!(away.exists());
-        #[cfg(unix)]
-        {
-            // A frame that is a link, and a frame whose sidecar is:
-            // each stays, whole, and the file linked to is untouched.
-            let link = shoot_dir.join("L.CR3");
-            std::os::unix::fs::symlink(&away, &link).unwrap();
-            let linked_gcd = Sidecar::path_for(&files[3]);
-            std::os::unix::fs::symlink(&away, &linked_gcd).unwrap();
-            let p = plan(&[link.clone(), files[3].clone()], &[], &ok, false);
-            assert!(p.frames.is_empty(), "{p:?}");
-            assert!(p.refused[0].1.contains("is a link"));
-            assert!(p.refused[1].1.contains("is a link"));
-            // A hidden folder that is a link to elsewhere: B's sidecar
-            // is outside, and B stays.
-            let hidden = shoot_dir.join(SIDECAR_FOLDER);
-            greycard_core::testing::rename_retry(&hidden, dir.join("hidden"));
-            std::os::unix::fs::symlink(dir.join("hidden"), &hidden).unwrap();
-            let p = plan(std::slice::from_ref(&files[1]), &[], &ok, false);
-            assert!(p.frames.is_empty(), "{p:?}");
-            assert!(link.exists() && away.exists() && files[3].exists());
-            assert!(files[1].exists());
-        }
-        greycard_render::testing::remove_dir_retry(&dir);
-    }
-
-    #[test]
-    fn a_frame_gone_between_the_sheet_and_the_confirm_is_counted_gone() {
-        let dir = scratch("vanished");
-        let files = shoot(&dir);
-        let ok = allowed(std::slice::from_ref(&dir));
-        let p = plan(&[files[0].clone(), files[2].clone()], &[], &ok, false);
-        // Both gone by another hand, one of them with its sidecar.
-        std::fs::remove_file(&files[0]).unwrap();
-        std::fs::remove_file(&files[2]).unwrap();
-        std::fs::remove_file(Sidecar::path_for(&files[0])).unwrap();
-        let done = delete(&p, How::Permanent, &ok, never);
-        assert_eq!(done.frames, [files[0].clone(), files[2].clone()]);
-        assert_eq!(done.vanished, 2);
-        // A's two XMPs were still there, and went.
-        assert_eq!(done.sidecars, 2);
-        assert!(done.failed.is_empty());
-        let hidden_b = Path::new(SIDECAR_FOLDER).join("B.CR3.gcd");
-        assert_eq!(
-            all(&dir),
-            [
-                hidden_b.to_string_lossy().as_ref(),
-                "B.CR3",
-                "D.CR3",
-                "D.JPG",
-                "D.xmp",
-                "notes.txt"
-            ]
-        );
-        // And a whole folder gone: nothing to do, nothing panics.
-        greycard_render::testing::remove_dir_retry(&dir);
-        let done = delete(&p, How::Permanent, &ok, never);
-        assert!(done.frames.is_empty());
-        assert_eq!(done.failed.len(), 2);
-    }
-
-    /// The trash's side, with a stand-in for the trash: a frame and its
-    /// sidecars go in one call, and a refusal stops there with the
-    /// rest where they were and nothing deleted for good in its place.
-    #[test]
-    fn a_trash_that_refuses_stops_the_delete_and_deletes_nothing_for_good() {
-        let dir = scratch("trash");
-        let bin = dir.join("bin");
-        let shoot_dir = dir.join("shoot");
-        std::fs::create_dir_all(&bin).unwrap();
-        std::fs::create_dir_all(&shoot_dir).unwrap();
-        let files = shoot(&shoot_dir);
-        let ok = allowed(std::slice::from_ref(&shoot_dir));
-        let calls = std::cell::RefCell::new(Vec::new());
-        // Takes A's, refuses B's.
-        let stand_in = |paths: &[PathBuf]| {
-            calls.borrow_mut().push(paths.len());
-            if paths.iter().any(|p| p.ends_with("B.CR3")) {
-                return Err("no trash on this disk".to_string());
-            }
-            for p in paths {
-                greycard_core::testing::rename_retry(p, bin.join(p.file_name().unwrap()));
-            }
-            Ok(())
-        };
-        let chosen = [files[0].clone(), files[1].clone(), files[2].clone()];
-        let p = plan(&chosen, &[], &ok, false);
-        let done = delete(&p, How::Trash, &ok, stand_in);
-        assert_eq!(*calls.borrow(), [4, 2]);
-        assert_eq!(done.frames, [files[0].clone()]);
-        assert_eq!(done.sidecars, 3);
-        let r = done.trash_refused.clone().unwrap();
-        assert_eq!(r.frame, files[1]);
-        assert_eq!(r.why, "no trash on this disk");
-        assert!(!r.frame_gone && r.sidecars_gone == 0);
-        assert_eq!(done.untried, 1);
-        assert!(files[1].exists() && files[2].exists());
-        assert!(Sidecar::path_in(&files[1], Placement::Folder).exists());
-        assert_eq!(all(&bin), ["A.CR3", "A.CR3.gcd", "A.CR3.xmp", "A.xmp"]);
-        let said = summary(&done, How::Trash, &[]);
-        assert_eq!(
-            said,
-            "moved to the trash: 1 frame and 3 sidecars; the trash refused B.CR3 \
-             (no trash on this disk); 2 frames still where they were: ask again to \
-             delete permanently"
-        );
-        greycard_render::testing::remove_dir_retry(&dir);
-    }
-
-    /// The trash stops at its first error: here it takes the raw and
-    /// refuses the sidecar. The frame is gone and counted so, and the
-    /// status says the sidecar stayed rather than that the raw was
-    /// refused.
-    #[test]
-    fn a_trash_that_takes_the_raw_and_refuses_the_sidecar_is_said_as_it_was() {
-        let dir = scratch("half");
-        let bin = dir.join("bin");
-        let shoot_dir = dir.join("shoot");
-        std::fs::create_dir_all(&bin).unwrap();
-        std::fs::create_dir_all(&shoot_dir).unwrap();
-        let files = shoot(&shoot_dir);
-        let ok = allowed(std::slice::from_ref(&shoot_dir));
-        let stand_in = |paths: &[PathBuf]| {
-            greycard_core::testing::rename_retry(
-                &paths[0],
-                bin.join(paths[0].file_name().unwrap()),
-            );
-            Err("the sidecar would not go".to_string())
-        };
-        // B, whose one sidecar is under the hidden folder, then C.
-        let p = plan(&[files[1].clone(), files[2].clone()], &[], &ok, false);
-        let done = delete(&p, How::Trash, &ok, stand_in);
-        assert_eq!(done.frames, [files[1].clone()]);
-        assert_eq!(done.sidecars, 0);
-        assert_eq!(done.untried, 1);
-        let r = done.trash_refused.clone().unwrap();
-        assert!(r.frame_gone);
-        assert_eq!(r.left, [Sidecar::path_in(&files[1], Placement::Folder)]);
-        assert!(!files[1].exists() && files[2].exists());
-        assert_eq!(all(&bin), ["B.CR3"]);
-        assert_eq!(
-            summary(&done, How::Trash, &[]),
-            "moved to the trash: 1 frame and 0 sidecars; the trash took B.CR3 but \
-             refused B.CR3.gcd (left in .greycard): the sidecar would not go; 1 frame \
-             still where it was: ask again to delete permanently"
-        );
-        greycard_render::testing::remove_dir_retry(&dir);
-    }
-
-    /// A raw gone before the confirm, and the trash refusing the
-    /// sidecar it left: the frame is counted gone already, and the
-    /// status does not say the trash took it.
-    #[test]
-    fn a_raw_gone_before_and_its_sidecar_refused_is_not_said_as_trashed() {
-        let dir = scratch("gone-refused");
-        let files = shoot(&dir);
-        let ok = allowed(std::slice::from_ref(&dir));
-        let p = plan(std::slice::from_ref(&files[0]), &[], &ok, false);
-        std::fs::remove_file(&files[0]).unwrap();
-        let done = delete(&p, How::Trash, &ok, |_: &[PathBuf]| {
-            Err("refused".to_string())
-        });
-        assert_eq!(done.frames, [files[0].clone()]);
-        assert_eq!(done.vanished, 1);
-        let r = done.trash_refused.clone().unwrap();
-        assert!(r.frame_gone && r.was_gone);
-        assert_eq!(r.left.len(), 3);
-        assert_eq!(
-            summary(&done, How::Trash, &[]),
-            "moved to the trash: 1 frame and 0 sidecars (1 gone already); A.CR3 was \
-             gone already, and the trash refused A.CR3.gcd (left in the folder), \
-             A.CR3.xmp (left in the folder), A.xmp (left in the folder): refused"
-        );
-        greycard_render::testing::remove_dir_retry(&dir);
-    }
-
-    /// `delete` checks each path again whatever the plan says: a plan
-    /// made by hand with a frame outside the folder deletes nothing
-    /// of it, and a folder swapped for a link after the plan was made
-    /// is refused at the confirm.
-    #[test]
-    fn delete_refuses_what_the_plan_should_not_have_held() {
-        let dir = scratch("handmade");
-        let shoot_dir = dir.join("shoot");
-        let elsewhere = dir.join("elsewhere");
-        std::fs::create_dir_all(&shoot_dir).unwrap();
-        std::fs::create_dir_all(&elsewhere).unwrap();
-        // The symlink swap below is unix only; the files are the
-        // shoot's either way.
-        #[cfg_attr(not(unix), allow(unused_variables))]
-        let files = shoot(&shoot_dir);
-        let away = elsewhere.join("A.CR3");
-        std::fs::write(&away, b"raw").unwrap();
-        let ok = allowed(std::slice::from_ref(&shoot_dir));
-        let handmade = Plan {
-            frames: vec![Doomed {
-                frame: away.clone(),
-                companions: Vec::new(),
-                sidecars: Vec::new(),
-            }],
-            refused: Vec::new(),
-        };
-        let done = delete(&handmade, How::Permanent, &ok, never);
-        assert!(done.frames.is_empty());
-        assert_eq!(done.failed.len(), 1);
-        assert!(away.exists());
-        let said = summary(&done, How::Permanent, &[]);
-        assert!(said.ends_with("; 1 frame not deleted (A.CR3: A.CR3 is not in the folder open)"));
-        #[cfg(unix)]
-        {
-            // Planned, then the folder swapped for a link to one
-            // holding files of the same names.
-            let p = plan(&files[..2], &[], &ok, false);
-            assert_eq!(p.frames.len(), 2);
-            std::fs::write(elsewhere.join("B.CR3"), b"raw").unwrap();
-            greycard_core::testing::rename_retry(&shoot_dir, dir.join("moved"));
-            std::os::unix::fs::symlink(&elsewhere, &shoot_dir).unwrap();
-            let done = delete(&p, How::Permanent, &ok, never);
-            assert!(done.frames.is_empty());
-            assert_eq!(done.failed.len(), 2);
-            assert!(away.exists() && elsewhere.join("B.CR3").exists());
-            assert!(dir.join("moved").join("A.CR3").exists());
-        }
-        greycard_render::testing::remove_dir_retry(&dir);
-    }
-
-    #[test]
-    fn an_emptied_rejects_folder_goes_and_one_with_anything_left_stays() {
-        let dir = scratch("rejects");
-        let rejects = dir.join("rejects");
-        std::fs::create_dir_all(rejects.join(SIDECAR_FOLDER)).unwrap();
-        std::fs::write(rejects.join("notes.txt"), b"mine").unwrap();
-        remove_if_empty(&rejects);
-        assert!(rejects.join("notes.txt").exists());
-        assert!(!rejects.join(SIDECAR_FOLDER).exists());
-        std::fs::remove_file(rejects.join("notes.txt")).unwrap();
-        remove_if_empty(&rejects);
-        assert!(!rejects.exists() && dir.exists());
-        greycard_render::testing::remove_dir_retry(&dir);
-    }
-}
+mod tests;

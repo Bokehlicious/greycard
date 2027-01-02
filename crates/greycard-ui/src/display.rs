@@ -4,6 +4,7 @@
 //! monitor's, is the viewport's.
 
 use anyhow::Result;
+use slint::winit_030::winit::monitor::MonitorHandle;
 
 pub use greycard_viewport::display::{
     LUT_SIZE, Lut3d, MonitorProfile, Proof, ProofIntent, ProofProfile,
@@ -23,6 +24,11 @@ pub const SYSTEM_SOURCE: &str = if cfg!(target_os = "macos") {
 #[derive(Debug, Clone)]
 pub struct Monitor {
     pub model: String,
+    /// The name the window's own monitor goes by here
+    /// ([`monitor_id`]): the GDI device on Windows, the display id on
+    /// macOS, the output's XRandR name on Linux. `None` when the color
+    /// manager does not give it.
+    pub id: Option<String>,
     /// Only colord, ColorSync, and Windows say which display is the
     /// primary one, and only their own sort reads this; the field
     /// stays either way so the type is one type.
@@ -32,13 +38,23 @@ pub struct Monitor {
     )]
     pub primary: bool,
     pub profile: Option<std::path::PathBuf>,
+    /// The system converts our sRGB for this monitor itself (Windows
+    /// under HDR or Auto Color Management), so having no profile is its
+    /// answer, not the lack of one.
+    pub converted: bool,
+}
+
+impl Monitor {
+    /// What to send this monitor is known: through its profile, or
+    /// sRGB for the system to convert.
+    fn known(&self) -> bool {
+        self.profile.is_some() || self.converted
+    }
 }
 
 /// The displays the system's color manager knows, primary first,
 /// each with the path of its current profile if it has one: colord's
-/// on Linux, ColorSync's on macOS, Windows' on Windows. Until the
-/// compositor can say which monitor a window is on, the primary is
-/// the best guess.
+/// on Linux, ColorSync's on macOS, Windows' on Windows.
 #[cfg(target_os = "linux")]
 pub fn system_monitors() -> Result<Vec<Monitor>> {
     colord_monitors()
@@ -57,6 +73,7 @@ pub fn system_monitors() -> Result<Vec<Monitor>> {
     Ok(monitors_from_windows(
         wcs::displays(),
         wcs::color_directory().as_deref(),
+        wcs::legacy_icc(),
     ))
 }
 
@@ -65,6 +82,39 @@ pub fn system_monitors() -> Result<Vec<Monitor>> {
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 pub fn system_monitors() -> Result<Vec<Monitor>> {
     Ok(Vec::new())
+}
+
+/// The window's monitor `handle` as [`Monitor::id`] names it.
+#[cfg(target_os = "macos")]
+pub fn monitor_id(handle: &MonitorHandle) -> Option<String> {
+    use slint::winit_030::winit::platform::macos::MonitorHandleExtMacOS;
+    Some(handle.native_id().to_string())
+}
+
+/// The window's monitor `handle` as [`Monitor::id`] names it: winit's
+/// name for it is the GDI device on Windows and the output's on X11
+/// and Wayland.
+#[cfg(not(target_os = "macos"))]
+pub fn monitor_id(handle: &MonitorHandle) -> Option<String> {
+    handle.name()
+}
+
+/// The monitor whose profile "System" uses. With one `pinned` by
+/// model, that one, else (unplugged, or without a profile) the first
+/// with a profile. Following the window, the monitor it is on, with or
+/// without a profile, since another's would be wrong there; the first
+/// with a profile until the window's is known. One the system converts
+/// for counts as having a profile: it takes sRGB, never another's.
+pub fn shown_monitor<'a>(
+    monitors: &'a [Monitor],
+    pinned: Option<&str>,
+    window: &str,
+) -> Option<&'a Monitor> {
+    let named = match pinned {
+        Some(model) => monitors.iter().find(|m| m.model == model && m.known()),
+        None => monitors.iter().find(|m| m.id.as_deref() == Some(window)),
+    };
+    named.or_else(|| monitors.iter().find(|m| m.known()))
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos", test))]
@@ -76,7 +126,8 @@ fn sort_primary_first(monitors: &mut [Monitor]) {
 /// (`\\.\DISPLAY<n>`), the EDID name, whether it is the primary,
 /// whether Windows is managing its color itself (Advanced Color: HDR,
 /// or Auto Color Management in SDR), and the two ways of asking for
-/// its default profile, each asked only if the one before had none.
+/// its default profile, each asked only when [`windows_profile`] needs
+/// it.
 #[cfg(any(target_os = "windows", test))]
 struct WinDisplay<D, I> {
     number: u32,
@@ -97,25 +148,51 @@ struct WinDisplay<D, I> {
 enum WinSource {
     DisplayDefault,
     Icm,
-    /// Advanced Color without a display default: Windows composes in
-    /// a wide space and converts our sRGB to the panel itself, so a
-    /// profile applied here would be applied twice.
+    /// Advanced Color: Windows composes in a wide space and converts
+    /// our sRGB to the panel itself, so a profile applied here would be
+    /// applied twice.
     AdvancedColor,
     NoProfile,
 }
 
+/// Whether Windows converts for the display. `mode` is the color mode
+/// in use, which Windows 11 24H2 and later give: 0 is SDR, 1 is wide
+/// color (Auto Color Management), 2 is HDR. Before that, `bits` of
+/// `DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO`: bit 1,
+/// `advancedColorEnabled`, is set under both. Bit 2,
+/// `wideColorEnforced`, is not asked: since Windows 11 22H2 it is set
+/// on an ordinary SDR display with both off.
+#[cfg(any(target_os = "windows", test))]
+fn advanced_color_on(mode: Option<i32>, bits: u32) -> bool {
+    match mode {
+        Some(mode) => mode != 0,
+        None => bits & (1 << 1) != 0,
+    }
+}
+
+/// Whether a list of compatibility layers (`~ HIGHDPIAWARE ...`) has
+/// the one behind "Use legacy display ICC color management". One handed
+/// down in `__COMPAT_LAYER` may have a `!` or `#` before its name.
+#[cfg(any(target_os = "windows", test))]
+fn has_legacy_icc(layers: &str) -> bool {
+    layers
+        .split_whitespace()
+        .map(|l| l.trim_start_matches(['!', '#']))
+        .any(|l| l.eq_ignore_ascii_case("TRANSFORMLEGACYCOLORMANAGED"))
+}
+
 /// The profile a Windows display shows through: the display default,
-/// else (outside Advanced Color) the device context's, a bare file
-/// name taken as one in `color_dir`. Under Advanced Color the display
-/// default answers only when the app is set to "Use legacy display
-/// ICC color management", and then Windows takes our output as
-/// already in the display's space, so that profile is the one to use;
-/// otherwise Windows converts from sRGB itself and no profile is
-/// right. Each query runs only when it is needed, and an empty answer
-/// is no answer.
+/// else the device context's, a bare file name taken as one in
+/// `color_dir`. Under Advanced Color Windows converts from sRGB itself
+/// and no profile is right, though it may still name one. The exception
+/// is the app set to "Use legacy display ICC color management"
+/// (`legacy_icc`): Windows then takes our output as already in the
+/// space of the display default, so that is the one to use. Each query
+/// runs only when it is needed, and an empty answer is no answer.
 #[cfg(any(target_os = "windows", test))]
 fn windows_profile(
     advanced_color: bool,
+    legacy_icc: bool,
     default_profile: impl FnOnce() -> Option<Vec<u16>>,
     icm_profile: impl FnOnce() -> Option<Vec<u16>>,
     color_dir: Option<&[u16]>,
@@ -124,6 +201,9 @@ fn windows_profile(
         name.filter(|n| !n.is_empty())
             .and_then(|n| in_color_dir(&n, color_dir))
     };
+    if advanced_color && !legacy_icc {
+        return (None, WinSource::AdvancedColor);
+    }
     if let Some(path) = found(default_profile()) {
         return (Some(path), WinSource::DisplayDefault);
     }
@@ -190,6 +270,7 @@ fn wide_path(wide: &[u16]) -> std::path::PathBuf {
 fn monitors_from_windows<D, I>(
     mut displays: Vec<WinDisplay<D, I>>,
     color_dir: Option<&[u16]>,
+    legacy_icc: bool,
 ) -> Vec<Monitor>
 where
     D: FnOnce() -> Option<Vec<u16>>,
@@ -213,14 +294,17 @@ where
             };
             let (profile, source) = windows_profile(
                 d.advanced_color,
+                legacy_icc,
                 d.default_profile,
                 d.icm_profile,
                 color_dir,
             );
             let monitor = Monitor {
                 model,
+                id: Some(format!(r"\\.\DISPLAY{}", d.number)),
                 primary: d.primary,
                 profile: profile.as_deref().map(wide_path),
+                converted: d.advanced_color && !legacy_icc,
             };
             (monitor, source)
         })
@@ -231,9 +315,9 @@ where
         let what = match (&m.profile, source) {
             (Some(p), WinSource::DisplayDefault) => format!("{} (display default)", p.display()),
             (Some(p), _) => format!("{} (device context)", p.display()),
-            (None, WinSource::AdvancedColor) => "no profile: Advanced Color is on and the app \
-                                                 not set to legacy ICC color management, \
-                                                 so Windows converts from sRGB itself"
+            (None, WinSource::AdvancedColor) => "no profile: Advanced Color is on (HDR or Auto \
+                                                 Color Management), so Windows converts from \
+                                                 sRGB itself"
                 .into(),
             (None, _) => "no profile".into(),
         };
@@ -270,6 +354,9 @@ mod wcs {
     use windows_sys::Win32::System::LibraryLoader::{
         GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
     };
+    use windows_sys::Win32::System::Registry::{
+        HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW,
+    };
     use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
     use windows_sys::Win32::UI::ColorSystem::{
         COLORPROFILESUBTYPE, COLORPROFILETYPE, CPST_STANDARD_DISPLAY_COLOR_MODE, CPT_ICC,
@@ -281,12 +368,6 @@ mod wcs {
     use super::WinDisplay;
 
     type Query = Box<dyn FnOnce() -> Option<Vec<u16>>>;
-
-    /// Advanced Color's bits in `DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO`:
-    /// `advancedColorEnabled` (HDR on) and `wideColorEnforced` (Auto
-    /// Color Management on an SDR display).
-    const ADVANCED_COLOR_ENABLED: u32 = 1 << 1;
-    const WIDE_COLOR_ENFORCED: u32 = 1 << 2;
 
     pub(super) fn displays() -> Vec<WinDisplay<Query, Query>> {
         let paths = active_paths();
@@ -390,6 +471,54 @@ mod wcs {
         dir
     }
 
+    /// Whether greycard is set to "Use legacy display ICC color
+    /// management": in the compatibility layers Windows keeps by the
+    /// program's path, the user's or everyone's, or in those handed
+    /// down by the program that started us.
+    pub(super) fn legacy_icc() -> bool {
+        use std::os::windows::ffi::OsStrExt;
+        let handed = std::env::var_os("__COMPAT_LAYER");
+        let exe: Option<Vec<u16>> = std::env::current_exe()
+            .ok()
+            .map(|p| p.as_os_str().encode_wide().chain([0]).collect());
+        let key: Vec<u16> =
+            "Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers\0"
+                .encode_utf16()
+                .collect();
+        let stored = [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE]
+            .into_iter()
+            .filter_map(|root| {
+                let exe = exe.as_ref()?;
+                grown(|buf, size| {
+                    // SAFETY: both names are nul-terminated; `buf` holds
+                    // at least `*size` bytes, the unit here. A string
+                    // comes back nul-terminated.
+                    let err = unsafe {
+                        RegGetValueW(
+                            root,
+                            key.as_ptr(),
+                            exe.as_ptr(),
+                            RRF_RT_REG_SZ,
+                            null_mut(),
+                            buf.cast(),
+                            size,
+                        )
+                    };
+                    err == ERROR_SUCCESS
+                })
+            })
+            .map(|layers| String::from_utf16_lossy(&layers));
+        let legacy = handed
+            .map(|l| l.to_string_lossy().into_owned())
+            .into_iter()
+            .chain(stored)
+            .any(|layers| super::has_legacy_icc(&layers));
+        if legacy {
+            tracing::info!("Windows: set to legacy display ICC color management");
+        }
+        legacy
+    }
+
     /// The attached GDI displays, each with whether it is the primary.
     fn gdi_displays() -> Vec<(Vec<u16>, bool)> {
         let mut out = Vec::new();
@@ -411,6 +540,20 @@ mod wcs {
         }
         out
     }
+
+    /// `DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2`, from Windows 11 24H2
+    /// on; windows-sys 0.59 does not have it. An older Windows refuses
+    /// the packet.
+    #[repr(C)]
+    struct AdvancedColorInfo2 {
+        header: DISPLAYCONFIG_DEVICE_INFO_HEADER,
+        _bits: u32,
+        _encoding: i32,
+        _bits_per_channel: u32,
+        /// `activeColorMode`.
+        mode: i32,
+    }
+    const GET_ADVANCED_COLOR_INFO_2: DISPLAYCONFIG_DEVICE_INFO_TYPE = 15;
 
     /// One active path of the display configuration.
     struct Path {
@@ -498,17 +641,26 @@ mod wcs {
             target.id,
         )
         .map(|t| String::from_utf16_lossy(&until_nul(&t.monitorFriendlyDeviceName)));
+        let mode = device_info::<AdvancedColorInfo2>(
+            GET_ADVANCED_COLOR_INFO_2,
+            target.adapterId,
+            target.id,
+        )
+        .map(|i| i.mode);
         // Missing before Windows 10 1703's Advanced Color: then off.
-        let advanced_color = device_info::<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO>(
+        let bits = device_info::<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO>(
             DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
             target.adapterId,
             target.id,
         )
-        .is_some_and(|a| {
-            // SAFETY: the union is one u32 either way.
-            let bits = unsafe { a.Anonymous.value };
-            bits & (ADVANCED_COLOR_ENABLED | WIDE_COLOR_ENFORCED) != 0
-        });
+        // SAFETY: the union is one u32 either way.
+        .map_or(0, |a| unsafe { a.Anonymous.value });
+        let advanced_color = super::advanced_color_on(mode, bits);
+        tracing::info!(
+            "Windows: {}: color mode {mode:?}, Advanced Color bits {bits:#x}: {}",
+            String::from_utf16_lossy(&until_nul(&gdi.viewGdiDeviceName)),
+            if advanced_color { "on" } else { "off" },
+        );
         Some(Path {
             device: until_nul(&gdi.viewGdiDeviceName),
             adapter: target.adapterId,
@@ -695,8 +847,10 @@ fn monitors_from(displays: Vec<Display>, cache: Option<&std::path::Path>) -> Vec
             };
             Monitor {
                 model,
+                id: Some(d.id.to_string()),
                 primary: d.main,
                 profile,
+                converted: false,
             }
         })
         .collect();
@@ -853,10 +1007,12 @@ fn colord_monitors() -> Result<Vec<Monitor>> {
         };
         monitors.push(Monitor {
             model,
+            id: metadata.get("XRANDR_name").cloned(),
             primary: metadata
                 .get("OutputPriority")
                 .is_some_and(|p| p == "primary"),
             profile,
+            converted: false,
         });
     }
     sort_primary_first(&mut monitors);
@@ -949,6 +1105,7 @@ mod tests {
         assert_eq!(
             path(windows_profile(
                 false,
+                false,
                 answer(Some("PA279CRV.icm")),
                 never,
                 Some(&dir)
@@ -964,6 +1121,7 @@ mod tests {
             assert_eq!(
                 path(windows_profile(
                     false,
+                    false,
                     answer(default),
                     answer(Some(r"D:\Profiles\Écran calibré.icc")),
                     Some(&dir)
@@ -976,29 +1134,73 @@ mod tests {
         }
         // Neither: no profile, and the output stays sRGB.
         assert_eq!(
-            windows_profile(false, answer(None), answer(Some("")), Some(&dir)),
+            windows_profile(false, false, answer(None), answer(Some("")), Some(&dir)),
             (None, WinSource::NoProfile)
         );
-        // Advanced Color: the display default still answers when the
-        // app is set to legacy ICC color management, and is used.
+    }
+
+    /// Under Advanced Color Windows converts our sRGB itself, whatever
+    /// profile it still names, so neither query is asked.
+    #[test]
+    fn a_windows_display_under_advanced_color_takes_srgb() {
+        let dir = wide(COLOR_DIR);
         assert_eq!(
-            path(windows_profile(
-                true,
-                answer(Some("legacy.icm")),
-                never,
-                Some(&dir)
-            )),
+            windows_profile(true, false, never, never, Some(&dir)),
+            (None, WinSource::AdvancedColor)
+        );
+        // The app set to legacy ICC color management: the display
+        // default is used, and the device context is not asked.
+        assert_eq!(
+            windows_profile(true, true, answer(Some("panel.icm")), never, Some(&dir)),
             (
-                Some(format!(r"{COLOR_DIR}\legacy.icm")),
+                Some(wide(&format!(r"{COLOR_DIR}\panel.icm"))),
                 WinSource::DisplayDefault
             )
         );
-        // Without it Windows converts our sRGB itself: the device
-        // context is not asked, and no profile is applied twice.
         assert_eq!(
-            windows_profile(true, answer(None), never, Some(&dir)),
+            windows_profile(true, true, answer(None), never, Some(&dir)),
             (None, WinSource::AdvancedColor)
         );
+        // Without Advanced Color the setting does nothing.
+        assert_eq!(
+            windows_profile(
+                false,
+                true,
+                answer(None),
+                answer(Some("dc.icm")),
+                Some(&dir)
+            )
+            .1,
+            WinSource::Icm
+        );
+    }
+
+    #[test]
+    fn advanced_color_is_the_mode_in_use_or_the_enabled_bit() {
+        // HDR, and Auto Color Management, before Windows gave the mode.
+        assert!(advanced_color_on(None, 0b0011));
+        assert!(advanced_color_on(None, 0b0111));
+        // Ordinary SDR: Windows 10, and Windows 11 with a screen that
+        // could be managed and one that could not.
+        for bits in [0b0000, 0b0001, 0b0101, 0b0100] {
+            assert!(!advanced_color_on(None, bits), "{bits:#b}");
+        }
+        // The mode, where there is one, decides: `wideColorEnforced`
+        // alone is either.
+        assert!(!advanced_color_on(Some(0), 0b0101));
+        assert!(advanced_color_on(Some(1), 0b0101));
+        assert!(advanced_color_on(Some(2), 0b0011));
+    }
+
+    #[test]
+    fn the_legacy_icc_layer_is_found_among_others() {
+        assert!(has_legacy_icc("~ TRANSFORMLEGACYCOLORMANAGED"));
+        assert!(has_legacy_icc("~ HIGHDPIAWARE transformlegacycolormanaged"));
+        assert!(has_legacy_icc("!TransformLegacyColorManaged"));
+        assert!(has_legacy_icc("#HIGHDPIAWARE #TRANSFORMLEGACYCOLORMANAGED"));
+        assert!(!has_legacy_icc("~ HIGHDPIAWARE"));
+        assert!(!has_legacy_icc("XTRANSFORMLEGACYCOLORMANAGED"));
+        assert!(!has_legacy_icc(""));
     }
 
     #[test]
@@ -1062,9 +1264,10 @@ mod tests {
             vec![
                 display(3, Some(""), false, false, None),
                 display(2, Some("PA279CRV"), true, false, Some("adobe.icm")),
-                display(1, Some("PA279CRV"), false, true, None),
+                display(1, Some("PA279CRV"), false, true, Some("panel.icm")),
             ],
             Some(&dir),
+            false,
         );
         let names: Vec<&str> = monitors.iter().map(|m| m.model.as_str()).collect();
         assert_eq!(
@@ -1072,12 +1275,60 @@ mod tests {
             ["PA279CRV (Display 2)", "PA279CRV (Display 1)", "Display 3"]
         );
         assert!(monitors[0].primary && !monitors[1].primary);
+        assert_eq!(monitors[0].id.as_deref(), Some(r"\\.\DISPLAY2"));
         assert_eq!(
             monitors[0].profile,
             Some(PathBuf::from(format!(r"{COLOR_DIR}\adobe.icm")))
         );
-        // The HDR display is listed, without a profile.
+        // The HDR display is listed, without a profile, as one Windows
+        // converts for; the one with no profile is not.
         assert_eq!(monitors[1].profile, None);
         assert_eq!(monitors[2].profile, None);
+        let converted: Vec<bool> = monitors.iter().map(|m| m.converted).collect();
+        assert_eq!(converted, [false, true, false]);
+
+        // With the legacy setting it has its profile, and is not.
+        let hdr = vec![display(1, None, true, true, Some("panel.icm"))];
+        let monitors = monitors_from_windows(hdr, Some(&dir), true);
+        assert!(monitors[0].profile.is_some() && !monitors[0].converted);
+    }
+
+    #[test]
+    fn system_follows_the_window_unless_a_monitor_is_pinned() {
+        let monitor = |model: &str, id: &str, profile: Option<&str>| Monitor {
+            model: model.into(),
+            id: Some(id.into()),
+            primary: false,
+            profile: profile.map(PathBuf::from),
+            converted: false,
+        };
+        let monitors = [
+            monitor("Dell", "one", Some("dell.icm")),
+            monitor("Laptop", "two", Some("laptop.icm")),
+            monitor("HDR", "three", None),
+        ];
+        let shown =
+            |pinned, window| shown_monitor(&monitors, pinned, window).map(|m| m.model.as_str());
+        assert_eq!(shown(None, "two"), Some("Laptop"));
+        assert_eq!(shown(None, "one"), Some("Dell"));
+        // Its own monitor without a profile: no other's is borrowed.
+        assert_eq!(shown(None, "three"), Some("HDR"));
+        // Not yet known, or not listed: the primary's.
+        assert_eq!(shown(None, ""), Some("Dell"));
+        assert_eq!(shown(None, "four"), Some("Dell"));
+        // Pinned: wherever the window is, and the primary's while the
+        // pinned one is away.
+        assert_eq!(shown(Some("Laptop"), "one"), Some("Laptop"));
+        assert_eq!(shown(Some("Gone"), "two"), Some("Dell"));
+        assert_eq!(shown(Some("HDR"), "three"), Some("Dell"));
+        // One the system converts for holds its pin, and its place as
+        // the primary: no other's profile is borrowed for it.
+        let mut monitors = monitors;
+        monitors.rotate_right(1);
+        monitors[0].converted = true;
+        let shown =
+            |pinned, window| shown_monitor(&monitors, pinned, window).map(|m| m.model.as_str());
+        assert_eq!(shown(Some("HDR"), "one"), Some("HDR"));
+        assert_eq!(shown(None, ""), Some("HDR"));
     }
 }

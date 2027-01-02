@@ -123,6 +123,7 @@ pub(crate) fn open_loaded(
     let left = crate::panel::visited::frame_of(&st);
     st.current = None;
     current_moved(&mut st);
+    crate::edited::note_editing(&mut st, app, worker);
     crate::panel::look_preview::end(&st, app);
     st.views.picked.clear();
     // The requests for the old list's sidecars are dropped with it.
@@ -310,6 +311,7 @@ pub(crate) fn open_loaded(
             let _ = slint::quit_event_loop();
         }
     }
+    crate::panel::auto_light_all::list_opened(&mut state.borrow_mut(), app, worker);
 }
 
 /// Open browser row `row`, and put the `--also` rows beside it in the
@@ -442,7 +444,7 @@ pub(crate) fn open_row(st: &mut State, app: &App, worker: &Worker, row: i32, ext
         crate::panel::cull::enter_developed(st, app);
     }
     if !crate::rows::is_loaded(st, i) && !crate::rows::is_offline(st, i) {
-        pick_pending(st, app, i, row);
+        pick_pending(st, app, worker, i, row);
         return;
     }
     open_frame(st, app, worker, i);
@@ -469,7 +471,7 @@ fn clear_shot(app: &App) {
 /// pick. Keys pressed on it meanwhile are requests of their own, queued
 /// behind this one, and reach the frame once it is open; nothing
 /// reaches the frame that was current before the pick.
-fn pick_pending(st: &mut State, app: &App, i: usize, row: i32) {
+fn pick_pending(st: &mut State, app: &App, worker: &Worker, i: usize, row: i32) {
     app.set_edit_unmade(false);
     // A look previewed from the list was the last frame's.
     crate::panel::look_preview::end(st, app);
@@ -502,7 +504,7 @@ fn pick_pending(st: &mut State, app: &App, i: usize, row: i32) {
         app.set_placing("".into());
         // A mask's dropper goes with the mask. The frame's own
         // develop follows, so a defringe dropper's ask is not wanted.
-        let _ = crate::panel::viewport::dropper_off_panel(st, app);
+        crate::panel::viewport::dropper_left_frame(st, app);
         st.develop.guiding.clear();
         st.launch.overridden = None;
         panel_frame(st, Some(i));
@@ -530,6 +532,7 @@ fn pick_pending(st: &mut State, app: &App, i: usize, row: i32) {
     app.set_status(line.as_str().into());
     st.views.reading_line = Some(line);
     show_set(st, app);
+    crate::edited::note_editing(st, app, worker);
     let frame = st.key_of(i).expect("a cell of the list");
     crate::rows::request_in(
         st,
@@ -566,7 +569,7 @@ fn pick_pending(st: &mut State, app: &App, i: usize, row: i32) {
                     .is_some_and(|r| r.unread.is_none())
             {
                 let row = row_of(&st, i).map_or(-1, |r| r as i32);
-                pick_pending(&mut st, app, i, row);
+                pick_pending(&mut st, app, worker, i, row);
                 return;
             }
             open_frame(&mut st, app, worker, i);
@@ -582,7 +585,7 @@ pub(crate) fn open_frame(st: &mut State, app: &App, worker: &Worker, i: usize) {
     crate::panel::merge::left(app);
     // A slider held as the frame changes was the last frame's.
     crate::panel::edit::hold_dropped(app);
-    // So was a turn by a drag outside the crop: the next move must
+    // So was a turn by a drag from off the photo: the next move must
     // not set the last frame's angle on this one.
     crate::panel::crop::turn_dropped(st, app);
     // And a repair's stroke, or a repair or a shape being dragged.
@@ -684,7 +687,7 @@ pub(crate) fn open_frame(st: &mut State, app: &App, worker: &Worker, i: usize) {
         app.set_placing("".into());
         // A mask's dropper goes with the mask. The frame's own
         // develop follows, so a defringe dropper's ask is not wanted.
-        let _ = crate::panel::viewport::dropper_off_panel(st, app);
+        crate::panel::viewport::dropper_left_frame(st, app);
         st.develop.guiding.clear();
         panel_frame(st, Some(i));
         show_edit(st, &edit, app, None);
@@ -711,6 +714,7 @@ pub(crate) fn open_frame(st: &mut State, app: &App, worker: &Worker, i: usize) {
         );
         crate::panel::assets::lens_frame_shown(st, app);
         show_set(st, app);
+        crate::edited::note_editing(st, app, worker);
         return;
     }
     // A frame of the export queue, opened from its view: the edit it
@@ -792,7 +796,7 @@ pub(crate) fn open_frame(st: &mut State, app: &App, worker: &Worker, i: usize) {
     app.set_placing("".into());
     // A mask's dropper goes with the mask. The frame's own develop
     // follows, so a defringe dropper's ask is not wanted.
-    let _ = crate::panel::viewport::dropper_off_panel(st, app);
+    crate::panel::viewport::dropper_left_frame(st, app);
     // Its people are not the last picture's, nor is an offer of one.
     crate::panel::parts::another_picture(st);
     crate::panel::parts_all::another_picture(st, app);
@@ -866,6 +870,7 @@ pub(crate) fn open_frame(st: &mut State, app: &App, worker: &Worker, i: usize) {
     // Its neighbors' pictures come as the strip or the grid follows it
     // there and says what it shows.
     show_set(st, app);
+    crate::edited::note_editing(st, app, worker);
 }
 
 /// The job that has the worker open frame `i` under `edit`, at the
@@ -875,9 +880,9 @@ pub(crate) fn open_frame(st: &mut State, app: &App, worker: &Worker, i: usize) {
 /// (`panel::mask::learned_for`): a raster made on another file is
 /// never drawn on this one, and none made on this one is dropped
 /// as another's. And either way the open is developed as the
-/// dropper sees it while one is out (`edit_to_develop`): a frame
-/// change mid-pick lands the scan, not the conversion, so the base
-/// it reads is the new frame's own.
+/// dropper sees it while one is out (`edit_to_develop`): Neutral goes
+/// on from frame to frame, and reads the new one from before its film.
+/// The negative's is down by here (`viewport::dropper_left_frame`).
 pub(crate) fn open_job(st: &mut State, app: &App, i: usize, edit: Edit) -> Job {
     // Whatever the Original kept of the frame before goes, its texture
     // with it: culling's switches open by here too.
@@ -923,9 +928,14 @@ fn sending_open(st: &mut State, path: &Path, version: &Option<std::sync::Arc<str
 /// The frame on screen's file was followed to another path while the
 /// worker held it under the old one (`file_moved`): it is opened again
 /// under the new path, as a file written again under the window is
-/// (`reread_open`). Whether it was.
+/// (`reread_open`). Whether it was. One not opened again (its sidecar
+/// standing in, or no open sent) is still said under the new path.
 pub(crate) fn reopen_moved(st: &mut State, app: &App, worker: &Worker) -> bool {
-    std::mem::take(&mut st.develop.reopen_due) && reread_open(st, app, worker)
+    let reopened = std::mem::take(&mut st.develop.reopen_due) && reread_open(st, app, worker);
+    if !reopened {
+        crate::edited::note_editing(st, app, worker);
+    }
+    reopened
 }
 
 /// Whether the worker's `Opened` at `generation` is for the frame
@@ -1018,5 +1028,6 @@ pub(crate) fn reread_open(st: &mut State, app: &App, worker: &Worker) -> bool {
         neighbors_of(st, i),
     );
     st.develop.neighbors_sent = Some(NeighborsSent::of(st, i, st.develop.generation));
+    crate::edited::note_editing(st, app, worker);
     true
 }

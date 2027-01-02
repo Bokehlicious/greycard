@@ -10,6 +10,8 @@ use crate::{export_queue, queue, sheet, sync};
 /// their queue and the settings they keep, and the writes to the
 /// archives' copies.
 pub(crate) struct Work {
+    /// Auto in the Light section over a selection, while it runs.
+    pub(crate) auto_light: crate::panel::auto_light_all::All,
     /// A set being exported, until its last frame is done with: held
     /// to cancel it and to know its outcomes from a stale set's.
     pub(crate) exporting: Option<Arc<queue::Set>>,
@@ -91,6 +93,8 @@ pub(crate) struct Work {
     /// to the file's sidecar once the file is listed and read. A raw
     /// tool's file's as well (Edit in).
     pub(crate) merge_edits: HashMap<PathBuf, crate::panel::merge::HeldEdit>,
+    /// The brackets the menus' merges to HDR know of in the selection.
+    pub(crate) brackets: crate::panel::merge::Offer,
     /// The writes behind the saves to the archives' copies (§233):
     /// see [`sync`].
     pub(crate) sync: sync::Sync,

@@ -35,7 +35,7 @@ pub(crate) fn presets(
             // As the editor does on its way up: the shipped presets,
             // once. Only the user's own store — a `--dir` is somewhere
             // the caller named, a staging directory or a copy, and
-            // dropping three presets into it is not what was asked.
+            // dropping our presets into it is not what was asked.
             store.seed();
             store
         }
@@ -67,6 +67,10 @@ pub(crate) fn presets(
             folder.as_deref(),
         ) {
             Ok(got) => got,
+            Err(e @ greycard_edit_io::preset::ImportError::Listed(_)) => {
+                println!("unchanged     {}: {e}", path.display());
+                continue;
+            }
             Err(e) => {
                 eprintln!("{}", not_imported(path, &e));
                 refused += 1;
@@ -124,6 +128,12 @@ pub(crate) fn presets(
             }
             // The tone curve's switch only on a DCP that carries one.
             let preset = entry.preset.settled(&greycard_edit_io::Stores::user());
+            // A film that names no format keeps the raw's own film's, or
+            // takes the one its size picks where it has none yet.
+            let film = &sidecar.current().film;
+            let preset = greycard_engine::preset_fit::film_fitted(&preset, film, || {
+                greycard_engine::preset_fit::raw_size(file)
+            });
             // A crop of the frame's own held to a ratio is fitted to it
             // again on the picture desqueezed, as in the window; the
             // frame's shape is read only for one that needs it.
@@ -182,7 +192,7 @@ pub(crate) fn presets(
 /// the read (the editor's window on the same frame) is never written
 /// over unseen; it is kept beside the frame when both changed the
 /// frame's lines ([`greycard_edit::Sidecar::save_checked`]).
-fn write_back(
+pub(crate) fn write_back(
     sidecar: &mut greycard_edit::Sidecar,
     file: &std::path::Path,
 ) -> Result<greycard_edit::Checked> {
@@ -199,7 +209,7 @@ fn write_back(
 /// it is, or a new one at the edit the editor would open the frame at,
 /// a raw's lens section as `fresh` says, read as an open reads it (the
 /// XMP's word, and for a raw with no `.gcd` the camera's stars).
-fn sidecar_for(
+pub(crate) fn sidecar_for(
     file: &std::path::Path,
     fresh: &greycard_edit_io::on_disk::Fresh,
 ) -> Result<greycard_edit::Sidecar> {
@@ -524,7 +534,11 @@ mod tests {
         let raw = d.join("IMG_0001.CR3");
         std::fs::write(&raw, b"not a raw").unwrap();
         let path = greycard_edit::Sidecar::path_for(&raw);
-        std::fs::write(&path, NEWER).unwrap();
+        // Past this build's write floor.
+        let next = greycard_edit::Floors::KNOWN + 1;
+        let newer = r#"{"floors": {"read": 10, "write": NEWER}, "current": {"version": NEWER, "light": {"exposure": 0.5, "sparkle": 1}}, "meta": {"rating": 2}}"#
+            .replace("NEWER", &next.to_string());
+        std::fs::write(&path, &newer).unwrap();
         let e = super::presets(
             std::slice::from_ref(&raw),
             &[],
@@ -536,18 +550,14 @@ mod tests {
         assert_eq!(
             e.to_string(),
             format!(
-                "{}: read-only: made with a newer greycard (it asks for schema 48 to write \
+                "{}: read-only: made with a newer greycard (it asks for schema {next} to write \
                  it), so Fine Grain was not applied",
                 raw.display()
             )
         );
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), NEWER);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
         greycard_core::testing::remove_dir_retry(&d);
     }
-
-    /// A sidecar a build at schema 48 wrote, past this build's write
-    /// floor.
-    const NEWER: &str = r#"{"floors": {"read": 10, "write": 48}, "current": {"version": 48, "light": {"exposure": 0.5, "sparkle": 1}}, "meta": {"rating": 2}}"#;
 
     /// `--import` refuses a name the store has and says how to
     /// replace it, tries every file whatever is refused, and fails at
@@ -610,6 +620,42 @@ mod tests {
         import(std::slice::from_ref(&gcp), true).unwrap();
         assert_eq!(amount(), 0.5);
         assert_eq!(std::fs::read_dir(&store).unwrap().count(), 2);
+        greycard_core::testing::remove_dir_retry(&d);
+    }
+
+    /// The contributor's folder imported over the presets we ship: what
+    /// is there already is passed over, in their spelling too, and the
+    /// run succeeds. One the user changed is refused as any name taken.
+    #[test]
+    fn a_shipped_preset_imported_again_is_passed_over() {
+        let d = std::env::temp_dir().join(format!(
+            "greycard-cli-preset-shipped-{}",
+            std::process::id()
+        ));
+        greycard_core::testing::remove_dir_retry(&d);
+        let theirs = d.join("Landscape");
+        std::fs::create_dir_all(&theirs).unwrap();
+        let shipped = greycard_edit::preset::SHIPPED;
+        for s in shipped.iter().filter(|s| s.group == "Landscape") {
+            let text = s
+                .text
+                .replace("Autumn Color", "Autumn Colour")
+                .replace("Polarizer", "Polariser");
+            std::fs::write(theirs.join(format!("{}.gcp", s.stem)), text).unwrap();
+        }
+        let store = greycard_edit::preset::Store::at(d.join("store"));
+        store.seed();
+        let import = || {
+            let from = std::slice::from_ref(&theirs);
+            super::presets(&[], from, false, None, Some(d.join("store")))
+        };
+        import().unwrap();
+        assert_eq!(store.list().len(), shipped.len());
+        let mut fog = store.find("Fog").unwrap();
+        fog.preset.edit.light.exposure += 0.1;
+        fog.preset.save_to(&fog.path).unwrap();
+        let failed = import().unwrap_err();
+        assert_eq!(failed.to_string(), "1 of 14 preset files not imported");
         greycard_core::testing::remove_dir_retry(&d);
     }
 

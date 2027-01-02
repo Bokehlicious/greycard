@@ -305,7 +305,7 @@ fn take_over(raw: &Path, sidecar: &mut Sidecar, disk: &Meta) -> Option<Taken> {
             (None, None)
         }
     };
-    let (starting, camera) = on_disk::starting_of(probe.as_ref());
+    let (starting, camera) = on_disk::starting_of(raw, probe.as_ref());
     let offset = super::frame_offset(camera.as_deref(), on_disk::file_lift_of(probe.as_ref()));
     let imported = super::map(
         String::new(),
@@ -869,8 +869,9 @@ pub(crate) mod tests {
     fn a_newer_build_s_sidecar_is_not_taken_over() {
         let dir = folder("newer");
         let raw = raw_in(&dir, "IMG_0001.CR3");
-        let newer = r#"{"floors": {"read": 10, "write": 48}, "meta": {"rating": 2}}"#;
-        std::fs::write(Sidecar::path_for(&raw), newer).unwrap();
+        let newer = r#"{"floors": {"read": 10, "write": NEWER}, "meta": {"rating": 2}}"#
+            .replace("NEWER", &(greycard_edit::Floors::KNOWN + 1).to_string());
+        std::fs::write(Sidecar::path_for(&raw), &newer).unwrap();
         std::fs::write(xmp::long_path(&raw), PACKET).unwrap();
         let (sidecar, _) = load_sidecar_said(&raw, BESIDE);
         assert!(sidecar.read_only());

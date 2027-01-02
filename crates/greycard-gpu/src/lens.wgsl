@@ -13,7 +13,8 @@
 
 struct Params {
     // The picture's size, the first row of this band, and the
-    // distortion model: 0 none, 1 poly3, 2 poly5, 3 ptlens, 4 acm.
+    // distortion model: 0 none, 1 poly3, 2 poly5, 3 ptlens, 4 acm,
+    // 5 a table.
     size: vec2<u32>,
     y0: u32,
     distortion: u32,
@@ -22,13 +23,13 @@ struct Params {
     scale: f32,
     radius_scale: f32,
     vignetting_scale: f32,
-    // Whether there is a CA model, a vignetting model, and whether
-    // anything moves.
+    // Whether there is a CA model, a vignetting model (1 the
+    // polynomial, 2 a table), and whether anything moves.
     ca: u32,
     vignetting: u32,
     moves: u32,
     // The distortion's coefficients: k1, k2 for poly5; a, b, c for
-    // ptlens; acm's five k then its focal scale.
+    // ptlens; acm's five k then its focal scale; a table's reach.
     dist: vec4<f32>,
     dist2: vec4<f32>,
     // CA's [v, c, b] for red and blue.
@@ -36,6 +37,9 @@ struct Params {
     blue: vec4<f32>,
     // The vignetting's k1, k2, k3.
     vig: vec4<f32>,
+    // The tables' eleven points, four to a vector.
+    dist_table: array<vec4<f32>, 3>,
+    vig_table: array<vec4<f32>, 3>,
 }
 
 @group(0) @binding(0) var<uniform> p: Params;
@@ -77,6 +81,35 @@ fn root(x: f32) -> f32 {
     return s + fma(-s, s, x) / (2.0 * s);
 }
 
+fn table_point(vig: bool, i: i32) -> f32 {
+    if vig {
+        return p.vig_table[i / 4][i % 4];
+    }
+    return p.dist_table[i / 4][i % 4];
+}
+
+// `table_at`: the vignetting's table or the distortion's.
+fn table_at(vig: bool, r: f32) -> f32 {
+    let t = r * 10.0;
+    if t >= 10.0 {
+        let last = table_point(vig, 10);
+        return last + (last - table_point(vig, 9)) * min(t - 10.0, 2.0);
+    }
+    let i = i32(t);
+    let b = table_point(vig, i);
+    let c = table_point(vig, i + 1);
+    var a = 2.0 * b - c;
+    if i > 0 {
+        a = table_point(vig, i - 1);
+    }
+    var d = 2.0 * c - b;
+    if i + 2 <= 10 {
+        d = table_point(vig, i + 2);
+    }
+    let w = weights(t - f32(i));
+    return a * w.x + b * w.y + c * w.z + d * w.w;
+}
+
 fn distorted(x: f32, y: f32) -> vec2<f32> {
     let r2 = x * x + y * y;
     switch p.distortion {
@@ -108,6 +141,10 @@ fn distorted(x: f32, y: f32) -> vec2<f32> {
             let xd = xf * radial + xf * tangent + k[4] * s2;
             let yd = yf * radial + yf * tangent + k[3] * s2;
             return vec2(div(xd, focal), div(yd, focal));
+        }
+        case 5u: {
+            let f = 1.0 + table_at(false, div(root(r2), p.dist.x));
+            return vec2(x * f, y * f);
         }
         default: {
             return vec2(x, y);
@@ -155,6 +192,9 @@ fn gain_at(x: f32, y: f32) -> f32 {
     let dy = y - h / 2.0;
     let r = div(root(dx * dx + dy * dy), root(w * w + h * h)) * 2.0 * p.vignetting_scale;
     let rc = min(r, 1.0);
+    if p.vignetting == 2u {
+        return div(1.0, max(table_at(true, rc), 0.01));
+    }
     let r2 = rc * rc;
     let falloff = 1.0 + p.vig.x * r2 + p.vig.y * r2 * r2 + p.vig.z * r2 * r2 * r2;
     return div(1.0, max(falloff, 0.01));
@@ -173,95 +213,87 @@ fn weights(t: f32) -> vec4<f32> {
 }
 
 // Metal compiles with fast math, which may regroup a chain of
-// additions written out in full. Each tap's sum goes through `pinned`,
-// which XORs its bits with a zero the compiler cannot prove is zero
-// (a picture is never 2^31 pixels wide), so the sixteen additions
-// stay in the order of the loop they replace and the result is
-// bit-identical to it.
-fn pinned(v: f32) -> f32 {
-    return bitcast<f32>(bitcast<u32>(v) ^ (p.size.x >> 31u));
-}
-
-fn pinned3(v: vec3<f32>) -> vec3<f32> {
+// additions written out in full. Each sum goes through `pinned`, which
+// XORs its bits with a zero the compiler cannot prove is zero (a picture
+// is never 2^31 pixels wide), so the additions stay in the order the
+// reference makes them.
+fn pinned(v: vec3<f32>) -> vec3<f32> {
     return bitcast<vec3<f32>>(bitcast<vec3<u32>>(v) ^ vec3<u32>(p.size.x >> 31u));
 }
 
-// One tap of the 4x4 resample for all three channels, added to `out`.
-fn tap3(out: vec3<f32>, wx: f32, wy: f32, at: vec2<i32>) -> vec3<f32> {
-    return pinned3(out + wx * wy * pixel(at));
+// Four taps by their weights, held to the range of the middle two, as
+// the reference's `held`.
+fn held(w: vec4<f32>, a: vec3<f32>, b: vec3<f32>, c: vec3<f32>, d: vec3<f32>) -> vec3<f32> {
+    var sum = pinned(w.x * a);
+    sum = pinned(sum + w.y * b);
+    sum = pinned(sum + w.z * c);
+    sum = pinned(sum + w.w * d);
+    return min(max(sum, min(b, c)), max(b, c));
 }
 
-// One tap of the 4x4 resample for channel `c` alone, added to `out`.
-fn tap(c: u32, out: f32, wx: f32, wy: f32, at: vec2<i32>) -> f32 {
-    return pinned(out + wx * wy * textureLoad(src, at, c, 0).x);
+// The taps' columns or rows about pixel `i`, held inside `side`.
+fn taps_about(i: i32, side: u32) -> vec4<i32> {
+    return clamp(vec4<i32>(i - 1, i, i + 1, i + 2), vec4<i32>(0), vec4<i32>(i32(side) - 1));
+}
+
+// One row of the resample, all three channels.
+fn row_at(wx: vec4<f32>, sx: vec4<i32>, y: i32) -> vec3<f32> {
+    return held(
+        wx,
+        pixel(vec2<i32>(sx.x, y)),
+        pixel(vec2<i32>(sx.y, y)),
+        pixel(vec2<i32>(sx.z, y)),
+        pixel(vec2<i32>(sx.w, y)),
+    );
+}
+
+// One row of the resample, channel `c` alone.
+fn channel_row_at(c: u32, wx: vec4<f32>, sx: vec4<i32>, y: i32) -> vec3<f32> {
+    return held(
+        wx,
+        vec3<f32>(textureLoad(src, vec2<i32>(sx.x, y), c, 0).x),
+        vec3<f32>(textureLoad(src, vec2<i32>(sx.y, y), c, 0).x),
+        vec3<f32>(textureLoad(src, vec2<i32>(sx.z, y), c, 0).x),
+        vec3<f32>(textureLoad(src, vec2<i32>(sx.w, y), c, 0).x),
+    );
 }
 
 // Catmull-Rom resample of all three channels at one position (pixel
-// centers at half-integers, edge taps clamped to the image), its
-// sixteen taps written out row by row.
+// centers at half-integers, edge taps clamped to the image), along the
+// rows and then between them, each sum held as the reference's is.
 fn sample_cubic(x: f32, y: f32) -> vec3<f32> {
-    let w = i32(p.size.x);
-    let h = i32(p.size.y);
     let fx = floor(x - 0.5);
     let fy = floor(y - 0.5);
     let wx = weights(x - 0.5 - fx);
     let wy = weights(y - 0.5 - fy);
-    let ix = i32(fx);
-    let iy = i32(fy);
-    let sx = clamp(vec4<i32>(ix - 1, ix, ix + 1, ix + 2), vec4<i32>(0), vec4<i32>(w - 1));
-    let sy = clamp(vec4<i32>(iy - 1, iy, iy + 1, iy + 2), vec4<i32>(0), vec4<i32>(h - 1));
-    var out = pinned3(vec3<f32>(0.0));
-    out = tap3(out, wx.x, wy.x, vec2<i32>(sx.x, sy.x));
-    out = tap3(out, wx.y, wy.x, vec2<i32>(sx.y, sy.x));
-    out = tap3(out, wx.z, wy.x, vec2<i32>(sx.z, sy.x));
-    out = tap3(out, wx.w, wy.x, vec2<i32>(sx.w, sy.x));
-    out = tap3(out, wx.x, wy.y, vec2<i32>(sx.x, sy.y));
-    out = tap3(out, wx.y, wy.y, vec2<i32>(sx.y, sy.y));
-    out = tap3(out, wx.z, wy.y, vec2<i32>(sx.z, sy.y));
-    out = tap3(out, wx.w, wy.y, vec2<i32>(sx.w, sy.y));
-    out = tap3(out, wx.x, wy.z, vec2<i32>(sx.x, sy.z));
-    out = tap3(out, wx.y, wy.z, vec2<i32>(sx.y, sy.z));
-    out = tap3(out, wx.z, wy.z, vec2<i32>(sx.z, sy.z));
-    out = tap3(out, wx.w, wy.z, vec2<i32>(sx.w, sy.z));
-    out = tap3(out, wx.x, wy.w, vec2<i32>(sx.x, sy.w));
-    out = tap3(out, wx.y, wy.w, vec2<i32>(sx.y, sy.w));
-    out = tap3(out, wx.z, wy.w, vec2<i32>(sx.z, sy.w));
-    out = tap3(out, wx.w, wy.w, vec2<i32>(sx.w, sy.w));
-    return out;
+    let sx = taps_about(i32(fx), p.size.x);
+    let sy = taps_about(i32(fy), p.size.y);
+    return held(
+        wy,
+        row_at(wx, sx, sy.x),
+        row_at(wx, sx, sy.y),
+        row_at(wx, sx, sy.z),
+        row_at(wx, sx, sy.w),
+    );
 }
 
 // The same resample for channel `c` alone, reading only that channel's
 // layer (when CA moves each channel to its own place, the full-color
 // resample would read all three layers to keep one).
 fn sample_cubic_channel(c: u32, x: f32, y: f32) -> f32 {
-    let w = i32(p.size.x);
-    let h = i32(p.size.y);
     let fx = floor(x - 0.5);
     let fy = floor(y - 0.5);
     let wx = weights(x - 0.5 - fx);
     let wy = weights(y - 0.5 - fy);
-    let ix = i32(fx);
-    let iy = i32(fy);
-    let sx = clamp(vec4<i32>(ix - 1, ix, ix + 1, ix + 2), vec4<i32>(0), vec4<i32>(w - 1));
-    let sy = clamp(vec4<i32>(iy - 1, iy, iy + 1, iy + 2), vec4<i32>(0), vec4<i32>(h - 1));
-    var out = pinned(0.0);
-    out = tap(c, out, wx.x, wy.x, vec2<i32>(sx.x, sy.x));
-    out = tap(c, out, wx.y, wy.x, vec2<i32>(sx.y, sy.x));
-    out = tap(c, out, wx.z, wy.x, vec2<i32>(sx.z, sy.x));
-    out = tap(c, out, wx.w, wy.x, vec2<i32>(sx.w, sy.x));
-    out = tap(c, out, wx.x, wy.y, vec2<i32>(sx.x, sy.y));
-    out = tap(c, out, wx.y, wy.y, vec2<i32>(sx.y, sy.y));
-    out = tap(c, out, wx.z, wy.y, vec2<i32>(sx.z, sy.y));
-    out = tap(c, out, wx.w, wy.y, vec2<i32>(sx.w, sy.y));
-    out = tap(c, out, wx.x, wy.z, vec2<i32>(sx.x, sy.z));
-    out = tap(c, out, wx.y, wy.z, vec2<i32>(sx.y, sy.z));
-    out = tap(c, out, wx.z, wy.z, vec2<i32>(sx.z, sy.z));
-    out = tap(c, out, wx.w, wy.z, vec2<i32>(sx.w, sy.z));
-    out = tap(c, out, wx.x, wy.w, vec2<i32>(sx.x, sy.w));
-    out = tap(c, out, wx.y, wy.w, vec2<i32>(sx.y, sy.w));
-    out = tap(c, out, wx.z, wy.w, vec2<i32>(sx.z, sy.w));
-    out = tap(c, out, wx.w, wy.w, vec2<i32>(sx.w, sy.w));
-    return out;
+    let sx = taps_about(i32(fx), p.size.x);
+    let sy = taps_about(i32(fy), p.size.y);
+    return held(
+        wy,
+        channel_row_at(c, wx, sx, sy.x),
+        channel_row_at(c, wx, sx, sy.y),
+        channel_row_at(c, wx, sx, sy.z),
+        channel_row_at(c, wx, sx, sy.w),
+    ).x;
 }
 
 fn inside(s: vec2<f32>) -> bool {

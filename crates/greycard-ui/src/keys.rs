@@ -396,12 +396,13 @@ pub(crate) const TABLE: &[Group] = &[
         // Keys sheet: a heading
         title: marked::tr!("Rating and sorting"),
         lines: &[
-            shown(
-                &["1", "2", "3", "4", "5", "0"],
-                // Keys sheet: the key column for the rating keys
-                marked::tr!("1 to 5, 0"),
-                marked::tr!("Set a rating, or clear it"),
-            ),
+            // Keys sheet: a rating key, the stars it sets
+            act("rating-1", &["1"], marked::tr!("1 star")),
+            act("rating-2", &["2"], marked::tr!("2 stars")),
+            act("rating-3", &["3"], marked::tr!("3 stars")),
+            act("rating-4", &["4"], marked::tr!("4 stars")),
+            act("rating-5", &["5"], marked::tr!("5 stars")),
+            act("rating-0", &["0"], marked::tr!("No stars")),
             act("pick", &["P"], marked::tr!("Pick")),
             act("reject", &["X"], marked::tr!("Reject")),
             act("unflag", &["U"], marked::tr!("Unflag")),
@@ -412,11 +413,25 @@ pub(crate) const TABLE: &[Group] = &[
                 &["Shift+P", "Shift+X", "Shift+U"],
                 marked::tr!("Pick, reject, unflag"),
             ),
-            shown(
-                &["6", "7", "8", "9"],
-                // Keys sheet: the key column for the label keys
-                marked::tr!("6 to 9"),
-                marked::tr!("Red, yellow, green, or blue label (again to clear)"),
+            act(
+                "label-red",
+                &["6"],
+                marked::tr!("Red label (again to clear)"),
+            ),
+            act(
+                "label-yellow",
+                &["7"],
+                marked::tr!("Yellow label (again to clear)"),
+            ),
+            act(
+                "label-green",
+                &["8"],
+                marked::tr!("Green label (again to clear)"),
+            ),
+            act(
+                "label-blue",
+                &["9"],
+                marked::tr!("Blue label (again to clear)"),
             ),
             pair(
                 ["turn-left", "turn-right"],
@@ -528,9 +543,12 @@ pub(crate) const TABLE: &[Group] = &[
             ),
             line(
                 &["Delete", "Backspace"],
-                marked::tr!(
-                    "On the Masks tab, remove the selected shape, or a mask with no shapes"
-                ),
+                marked::tr!("On the Masks tab, remove the selected shape or mask"),
+            ),
+            act(
+                "invert-mask",
+                &["Ctrl+I"],
+                marked::tr!("On the Masks tab, invert the selected shape or mask"),
             ),
             // The brush in hand's, as its sliders: the brackets size
             // Lightroom's brush, and Shift and one feather it. The
@@ -797,7 +815,6 @@ pub(crate) struct View {
     pub(crate) brush: bool,
 }
 
-#[cfg(test)]
 const LOUPE: View = View {
     loupe: true,
     brush: false,
@@ -1599,6 +1616,7 @@ pub(crate) fn load(app: &App, saved: &BTreeMap<String, String>) {
     show(app, "");
     show_bindings(app);
     crate::sidebars::show(app);
+    crate::panel::mask::show_invert_key(app);
     app.set_keys_rev(app.get_keys_rev() + 1);
 }
 
@@ -1608,7 +1626,7 @@ pub(crate) fn load(app: &App, saved: &BTreeMap<String, String>) {
 /// function keys (`F1`–`F24`) are returned. Other bare single keys stay in
 /// the window key handler. Returns empty when `live` is false (e.g., while a
 /// text field or shortcut recorder has focus), when the action is unbound,
-/// when another action has been rebound onto the same chord, or when Windows'
+/// when the window would read the chord as something else, or when Windows'
 /// menu would refuse it on the active keyboard layout ([`layout`]).
 pub(crate) fn menu_keys(default: &str, live: bool) -> slint::Keys {
     menu_keys_on(default, live, cfg!(target_os = "macos"))
@@ -1636,15 +1654,14 @@ fn menu_keys_but(
         return slint::Keys::default();
     }
     let now = with_map(|m| {
-        let Some(a) = actions().iter().find(|a| a.default == default) else {
-            return Some(default.to_string());
-        };
-        let chord = m.chord_of(a).to_string();
-        let taken = !m.moved.contains_key(a.id)
-            && actions()
-                .iter()
-                .any(|b| b.id != a.id && m.moved.contains_key(b.id) && m.holds(b, &chord));
-        (!taken).then_some(chord)
+        let chord = actions()
+            .iter()
+            .find(|a| a.default == default)
+            .map_or(default, |a| m.chord_of(a));
+        // The menu hears a chord before the window does, so an item
+        // gives up one the window would read as another's.
+        let read = m.resolve(chord, mac, LOUPE);
+        (read.is_empty() || read == default).then(|| chord.to_string())
     });
     now.filter(|c| !(mac && (NOT_MAC.contains(&c.as_str()) || is_menu_bare_key(c))))
         .and_then(|c| menu_chord_keys(&c))
@@ -1723,6 +1740,7 @@ fn changed(app: &App, state: &Rc<Shared>) {
     show(app, "");
     show_bindings(app);
     crate::sidebars::show(app);
+    crate::panel::mask::show_invert_key(app);
     app.set_keys_rev(app.get_keys_rev() + 1);
 }
 

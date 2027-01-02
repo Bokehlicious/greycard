@@ -131,7 +131,13 @@ const CA: ChromaticAberration = ChromaticAberration {
 
 const VIGNETTING: Vignetting = Vignetting {
     k: [-0.45, 0.08, -0.05],
+    table: None,
 };
+
+/// A camera's fall-off, less one: an X-T20's with a 13 mm.
+const TABLE: [f32; 11] = [
+    0.0, 0.0316, 0.0652, 0.1029, 0.1468, 0.1961, 0.2482, 0.3022, 0.3538, 0.4058, 0.455,
+];
 
 #[test]
 fn distortion_ca_and_vignetting_match_the_reference() {
@@ -182,6 +188,21 @@ fn distortion_ca_and_vignetting_match_the_reference() {
             },
         ),
         (
+            "a camera's tables",
+            LensCorrection {
+                distortion: Some(Distortion::Table {
+                    at: TABLE.map(|v| v * -0.13),
+                    reach: 1.79,
+                }),
+                chromatic_aberration: Some(CA),
+                vignetting: Some(Vignetting {
+                    table: Some(TABLE.map(|v| 1.0 - v)),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ),
+        (
             "CA alone",
             LensCorrection {
                 chromatic_aberration: Some(ChromaticAberration {
@@ -196,6 +217,35 @@ fn distortion_ca_and_vignetting_match_the_reference() {
     for (what, c) in cases {
         assert!(c.moves(), "{what}");
         check(&ctx, what, &image, &c);
+    }
+}
+
+/// Stars on a night sky, where the resample is held to the pixels round
+/// each position: the reference's, with one position for the channels and
+/// with one each, and nothing under the sky.
+#[test]
+fn stars_match_the_reference_with_no_dark_ring() {
+    let Some(ctx) = context() else { return };
+    let sky = 0.002f32;
+    let mut image = WorkingImage::new(301, 203);
+    image.data.fill(sky);
+    for y in (6..196).step_by(9) {
+        for x in (6..294).step_by(11) {
+            for (dy, dx) in [(0, 0), (0, 1), (1, 0)] {
+                image.data[((y + dy) * 301 + x + dx) * 3..][..3].copy_from_slice(&[0.8, 1.0, 0.6]);
+            }
+        }
+    }
+    for (what, chromatic_aberration) in [("stars", None), ("stars, CA", Some(CA))] {
+        let c = LensCorrection {
+            distortion: Some(Distortion::Poly3 { k1: -0.03 }),
+            chromatic_aberration,
+            scale: Scale::Fixed(1.1),
+            ..Default::default()
+        };
+        let gpu = check(&ctx, what, &image, &c);
+        let least = gpu.data.iter().copied().fold(f32::INFINITY, f32::min);
+        assert!(least >= sky, "{what}: {least} under the sky");
     }
 }
 
@@ -260,7 +310,10 @@ fn the_identity_gives_the_picture_back() {
             c: 0.0,
         }),
         chromatic_aberration: Some(ChromaticAberration::IDENTITY),
-        vignetting: Some(Vignetting { k: [0.0; 3] }),
+        vignetting: Some(Vignetting {
+            k: [0.0; 3],
+            table: None,
+        }),
         ..Default::default()
     };
     for c in [LensCorrection::default(), zero] {

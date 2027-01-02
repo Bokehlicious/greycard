@@ -599,7 +599,7 @@ pub(crate) fn enter_cull(st: &mut State, app: &App, compare: usize) {
     // Nor does the highlight fill go on: its words go with the editor.
     crate::panel::deliver::show_fill_pending(app, false);
     if let Some(worker) = crate::WORKER.with(|w| w.borrow().clone()) {
-        worker.set_open_frame(None);
+        crate::edited::note_editing(st, app, &worker);
         crate::panel::browser::previews_ahead(st, &worker);
     }
     // Fitted, as a file opens; at the start the command line's zoom
@@ -675,6 +675,7 @@ pub(crate) fn leave_cull(st: &mut State, app: &App, worker: &Worker, with: Optio
         app.set_status("".into());
         // The camera's scope, which no develop will replace.
         app.set_scope_picture(slint::Image::default());
+        crate::edited::note_editing(st, app, worker);
         return;
     };
     // The camera's picture is kept until the develop lands; only the
@@ -787,6 +788,7 @@ pub(crate) fn leave_cull(st: &mut State, app: &App, worker: &Worker, with: Optio
     app.set_busy(true);
     crate::panel::browser::walked_to(st, c);
     worker.send(crate::panel::browser::open_job(st, app, c, edit));
+    crate::edited::note_editing(st, app, worker);
 }
 
 /// Whatever is in hand put down, as a mode with no tools of its own
@@ -993,6 +995,7 @@ pub(crate) fn to_develop(st: &mut State, app: &App, worker: &Worker) {
         leave_cull(st, app, worker, None);
     } else {
         leave_developed(st, app);
+        crate::edited::note_editing(st, app, worker);
     }
 }
 
@@ -1014,10 +1017,15 @@ pub(crate) fn set_cull_source(st: &mut State, app: &App, worker: &Worker, develo
 /// sidecar; the control's change alone is laid over the latter. What
 /// changed is read as a difference of the two panel edits, leaf by
 /// leaf, rather than a section of the other frame's edit coming
-/// across with it. None when nothing on the panel moved.
+/// across with it. A frame whose lens was picked by hand, given its own
+/// back, takes its camera's tables as it would in the editor
+/// (`LensReport::picked`): no open has said yet whether it has them, so
+/// the file is asked. None when nothing on the panel moved.
 pub(crate) fn control_over_frame(st: &mut State, app: &App) -> Option<Edit> {
     let c = st.current?;
     let before = st.develop.edit.clone();
+    // A film switched on picks its format by the frame it goes to.
+    crate::panel::film::panel_frame(st, Some(c));
     let touched = read_edit(app, &before, st.develop.target);
     if touched == before {
         return None;
@@ -1027,7 +1035,20 @@ pub(crate) fn control_over_frame(st: &mut State, app: &App) -> Option<Edit> {
     }
     let frame = &st.line(c)?.current();
     match greycard_edit::overlay_changes(&before, &touched, frame) {
-        Ok(edit) => Some(edit),
+        Ok(mut edit) => {
+            // Picked with the last-opened frame's first film: one the
+            // culled frame has already keeps its own.
+            if !before.film.chosen() && frame.film.chosen() {
+                edit.film.format = frame.film.format;
+            }
+            if edit.lens.chosen.is_from_file()
+                && !frame.lens.chosen.is_from_file()
+                && greycard_core::decode::may_have_lens_tables(st.path_at(c)?)
+            {
+                edit.lens.camera_tables = true;
+            }
+            Some(edit)
+        }
         Err(e) => {
             tracing::warn!("the control reached in culling could not be kept: {e}");
             None
@@ -5790,6 +5811,19 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             st.culling.cull_move_on = app.get_cull_move_on();
             let on = st.culling.cull_move_on;
             crate::panel::prefs::keep(&st, |s| s.cull_move_on = on);
+        });
+    }
+    // The rating keys' switch, kept the same way.
+    {
+        let (state, app_weak) = (state.clone(), app.as_weak());
+        app.on_rating_key_clears_changed(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let mut st = state.borrow_mut();
+            let on = app.get_rating_key_clears();
+            st.culling.rating_key_clears = on;
+            crate::panel::prefs::keep(&st, |s| s.rating_key_clears = on);
         });
     }
     // The filter's chips: the rating and how it reads, the flags,
