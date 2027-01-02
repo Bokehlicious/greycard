@@ -1,5 +1,24 @@
 use super::*;
 
+#[test]
+fn the_clipping_mask_widens_to_the_same_square_at_every_edge() {
+    for (w, h) in [(1usize, 1usize), (1, 7), (8, 1), (4, 5), (5, 4), (7, 9)] {
+        for clipped in 0..w * h {
+            let mut mask = vec![1.0; w * h];
+            mask[clipped] = 0.0;
+            dilate_zeros(&mut mask, w, h, 2);
+            for (i, &value) in mask.iter().enumerate() {
+                let near = (i / w).abs_diff(clipped / w) <= 2 && (i % w).abs_diff(clipped % w) <= 2;
+                assert_eq!(
+                    value,
+                    if near { 0.0 } else { 1.0 },
+                    "{w}x{h}, clip {clipped}, pixel {i}"
+                );
+            }
+        }
+    }
+}
+
 /// A grey picture with a vertical edge blurred by `sigma`.
 fn blurred_edge(w: usize, h: usize, sigma: f32) -> WorkingImage {
     let mut image = WorkingImage::new(w, h);

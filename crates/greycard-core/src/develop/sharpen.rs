@@ -768,25 +768,27 @@ fn blend_mask(lstar: &[f32], clip: &[f32], w: usize, h: usize, threshold: f32) -
     blend
 }
 
-/// Widen the zeros of a mask by `by` pixels each way.
+/// The clipping mask holds only zeros and ones. The minimum over a
+/// square is the minimum of its row minima. Clip both runs at the edge.
 fn dilate_zeros(mask: &mut [f32], w: usize, h: usize, by: usize) {
-    let source = mask.to_vec();
-    mask.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
-        for (x, m) in row.iter_mut().enumerate() {
-            if *m == 0.0 {
-                continue;
-            }
-            let y0 = y.saturating_sub(by);
-            let y1 = (y + by).min(h - 1);
-            let x0 = x.saturating_sub(by);
-            let x1 = (x + by).min(w - 1);
-            'search: for yy in y0..=y1 {
-                for xx in x0..=x1 {
-                    if source[yy * w + xx] == 0.0 {
-                        *m = 0.0;
-                        break 'search;
-                    }
+    let mut horizontal = mask.to_vec();
+    horizontal
+        .par_chunks_mut(w)
+        .zip(mask.par_chunks(w))
+        .for_each(|(dst, src)| {
+            for offset in 1..=by.min(w - 1) {
+                for (d, &v) in dst[offset..].iter_mut().zip(src) {
+                    *d = d.min(v);
                 }
+                for (d, &v) in dst.iter_mut().zip(&src[offset..]) {
+                    *d = d.min(v);
+                }
+            }
+        });
+    mask.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+        for yy in y.saturating_sub(by)..=(y + by).min(h - 1) {
+            for (d, &v) in row.iter_mut().zip(&horizontal[yy * w..]) {
+                *d = d.min(v);
             }
         }
     });
